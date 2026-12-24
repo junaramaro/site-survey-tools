@@ -5,7 +5,7 @@ require 'sketchup.rb'
 require 'extensions.rb'
 
 module SiteSurveyTools
-  VERSION = '3.1.0'
+  VERSION = '3.2.0'
 
   # On Windows Ruby can mislabel the encoding of __FILE__, which breaks loading
   # when the user name has accents or non-Latin letters.

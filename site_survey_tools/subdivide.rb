@@ -230,7 +230,7 @@ module SiteSurveyTools
       if options['mode'] == 'area'
         each = SurveyMath.number(options['area'])
         raise ArgumentError, 'Enter the lot area in sq.m' unless each && each > 0
-        count = 1 if count < 1
+        count = [((total - 0.01) / each).floor, 1].max if count < 1 # as many as fit
         raise ArgumentError, 'Too many lots (limit 200)' if count > 200
         if each * count >= total - 0.001
           raise ArgumentError, format('%d lot(s) of %.2f sq.m do not fit in %.2f sq.m', count, each, total)

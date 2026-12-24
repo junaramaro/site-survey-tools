@@ -207,7 +207,15 @@
       <thead><tr><th>Lot name (click to change)</th><th style="width:38%">Area (sq.m)</th></tr></thead>
       <tbody id="lots"></tbody>
     </table>
-    <p class="hint">Type an area to move the line that cut the lot last, or the line you clicked.</p>
+    <div data-if="s_rest">
+      <label>Lot that takes the remainder</label>
+      <select id="s_rest"></select>
+    </div>
+    <p class="hint" id="rest_hint"></p>
+    <div data-if="s_ground">
+      <label class="check"><input type="checkbox" id="s_ground">Slice the ground with the lots</label>
+      <p class="hint">On: each lot gets its own piece of the toposolid. Off: the toposolid stays in one piece.</p>
+    </div>
     <details><summary>More options</summary>
       <label class="check"><input type="checkbox" id="s_labels" checked>Label each lot</label>
       <label class="check"><input type="checkbox" id="s_face">Make a face in each lot, to check its area in Entity Info</label>
@@ -613,7 +621,7 @@
       g_label: !!ctx.label && ((p && !ctx.label.lots) || (s && c === 'slice' && ctx.label.lots)), g_named: !!ctx.label && !ctx.label.lots && ctx.label.name !== null, p_number: !!ctx.numbered, p_ring: !!ctx.numbered && ctx.numbered.closed, p_renumbered: !!ctx.numbered && ctx.numbered.changed,
       p_start: c === 'table' || (c === 'file' && !isDxf('p_file')), p_labels: $('labels').checked,
       s_slice: s && c === 'slice' && (hasParcel() || tool === 'slicer'), s_cutting: tool === 'slicer' && toolMode === 'slice',
-      s_line: tool === 'slicer' && toolMode === 'change' && slicer.line, s_lots: s && c === 'slice' && hasLots(),
+      s_line: tool === 'slicer' && toolMode === 'change' && slicer.line, s_lots: s && c === 'slice' && hasLots(), s_rest: hasLots() && ctx.lots.length > 1, s_ground: hasLots() && ctx.ground !== null && ctx.ground !== undefined,
       s_auto: s && c === 'auto' && hasParcel(), s_area: mode === 'area', s_replaces: hasLots(),
       t_create: t && c === 'create', t_file: source === 'file', t_dxf: isDxf('t_file'), t_csv: !!val('t_file') && !isDxf('t_file'),
       t_selection: source === 'selection', t_points: source === 'points', t_clip: ctx.clip && source !== 'draw',
@@ -959,12 +967,18 @@
     $('s_labels').checked = ctx.labels;
     $('s_hide').checked = ctx.hide_original;
     $('s_face').checked = ctx.face;
+    $('s_ground').checked = !!ctx.ground;
     // Rebuilt only when something changed, so that typing is not disturbed.
-    var key = JSON.stringify([ctx.id, ctx.lots]);
+    var key = JSON.stringify([ctx.id, ctx.lots, ctx.rest]);
     if ($('lots').getAttribute('data-key') !== key) {
       $('lots').setAttribute('data-key', key);
       $('lots').innerHTML = '';
       ctx.lots.forEach(function (l) { $('lots').appendChild(lotRow(l)); });
+      $('s_rest').innerHTML = '<option value="0">None</option>';
+      ctx.lots.forEach(function (l) { $('s_rest').appendChild(new Option(l.name, l.id)); });
+      $('s_rest').value = String(ctx.rest);
+      $('rest_hint').textContent = ctx.rest ? 'Type an area: that lot and the remainder change, all other lots keep their area. Dragging a line still changes the lots beside it.' :
+        'Type an area to move the line that cut the lot last, or the line you clicked. To keep the other lots as they are, choose a lot for the remainder.';
     }
     all('#lots tr').forEach(function (tr) { tr.classList.toggle('on', tool === 'slicer' && Number(tr.getAttribute('data-lot')) === slicer.lot); });
   }
@@ -975,10 +989,13 @@
     var name = tr.querySelector('.n'), size = tr.querySelector('.z');
     name.value = l.name;
     size.value = l.area.toFixed(2);
-    size.disabled = ctx.lots.length < 2;
-    name.onchange = size.onchange = function () { run('set_lot', { id: l.id, name: name.value, area: size.value }); };
+    size.disabled = ctx.lots.length < 2 || l.id === ctx.rest;
+    if (l.id === ctx.rest) { size.title = 'Takes the remainder'; size.value += '  (remainder)'; }
+    name.onchange = size.onchange = function () { run('set_lot', { id: l.id, name: name.value, area: size.disabled ? '' : size.value }); };
     return tr;
   }
+  $('s_ground').onchange = function () { run('set_ground', { on: $('s_ground').checked }); };
+  $('s_rest').onchange = function () { run('set_rest', { id: val('s_rest') }); };
   $('s_all').onchange = function () { if (tool === 'slicer') startSlicer(toolMode); };
   ['s_labels', 's_hide', 's_face'].forEach(function (id) {
     $(id).onchange = function () {

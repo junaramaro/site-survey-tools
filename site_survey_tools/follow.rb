@@ -10,6 +10,9 @@ module SiteSurveyTools
   # { 'pid', or 'box' and 'index' of a lot, or 'box' alone for a whole subdivision,
   #   'line' => place of the line, 'between' => place of the ground seen from it,
   #   'shape' => outline it was last given }
+  # Ground that was sliced with its lots also has 'family' (the same for all its
+  # pieces), 'extent' (outline of them together) and 'whole' (it was the ground of
+  # the whole subdivision).
   module Follow
     module_function
 
@@ -54,9 +57,11 @@ module SiteSurveyTools
         lots = Builder.lots_in(box)
         lot = link['index'] ? lots.find { |l| Builder.lot_data(l)['index'] == link['index'] } : lots.first
         return nil unless lot
-        plan = Builder.subdivision_of(lot)['plan'] unless link['index']
+        plan = Builder.subdivision_of(lot)['plan']
+        keep = plan['options']['ground'] == false
+        plan = nil if link['index']
         shape = plan ? JSON.generate({ 'points' => plan['points'].map { |p| [p[0] * Builder::M, p[1] * Builder::M, plan['z']] }, 'bulges' => plan['bulges'] }) : lot.get_attribute(Builder::DICT, 'boundary')
-        return { 'place' => Builder.world_of(lot), 'shape' => shape, 'name' => link['index'] ? lot.name : 'the subdivision' }
+        return { 'place' => Builder.world_of(lot), 'shape' => shape, 'name' => link['index'] ? lot.name : 'the subdivision', 'keep' => keep }
       end
       line = model.find_entity_by_persistent_id(link['pid'])
       return nil unless line && line.valid? && Looks.line?(line) && line.get_attribute(Builder::DICT, 'closed')
@@ -88,7 +93,7 @@ module SiteSurveyTools
       between = Geom::Transformation.new(link['between'])
       moved = !close?(line['place'].to_a, link['line'])
       alone = !moved && !close?((line['place'] * between).to_a, now.to_a)
-      shaped = line['shape'] != link['shape']
+      shaped = line['shape'] != link['shape'] && !(link['index'] && line['keep'])
       return nil unless moved || alone || shaped
       -> { catch_up(ground, link, line, alone ? line['place'].inverse * now : between, shaped) }
     end
@@ -101,15 +106,146 @@ module SiteSurveyTools
     end
 
     def reshape(ground, shape, between)
+      Builder.render_topo(ground, shaped_data(Builder.topo_data(ground), shape, between))
+    rescue ArgumentError => e # an outline the ground cannot take: leave it as it is
+      Sketchup.status_text = "#{ground.name} could not follow: #{e.message}"
+    end
+
+    def shaped_data(data, shape, between)
       outline = JSON.parse(shape)
       back = between.inverse
       corners = outline['points'].map do |p|
         q = Geom::Point3d.new(*p).transform(back)
         [q.x.to_f / Builder::M, q.y.to_f / Builder::M]
       end
-      Builder.render_topo(ground, TopoEdit.reshape(Builder.topo_data(ground), corners, outline['bulges']))
-    rescue ArgumentError => e # an outline the ground cannot take: leave it as it is
-      Sketchup.status_text = "#{ground.name} could not follow: #{e.message}"
+      TopoEdit.reshape(data, corners, outline['bulges'])
+    end
+
+    # --- ground under lots that are sliced
+
+    # [ground, link] of all ground that belongs to a subdivision.
+    def grounds_of(box, original = nil)
+      Builder.model.entities.grep(Sketchup::Group).map { |g| [g, read(g)] }.select do |_, link|
+        link && (link['box'] == box.persistent_id || (original && link['pid'] == original))
+      end
+    end
+
+    # Whether ground is sliced with the lots; nil if there is none. Unless chosen,
+    # that of single lots is, and that of the whole subdivision is not.
+    def sliced?(box, plan)
+      links = grounds_of(box).map(&:last)
+      return nil if links.empty?
+      chosen = plan['options']['ground']
+      chosen.nil? ? links.any? { |l| l['index'] } : chosen
+    end
+
+    # Called when a plan was drawn, in the same step: every lot on sliced ground gets
+    # a piece of it. Trimming the pieces that were there is left to job_for.
+    def share(box, plan)
+      grounds_of(box, plan['original']).each { |g, l| link(g, box) if l['pid'] }
+      return if plan['options']['ground'] == false
+      lots = Builder.lots_in(box).map { |l| [Builder.lot_data(l)['index'], l] }.to_h
+      all = grounds_of(box)
+      all = all.select { |_, l| l['index'] } unless plan['options']['ground']
+      taken = all.map { |_, l| l['index'] }
+      all.group_by { |g, l| l['family'] || g.persistent_id }.each do |family, members|
+        share_family(lots, family, members, taken)
+      end
+    end
+
+    def share_family(lots, family, members, taken)
+      here, spare = members.partition { |_, l| lots[l['index']] }
+      here.group_by { |_, l| l['index'] }.each_value { |same| spare += same.drop(1) }
+      here = here.uniq { |_, l| l['index'] }
+      whole = members.any? { |_, l| l['whole'] || !l['index'] }
+      extent = members.map { |_, l| l['extent'] }.compact.first || members[0][1]['shape'] || find(members[0][1].merge('index' => nil))['shape']
+      on = ([extent] + members.map { |_, l| l['shape'] }).compact.uniq
+      need = lots.reject { |id, lot| taken.include?(id) || on.none? { |shape| covers?(shape, lot) } }
+      return if need.empty? && (here.empty? || spare.empty?)
+      sources = members.map { |g, l| [l['shape'], Builder.topo_data(g), g] }
+      more = { 'family' => family, 'extent' => extent, 'whole' => whole }
+      need.each do |id, lot|
+        source = sources.find { |shape, _, _| shape && covers?(shape, lot) } || sources[0]
+        ground, old = spare.shift
+        if ground
+          link(ground, lot)
+          again(ground)
+        else
+          ground = piece(source[2], source[1], lot)
+          next unless ground
+        end
+        here << [ground, old]
+        taken << id
+      end
+      spare.each { |g, _| erase(g) }
+      here.each { |g, _| write(g, read(g).merge(more)) } if here.size > 1 || whole
+    end
+
+    # A copy of ground with the outline of a lot, or nil if it cannot have that.
+    def piece(ground, data, lot)
+      between = Builder.world_of(lot).inverse * ground.transformation
+      shaped = shaped_data(data, lot.get_attribute(Builder::DICT, 'boundary'), between)
+      made = Builder.model.entities.add_group
+      made.transformation = ground.transformation
+      made.name = ground.name
+      made.layer = ground.layer
+      Looks.store(made, Looks.of(ground)) if ground.get_attribute(Builder::DICT, 'look')
+      Builder.render_topo(made, shaped)
+      link(made, lot)
+      made
+    rescue ArgumentError => e
+      Sketchup.status_text = "#{lot.name} got no ground: #{e.message}"
+      nil
+    end
+
+    # Puts ground that was sliced together again, with the outline it had. line: the
+    # property line that comes back when the subdivision goes. Only ground of the
+    # whole subdivision is joined then.
+    def join(box, line = nil, only_whole = false)
+      grounds_of(box).group_by { |g, l| l['family'] || g.persistent_id }.each_value do |members|
+        ground, old = members[0]
+        whole = old['whole'] || !old['index']
+        next if only_whole && !whole
+        if old['family']
+          members.drop(1).each { |g, _| erase(g) }
+          reshape(ground, old['extent'], Geom::Transformation.new(old['between']))
+        end
+        if line || (whole && !only_whole)
+          link(ground, line || box)
+        elsif old['family']
+          write(ground, old.merge('shape' => old['extent']).reject { |k, _| %w[family extent whole].include?(k) })
+        end
+      end
+    end
+
+    def erase(ground)
+      own = Builder.contours_of(ground)
+      own.erase! if own
+      ground.erase!
+    end
+
+    # Whether a lot lies on ground with this outline: all its corners, and a place
+    # in its middle.
+    def covers?(shape, lot)
+      ring, = ring_of(shape)
+      _, points, bulges = ring_of(lot.get_attribute(Builder::DICT, 'boundary'))
+      (points + [inner_point(points, bulges)]).each_with_index.all? do |p, i|
+        Tin.inside?(p, ring) || (i < points.size && ring.each_with_index.any? { |c, k| TopoEdit.to_segment(p[0], p[1], ring[k - 1], c) < 0.05 })
+      end
+    end
+
+    def ring_of(shape)
+      outline = JSON.parse(shape)
+      points = outline['points'].map { |p| [p[0].to_f / Builder::M, p[1].to_f / Builder::M] }
+      [SurveyMath.outline(points, outline['bulges'], true), points, outline['bulges']]
+    end
+
+    def inner_point(points, bulges)
+      low, high = points.map(&:last).minmax
+      left, right = points.map(&:first).minmax
+      y = low + (high - low) * 0.4871
+      h, k = Slices.stretches([points, bulges], [left - 100.0, y], [right + 100.0, y]).max_by { |a, b| b[:t] - a[:t] }
+      h ? [(h[:at][0] + k[:at][0]) / 2.0, y] : points[0]
     end
 
     # Matrices, in inches.

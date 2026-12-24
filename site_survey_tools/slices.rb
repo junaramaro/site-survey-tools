@@ -7,7 +7,8 @@ module SiteSurveyTools
   #
   # A plan is { 'points', 'bulges', 'root', 'slices' }. The parcel starts as one lot
   # with the number root. Each slice is { 'a', 'b', 'of', 'new' }: the line from a
-  # to b cuts lot number 'of'; what is on its right becomes lot 'new'.
+  # to b cuts lot number 'of'; what is on its right becomes lot 'new'. 'rest' is the
+  # number of the lot that takes the remainder, or nil.
   module Slices
     SMALL = 0.01 # shortest slice (m) and smallest lot (sq.m)
 
@@ -202,7 +203,7 @@ module SiteSurveyTools
       keep, drop = drop, keep if lots[drop]['area'] > lots[keep]['area']
       swap = ->(id) { id == drop ? keep : id }
       rest = slices.each_with_index.reject { |_, i| i == index }.map { |s, _| s.merge('of' => swap.call(s['of']), 'new' => swap.call(s['new'])) }
-      out = plan.merge('root' => swap.call(plan['root']), 'slices' => [])
+      out = plan.merge('root' => swap.call(plan['root']), 'rest' => swap.call(plan['rest']), 'slices' => [])
       rest.each do |s|
         now, done = evaluate(out)
         middle = [(s['a'][0] + s['b'][0]) / 2.0, (s['a'][1] + s['b'][1]) / 2.0]
@@ -261,6 +262,83 @@ module SiteSurveyTools
       out = slide(plan, index, near)
       return out if (evaluate(out)[0][number]['area'] - area).abs < 0.002
       raise ArgumentError, 'Moving that line cannot give exactly this area'
+    end
+
+    # Gives a lot an area. With a lot for the remainder, all others keep theirs;
+    # without one, one line moves: index, or the last that cut the lot.
+    def change_area(plan, number, area, index = nil)
+      rest = plan['rest']
+      return set_area(plan, number, area, index) unless rest && numbers(plan).include?(rest)
+      raise ArgumentError, 'This lot takes the remainder. Type the area of another lot.' if number == rest
+      raise ArgumentError, 'Enter an area of more than 0' unless area && area >= SMALL
+      wanted = evaluate(plan)[0].map { |id, l| [id, l['area']] }.to_h
+      room = wanted[number] + wanted[rest]
+      if area > room - SMALL
+        raise ArgumentError, "Too big: this lot and the remainder have #{format('%.2f', room)} sq.m together, and the other lots keep their area"
+      end
+      wanted[number] = area
+      wanted[rest] = room - area
+      share_out(plan, wanted, rest)
+    end
+
+    # Moves the lines, each parallel to itself, until every lot has its area. In the
+    # order of cutting: what a line parts off is the sum of the lots that lie there,
+    # and later lines do not change that.
+    def share_out(plan, wanted, rest)
+      done = []
+      plan['slices'].each_with_index do |s, i|
+        later = plan['slices'].drop(i + 1)
+        sides = [s['new'], s['of']].map { |id| [id, family(later, id)] }
+        id, lots = sides.find { |_, list| !list.include?(rest) }
+        done = part_off(plan.merge('slices' => done + [s]), i, id, lots.inject(0.0) { |sum, n| sum + wanted[n] })['slices']
+      end
+      out = checked(plan.merge('slices' => done))
+      return out if evaluate(out)[0].all? { |n, l| (l['area'] - wanted[n]).abs < 0.002 }
+      raise ArgumentError, 'The lines cannot be moved so that the other lots keep their area'
+    end
+
+    # A lot and all that later slices cut from it.
+    def family(slices, number)
+      slices.each_with_object([number]) { |s, list| list << s['new'] if list.include?(s['of']) }
+    end
+
+    # Moves the last slice so that the lot on one side gets an area.
+    def part_off(plan, index, number, area)
+      set_area(plan, number, area, index)
+    rescue ArgumentError
+      search_off(plan, index, number, area)
+    end
+
+    # The same when the line lies outside its lot now, or something is in the way:
+    # looks over the whole width of the lot, nearest place first.
+    def search_off(plan, index, number, area)
+      s = plan['slices'][index]
+      lot = evaluate(plan.merge('slices' => plan['slices'].take(index)))[0][s['of']]
+      length = SurveyMath.distance(s['a'], s['b'])
+      n = [-(s['b'][1] - s['a'][1]) / length, (s['b'][0] - s['a'][0]) / length]
+      across = SurveyMath.outline(lot['points'], lot['bulges'], true).map { |p| (p[0] - s['a'][0]) * n[0] + (p[1] - s['a'][1]) * n[1] }
+      from, to = across.minmax
+      gap = lambda do |d|
+        begin
+          evaluate(slide(plan, index, d))[0][number]['area'] - area
+        rescue ArgumentError
+          nil
+        end
+      end
+      tries = (0..400).map { |k| from + (to - from) * k / 400.0 }.map { |d| [d, gap.call(d)] }.select(&:last)
+      pairs = tries.each_cons(2).select { |a, b| (a[1] <= 0) != (b[1] <= 0) }
+      pairs.sort_by { |a, b| [a[0].abs, b[0].abs].min }.each do |a, b|
+        near = a[0]
+        far = b[0]
+        60.times do
+          middle = (near + far) / 2.0
+          z = gap.call(middle)
+          z && (z <= 0) == (a[1] <= 0) ? near = middle : far = middle
+        end
+        found = gap.call(near)
+        return slide(plan, index, near) if found && found.abs < 0.002
+      end
+      raise ArgumentError, 'There is no room to keep the area of the other lots with lines in these directions'
     end
 
     # Two shifts with the wanted area between them.

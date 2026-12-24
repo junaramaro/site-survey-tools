@@ -857,6 +857,7 @@ module SiteSurveyTools
         entity = work['entity']
         made = Builder.draw_plan(plan, sub, names, entity && entity.parent.entities)
         entity.hidden = true if entity && plan['options']['hide_original'] != false
+        Follow.share(made, plan)
         made
       end
       select_box(box)
@@ -897,11 +898,38 @@ module SiteSurveyTools
         line = Tools::Slicer.active && Tools::Slicer.active.line
         s = line && plan['slices'][line]
         line = nil unless s && [s['of'], s['new']].include?(id)
-        plan = Slices.set_area(plan, id, area, line)
+        plan = Slices.change_area(plan, id, area, line)
       end
       name = p['name'].to_s.strip
       names = name.empty? ? {} : { id => name }
       save_plan({ 'sub' => sub }, plan, 'Change Lot', names)
+      Tools::Slicer.active.reload if Tools::Slicer.active
+      { 'quiet' => true }
+    end
+
+    # Chooses the lot that takes the remainder when another gets an area; 0 is none.
+    def set_rest(p)
+      sub = require_subdivision
+      id = p['id'].to_i
+      raise ArgumentError, 'That lot is no longer there' unless id.zero? || sub['lots'][id]
+      save_plan({ 'sub' => sub }, sub['plan'].merge('rest' => id.zero? ? nil : id), 'Lot for the Remainder')
+      Tools::Slicer.active.reload if Tools::Slicer.active
+      { 'quiet' => true }
+    end
+
+    # Whether the ground under the lots is sliced with them, or stays in one piece.
+    def set_ground(p)
+      sub = require_subdivision
+      on = p['on'] == true
+      plan = sub['plan'].merge('options' => sub['plan']['options'].merge('ground' => on))
+      box = nil
+      Builder.leave_groups
+      Builder.operation(on ? 'Slice Ground' : 'Keep Ground Whole') do
+        box = Builder.draw_plan(plan, sub)
+        on ? Follow.share(box, plan) : Follow.join(box)
+      end
+      select_box(box)
+      Dialog.context_changed
       Tools::Slicer.active.reload if Tools::Slicer.active
       { 'quiet' => true }
     end
@@ -980,7 +1008,9 @@ module SiteSurveyTools
         each = SurveyMath.signed_area(plan['points'], plan['bulges']).abs / pieces.size
         pieces.each { |lot| lot['area'] = each }
       end
-      [work, plan.merge(Slices.from_lots(plan['points'], plan['bulges'], pieces))]
+      made = Slices.from_lots(plan['points'], plan['bulges'], pieces)
+      # With lots of a set area, the last one is what is left.
+      [work, plan.merge(made).merge('rest' => options['mode'] == 'area' ? made['root'] : nil)]
     end
 
     def lot_report(plan, names = {})
@@ -1024,6 +1054,7 @@ module SiteSurveyTools
         Builder.check_not_divided(box, sub['lots'].values)
         place = box.transformation * sub['local']
         line = undivided(sub['plan'], place, box.parent.entities)
+        Follow.join(box, line, true) if sub['strays'].zero?
         sub['strays'].zero? ? box.erase! : sub['lots'].each_value(&:erase!)
         line
       end
@@ -1083,6 +1114,8 @@ module SiteSurveyTools
       rows = sub['lots'].select { |id, _| lots[id] }.sort.map { |id, g| { 'id' => id, 'name' => g.name, 'area' => lots[id]['area'] } }
       options = sub['plan']['options']
       { 'kind' => 'subdivision', 'id' => sub['plan']['id'], 'name' => "#{rows.size} lots", 'clip' => true, 'lots' => rows,
+        'ground' => sub['box'] && Follow.sliced?(sub['box'], sub['plan']),
+        'rest' => rows.any? { |r| r['id'] == sub['plan']['rest'] } ? sub['plan']['rest'] : 0,
         'total' => lots.values.inject(0.0) { |s, l| s + l['area'] }, 'labels' => options['labels'] != false,
         'hide_original' => options['hide_original'] != false, 'face' => options['face'] == true }
     end

@@ -7,7 +7,7 @@ require 'json'
 module SiteSurveyTools
   module Dialog
     ALLOWED = %w[check_boundary create_boundary load_courses pick_corner reverse_corners reset_corners create_topo
-                 slice_start set_lot remove_slice slice_options set_labels
+                 slice_start set_lot set_rest set_ground remove_slice slice_options set_labels
                  check_auto create_auto pick_direction remove_subdivision finish_tool edit_topo reset_topo
                  tool_options apply_point add_point
                  get_coordinates pick_reference set_north pick_north north_scenes show_north set_reference save_origin reset_origin

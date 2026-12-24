@@ -347,7 +347,7 @@ module SiteSurveyTools
           way = @cursor && aside(@plan['slices'][@line], @cursor) < 0 ? -1 : 1
           save(Slices.slide(@plan, @line, value * way), 'Move Division Line')
         elsif @lot
-          save(Slices.set_area(@plan, @lot, value), 'Change Lot')
+          save(Slices.change_area(@plan, @lot, value), 'Change Lot')
         else
           raise ArgumentError, 'Click a line or a lot first'
         end
