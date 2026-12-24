@@ -14,8 +14,8 @@ footings. Rendered outside SketchUp from the shapes the extension creates.*
   file, or edges in the model. It handles curves, checks closure and labels every
   course.
 - **Subdivide** divides a parcel into equal lots, lots of a set area, or unequal
-  lots by area, percent, ratio or frontage. Lots can be edited afterwards, and
-  division lines dragged.
+  lots by area, percent, ratio or frontage. A line can be placed with two clicks.
+  Lots can be edited or removed afterwards, and division lines dragged.
 - **Toposolid** makes solid ground.
   - **Draw** it with lines, arcs, circles, curves or picked edges and faces.
   - **Import** it from CSV, DXF or contour lines.
@@ -25,6 +25,8 @@ footings. Rendered outside SketchUp from the shapes the extension creates.*
     dug, what stays, overcut, backfill and soil to remove.
 - **Coordinates** ties one point of the model to its real position, reads the
   coordinates of any point, and places labels with styles you can change.
+- **Style** sets colours, line types, tags, fonts and which text shows, for lines,
+  lots and contours. Styles have names and are shared between your models.
 
 Click the version number at the top right of the window, or open
 **Extensions > Site Survey Tools > About Site Survey Tools**, to see which version
@@ -57,13 +59,19 @@ side slopes and overcut are set per solid.
 
 <img src="docs/window-cut.png" width="420" alt="Cut panel with the volumes as a sum">
 
+## Style
+
+Saving a style updates everything that uses it.
+
+<img src="docs/window-style.png" width="420" alt="Style panel with the colour wheel">
+
 ## Coordinates
 
 <img src="docs/window-labels.png" width="420" alt="Label type settings">
 
 ## Install
 
-1. Download `dist/site_survey_tools_2.2.1.rbz`.
+1. Download `dist/site_survey_tools_2.4.0.rbz`.
 2. In SketchUp, open **Extension Manager > Install Extension** and choose the file.
 3. Restart SketchUp and open **Extensions > Site Survey Tools**.
 
@@ -76,7 +84,7 @@ Needs SketchUp 2017 or newer.
 read-only, so SketchUp cannot replace them. Close SketchUp, delete
 `site_survey_tools.rb` and the `site_survey_tools` folder from
 `%AppData%\SketchUp\SketchUp 20XX\SketchUp\Plugins`, then install the new version.
-Your models are not affected.
+Your models are not affected. Later updates install normally.
 
 ## Good to know
 
@@ -85,8 +93,7 @@ Your models are not affected.
   boundaries confirmed by a licensed surveyor.
 - Property lines and subdivision have been used in SketchUp 2020. The code is
   tested outside SketchUp on Ruby 2.5, 3.2 and 3.4, the versions in SketchUp 2020
-  to 2027. The drawing, shaping and cutting tools have not yet been confirmed
-  inside SketchUp.
+  to 2027. Version 2.4.0 itself has not yet been confirmed inside SketchUp.
 - If [Solid Doctor](https://github.com/junaramaro/solid-doctor) is installed, it
   explains why a solid cannot be used for cutting.
 

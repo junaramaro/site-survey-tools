@@ -264,6 +264,7 @@ module SiteSurveyTools
         helper.do_pick(x, y, PICK_PIXELS)
         (0...helper.count).each do |i|
           path = helper.path_at(i)
+          next if @shape != 'pick_line' && Tools.text?(path)
           tr = helper.transformation_at(i)
           case @shape
           when 'pick_line'
@@ -279,6 +280,7 @@ module SiteSurveyTools
       def take(found)
         return UI.beep unless found
         entity, tr = found
+        @sketch.clear if @sketch.closed # picking again starts a new outline
         case @shape
         when 'pick_line'
           raise ArgumentError, 'That property line does not close' unless entity.get_attribute(Builder::DICT, 'closed')
@@ -341,12 +343,30 @@ module SiteSurveyTools
           view.drawing_color = 'blue'
           view.draw(GL_LINE_STRIP, line)
         end
+        fill(view) if @sketch.closed
         view.draw_points(points.map { |p| world(p) }, 7, 2, 'blue') unless points.empty?
         draw_trial(view)
         bad = @sketch.crossings
         view.draw_points(bad.map { |p| world(p) }, 14, 4, 'red') unless bad.empty?
         draw_hover(view) if @hover && @hover[0].valid?
         @ip.draw(view) if @ip.valid? && !PICKS.include?(@shape)
+      end
+
+      # Shades a closed outline, so that it stands out from the lines below it.
+      def fill(view)
+        key = [@sketch.points, @sketch.bulges]
+        if @filled != key
+          @filled = key
+          @shade = begin
+            made = TopoEdit.flat(*key) { |_x, _y| 0.0 }
+            made['triangles'].flat_map { |t| t.map { |i| made['points'][i][0, 2] } }
+          rescue ArgumentError # crosses itself, or too small
+            nil
+          end
+        end
+        return unless @shade
+        view.drawing_color = Sketchup::Color.new(28, 126, 214, 90)
+        view.draw(GL_TRIANGLES, @shade.map { |p| world(p) })
       end
 
       def draw_trial(view)
@@ -668,7 +688,7 @@ module SiteSurveyTools
         helper.do_pick(x, y, PICK_PIXELS)
         (0...helper.count).each do |i|
           path = helper.path_at(i)
-          next if path.include?(@group)
+          next if path.include?(@group) || Tools.text?(path)
           return [path.last, helper.transformation_at(i)] if path.last.is_a?(Sketchup::Face) || path.last.is_a?(Sketchup::Edge)
         end
         nil

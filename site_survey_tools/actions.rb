@@ -16,7 +16,7 @@ module SiteSurveyTools
         e = SurveyMath.field(p['start_e'], 'Start Easting')
         n = SurveyMath.field(p['start_n'], 'Start Northing')
         raise ArgumentError, 'Enter both Start Easting and Start Northing, or neither' if e.nil? != n.nil?
-        start = e && n ? [e * factor, n * factor] : (Builder.origin || [0.0, 0.0])
+        start = e && n ? [e * factor, n * factor] : Builder.start_point
         t = SurveyMath.traverse(courses, start, factor)
         closed = SurveyMath.close_traverse(t['points'], t['bulges'], adjust)
         [closed.merge('tie' => t['tie'])]
@@ -32,7 +32,7 @@ module SiteSurveyTools
       when 'dxf'
         dxf_boundaries(p, factor)
       when 'selection'
-        [Builder.boundary_from_edges]
+        [Builder.boundary_from_edges(p['close'] == true)]
       else
         raise ArgumentError, 'Choose a source'
       end
@@ -69,12 +69,13 @@ module SiteSurveyTools
       found
     end
 
-    def describe(b)
+    def describe(b, units = nil)
       per = SurveyMath.perimeter(b['points'], b['bulges'], b['closed'])
       lines = ["Corners: #{b['points'].size}", "Perimeter: #{format('%.3f', per)} m"]
       if b['closed']
         area = SurveyMath.signed_area(b['points'], b['bulges']).abs
         lines << "Area: #{format('%.3f', area)} sq.m (#{format('%.4f', area / 10_000.0)} ha)"
+        lines << "Shown as: #{Builder.area_text(area, units)}" if %w[ft2 acre m2_ft2].include?(units)
       else
         lines << 'Open line (does not close, so no area)'
       end
@@ -87,12 +88,12 @@ module SiteSurveyTools
     end
 
     def check_boundary(p)
-      { 'message' => boundaries(p).map { |b| describe(b) }.join("\n\n") }
+      { 'message' => boundaries(p).map { |b| describe(b, p['area_as']) }.join("\n\n") }
     end
 
     def create_boundary(p)
       list = boundaries(p)
-      options = { 'labels' => p['labels'] != false, 'name' => p['name'],
+      options = { 'labels' => p['labels'] != false, 'name' => p['name'], 'area_as' => p['area_as'],
                   'text_height' => p['text_height'], 'elevation' => p['elevation'] }
       groups = Builder.operation('Create Property Line') do
         list.map { |b| Builder.property_line(b, options) }
@@ -104,7 +105,7 @@ module SiteSurveyTools
       shown = list.first(5)
       shown << list.last if list.size > 5 && list.last['note']
       { 'message' => "Created #{groups.size} property line(s).\n\n" +
-                     (shown.map { |b| describe(b) } + [Builder.far_note(groups.first)]).compact.join("\n\n") }
+                     (shown.map { |b| describe(b, p['area_as']) } + [Builder.far_note(groups.first)]).compact.join("\n\n") }
     end
 
     def load_courses(p)
@@ -341,6 +342,146 @@ module SiteSurveyTools
     def edit_outline(p)
       Sketchup.active_model.select_tool(Tools::EditOutline.new(require_target(p)))
       { 'quiet' => true }
+    end
+
+    # --- how lines, text and contours look ------------------------------------------
+
+    # Everything the panel behind the gear shows.
+    def looks_get(_p = nil)
+      picked = Looks::PARTS.map { |part| [part, Looks.targets(part, 'selected').first] }.to_h
+      { 'quiet' => true,
+        'styles' => Looks::PARTS.map { |part| [part, Looks.styles(part)] }.to_h,
+        'styles_used' => Looks::PARTS.map { |part| [part, Looks.in_use(part)] }.to_h,
+        'picked' => picked.map { |part, g| [part, g && Looks.of(g).select { |k, _| Looks.keys_of(part).include?(k) || k == "#{part}_style" }] }.to_h,
+        'look_types' => Looks.types, 'look_tags' => Looks.tags, 'look_colors' => Looks.colors_shown?,
+        'model_colors' => Looks.model_colors }
+    end
+
+    def style_part(p)
+      p['part'] == 'contours' ? 'contours' : 'lines'
+    end
+
+    def known_style(p)
+      name = p['name'].to_s
+      raise ArgumentError, "There is no style called \"#{name}\"" unless Looks.styles(style_part(p)).key?(name)
+      name
+    end
+
+    # but: a name that may be taken in another case, because it is being changed.
+    def free_style(p, but = nil)
+      name = Looks.style_name(p['new_name'])
+      taken = Looks.styles(style_part(p)).keys.any? { |n| n.casecmp(name).zero? && n != but }
+      raise ArgumentError, "There already is a style called \"#{name}\"" if taken || name == but
+      name
+    end
+
+    def style_values(p)
+      keys = Looks.keys_of(style_part(p))
+      Looks.clean((p['look'] || {}).select { |k, _| keys.include?(k) }).select { |k, _| keys.include?(k) }
+    end
+
+    def style_done(message, name)
+      looks_get.merge('quiet' => false, 'message' => message, 'style_shown' => name)
+    end
+
+    # Stores a list of styles, here and for other models.
+    def keep_styles(part, list)
+      Looks.keep(part, list)
+      Looks.keep_on_computer(part, list)
+    end
+
+    # Changes a style, and with it every line that uses it.
+    def looks_save(p)
+      part = style_part(p)
+      name = known_style(p)
+      values = style_values(p)
+      Sketchup.active_model.select_tool(nil)
+      used = Looks.users(part, name)
+      Builder.operation('Save Survey Style') do
+        keep_styles(part, Looks.styles(part).merge(name => values))
+        used.each { |g| restyle(part, g, values, name, Looks.of(g)['own']) }
+      end
+      style_done("Style \"#{name}\" saved. #{used.size} updated in the model.", name)
+    end
+
+    # A new style with the values shown.
+    def looks_duplicate(p)
+      part = style_part(p)
+      name = free_style(p)
+      values = style_values(p)
+      Builder.operation('New Survey Style') { keep_styles(part, Looks.styles(part).merge(name => values)) }
+      style_done("Style \"#{name}\" made.", name)
+    end
+
+    def looks_rename(p)
+      part = style_part(p)
+      old = known_style(p)
+      raise ArgumentError, 'The Standard style keeps its name. Duplicate it instead.' if old == Looks::STANDARD
+      name = free_style(p, old)
+      Builder.operation('Rename Survey Style') do
+        used = Looks.in_use(part) == old
+        members = Looks.users(part, old)
+        keep_styles(part, Looks.styles(part).map { |n, v| [n == old ? name : n, v] }.to_h)
+        Looks.use(part, name) if used
+        members.each { |g| Looks.store(g, Looks.of(g).merge("#{part}_style" => name)) }
+      end
+      style_done("Renamed to \"#{name}\".", name)
+    end
+
+    # Lines that use it keep how they look.
+    def looks_delete(p)
+      part = style_part(p)
+      name = known_style(p)
+      raise ArgumentError, 'The Standard style cannot be deleted' if name == Looks::STANDARD
+      Builder.operation('Delete Survey Style') do
+        Looks.users(part, name).each { |g| Looks.store(g, Looks.of(g).merge("#{part}_style" => nil)) }
+        keep_styles(part, Looks.styles(part).reject { |n, _| n == name })
+      end
+      style_done("Style \"#{name}\" deleted. Lines that used it stay as they are.", Looks.in_use(part)).merge('style_fresh' => true)
+    end
+
+    # For lines and contours made from now on.
+    def looks_use(p)
+      name = known_style(p)
+      if style_values(p) != Looks.styles(style_part(p))[name]
+        raise ArgumentError, 'Save the style first, so that new ones get what is shown'
+      end
+      Builder.operation('Choose Survey Style') { Looks.use(style_part(p), name) }
+      style_done("New ones in this model get the style \"#{name}\".", name)
+    end
+
+    # Gives lines the values shown. They belong to the style if those are its own.
+    def looks_apply(p)
+      part = style_part(p)
+      found = Looks.targets(part, p['scope'], p['scope_tag'])
+      if found.empty?
+        what = part == 'contours' ? 'contours or toposolid' : 'property lines or lots'
+        raise ArgumentError, p['scope'] == 'selected' ? "Select #{what} in the model first" : "There are no #{what} there"
+      end
+      values = style_values(p)
+      name = p['name'].to_s
+      name = nil unless Looks.styles(part)[name] == values
+      Sketchup.active_model.select_tool(nil)
+      Builder.operation('Change Survey Style') { found.each { |g| restyle(part, g, values, name) } }
+      note = name ? "Style \"#{name}\" given to" : 'Changed'
+      style_done("#{note} #{found.size} #{part == 'contours' ? 'contour group(s)' : 'line(s) or lot(s)'}.", p['name'])
+    end
+
+    # own: settings that this line has for itself.
+    def restyle(part, group, values, name, own = nil)
+      look = Looks.of(group).merge(values).merge("#{part}_style" => name)
+      return Looks.restyle_contours(group, look) if part == 'contours'
+      Looks.redraw_line(group, look.merge(own || {}).merge('own' => own || {}))
+    end
+
+    def match_color(_p)
+      Sketchup.active_model.select_tool(Tools::MatchColor.new)
+      { 'quiet' => true }
+    end
+
+    def looks_colors(p)
+      Looks.show_colors
+      looks_get(p)
     end
 
     def about(_p)
@@ -717,6 +858,30 @@ module SiteSurveyTools
       { 'quiet' => true, 'areas_error' => e.message }
     end
 
+    # New sizes that put a division line of unequal lots through a clicked place:
+    # the one that is nearest already. Its two lots share the difference.
+    def place_division(p)
+      sub = edited_subdivision(p)
+      parcel = sub ? sub['parcel'] : Builder.parcel_from_selection
+      points = parcel['points']
+      place = Builder.to_survey(Geom::Point3d.new(p['point'][0].to_f, p['point'][1].to_f, 0))[0, 2]
+      line = Subdivide.line_at(points, parcel['bulges'], p, place)
+      raise ArgumentError, 'That line does not cross the parcel. Only its direction is used.' unless line
+      list = begin
+        split_parcel(parcel, p).map { |l| l['area'] }
+      rescue ArgumentError # no sizes yet, or sizes that do not fit
+        total = SurveyMath.signed_area(points, parcel['bulges']).abs
+        Array.new(p['lots'].size, total / p['lots'].size)
+      end
+      ends = list.each_index.map { |i| list[0..i].inject(0.0, :+) }
+      i = (0...list.size - 1).min_by { |k| (ends[k] - line['area']).abs }
+      moved = line['area'] - ends[i]
+      list[i] += moved
+      list[i + 1] -= moved
+      raise ArgumentError, 'That line leaves nothing for one of the lots' if list.min < 0.01
+      { 'quiet' => true, 'placed' => list }
+    end
+
     def pick_side(p)
       sub = edited_subdivision(p)
       parcel = sub ? sub['parcel'] : Builder.parcel_from_selection
@@ -799,6 +964,33 @@ module SiteSurveyTools
         'message' => "Updated: #{groups.size} lots.\n#{lot_report(lots, names)}#{stray}" }
     end
 
+    # Takes the lots away and brings the undivided parcel back.
+    def remove_subdivision(p)
+      sub = edited_subdivision(p) || require_subdivision
+      Builder.check_not_divided(sub, sub['lots'])
+      pid = sub['data']['original']
+      found = pid && Sketchup.active_model.find_entity_by_persistent_id(pid)
+      Sketchup.active_model.select_tool(nil)
+      parcel = Builder.operation('Remove Subdivision') do
+        line = found && found.valid? ? found : nil
+        if line
+          line.hidden = false
+          # Lots that were moved together take the parcel with them.
+          line.transform!(sub['transformation']) unless Builder.lot_data(line) || Builder.same_place?(sub['transformation'], Geom::Transformation.new)
+        elsif pid # it was deleted: draw it again
+          line = Builder.property_line(sub['parcel'].merge('closed' => true, 'tie' => [], 'in_place' => true),
+                                       'elevation' => sub['parcel']['elevation'], 'entities' => sub['entities'])
+          line.transform!(sub['transformation'])
+        end
+        sub['lots'].each(&:erase!)
+        line
+      end
+      select_only([parcel].compact)
+      stray = sub['strays'] > 0 ? "\nLots that were moved or copied elsewhere were left as they are." : ''
+      { 'removed' => true,
+        'message' => "Subdivision removed: #{sub['lots'].size} lots.#{parcel ? ' The undivided property line is back.' : ''}\nUndo brings the lots back.#{stray}" }
+    end
+
     # What is selected in the model, so the dialog can offer what fits.
     def context
       picked = Sketchup.active_model.selection.to_a
@@ -807,7 +999,8 @@ module SiteSurveyTools
       line = kind.call('property_line')
       face = picked.grep(Sketchup::Face).first
       topo = kind.call('toposolid')
-      info = { 'kind' => nil, 'edges' => picked.grep(Sketchup::Edge).size,
+      info = { 'styled' => { 'lines' => picked.count { |e| Looks.line?(e) }, 'contours' => picked.map { |e| Looks.contours(e) }.compact.uniq.size },
+               'kind' => nil, 'edges' => Builder.boundary_edges.size, 'outline' => outline_state,
                'labels' => groups.count { |g| Labels.label?(g) }, 'clip' => !(line || face).nil?,
                'solids' => picked.count { |e| Voids.candidate?(e) }, 'pid' => picked.size == 1 && Voids.container?(picked[0]) ? picked[0].persistent_id : nil }
       lot = groups.map { |g| Builder.lot_data(g) }.compact.first
@@ -823,6 +1016,16 @@ module SiteSurveyTools
       else
         info
       end
+    end
+
+    # What the selected edges make: { 'closed', 'gap' } or { 'problem' }, or nil.
+    def outline_state
+      count = Builder.boundary_edges.size
+      return nil if count.zero? || count > 2000 # too slow to follow every click
+      found = Builder.boundary_from_edges
+      { 'closed' => found['closed'], 'gap' => found['gap'], 'sides' => found['bulges'].size }
+    rescue ArgumentError => e
+      { 'problem' => e.message }
     end
 
     def finish_tool(_p)
@@ -856,7 +1059,7 @@ module SiteSurveyTools
       e, n, z = Builder.to_survey(point) if point
       { 'origin' => Builder.origin, 'origin_z' => Builder.origin_z,
         'reference' => point && format('E %.3f, N %.3f, elevation %.3f m', e, n, z),
-        'label_types' => Labels.types, 'label_type' => Labels.current }
+        'label_types' => Labels.types, 'label_type' => Labels.current, 'model_colors' => Looks.model_colors }
     end
 
     def get_coordinates(_p)

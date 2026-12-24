@@ -8,12 +8,12 @@ module SiteSurveyTools
   module Dialog
     ALLOWED = %w[check_boundary create_boundary load_courses create_topo
                  check_subdivide create_subdivide load_subdivision update_subdivide
-                 move_lines apply_lot pick_direction pick_side lot_areas finish_tool edit_topo reset_topo
+                 move_lines apply_lot pick_direction pick_side lot_areas place_division remove_subdivision finish_tool edit_topo reset_topo
                  tool_options apply_point add_point
                  get_coordinates pick_reference set_reference save_origin reset_origin
                  inspect_points place_labels save_label_type new_label_type
                  delete_label_type assign_label_type update_labels
-                 sketch_shape sketch_edit sketch_finish slope_ground support_ground edit_outline about
+                 sketch_shape sketch_edit sketch_finish slope_ground support_ground edit_outline about looks_get looks_save looks_duplicate looks_rename looks_delete looks_use looks_apply looks_colors match_color
                  cut_info cut_add cut_copies cut_pick cut_draw cut_set cut_remove cut_update
                  cut_mark cut_show cut_swell cut_select open_doctor].freeze
 
@@ -53,6 +53,7 @@ module SiteSurveyTools
 
       @dialog.add_action_callback('ready') do |_|
         @dialog.execute_script("setVersion(#{VERSION.to_json})")
+        @dialog.execute_script("setFonts(#{Looks.fonts.to_json})")
         @dialog.execute_script("showTab(#{@tab.to_json})")
         start_watching
       end
@@ -138,6 +139,11 @@ module SiteSurveyTools
       reply({ 'ok' => false, 'message' => message })
     end
 
+    def color_matched(hex)
+      return unless @dialog && @dialog.visible?
+      @dialog.execute_script("setMatched(#{hex.to_json})")
+    end
+
     def side_picked(number)
       return unless @dialog && @dialog.visible?
       @dialog.execute_script("setSide(#{number.to_i})")
@@ -167,9 +173,10 @@ module SiteSurveyTools
       @dialog.execute_script("setLot(#{JSON.generate(info)})")
     end
 
-    def direction_picked(text)
+    # point: a place on the line, when two points were clicked.
+    def direction_picked(text, point = nil)
       return unless @dialog && @dialog.visible?
-      @dialog.execute_script("setDirection(#{text.to_json})")
+      @dialog.execute_script("setDirection(#{text.to_json}, #{point.to_json})")
     end
 
     def reference_picked(info)
@@ -226,6 +233,7 @@ module SiteSurveyTools
       end
 
       menu.add_separator
+      menu.add_item('Style Settings') { Dialog.show('style') }
       menu.add_item('About Site Survey Tools') { UI.messagebox(Actions.about_text) }
 
       toolbar = UI::Toolbar.new('Site Survey Tools')

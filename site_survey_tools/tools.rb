@@ -12,6 +12,15 @@ module SiteSurveyTools
       { color: color, bold: bold, @size_key => points }
     end
 
+    # Whether a pick path leads into the text of a property line or lot, or into a
+    # coordinate label. Letters have edges and faces too, but nobody means those.
+    def self.text?(path)
+      owner = path.index { |e| e.is_a?(Sketchup::Group) && e.get_attribute(Builder::DICT, 'kind') == 'property_line' }
+      return true if owner && path[owner + 1].is_a?(Sketchup::Group)
+      tag = Looks::DEFAULTS['text_tag'] # text that was taken out of its line
+      path.any? { |e| Labels.label?(e) || (e.respond_to?(:layer) && e.layer && e.layer.name == tag) }
+    end
+
     def self.metres(inches)
       inches.to_f / Builder::M
     end
@@ -927,7 +936,7 @@ module SiteSurveyTools
           elsif @first
             'Click the second point. Esc to start again.'
           else
-            'Click the first point of the direction. Esc to cancel.'
+            'Click the first point. Esc to cancel.'
           end
       end
 
@@ -937,7 +946,7 @@ module SiteSurveyTools
         helper.do_pick(x, y, PICK_PIXELS)
         (0...helper.count).each do |i|
           path = helper.path_at(i)
-          next if path.any? { |e| e.respond_to?(:layer) && e.layer && e.layer.name == 'Survey - Labels' }
+          next if Tools.text?(path)
           ends = ends_of(path.last)
           next unless ends
           tr = helper.transformation_at(i)
@@ -988,7 +997,7 @@ module SiteSurveyTools
       def finish(ends, view)
         a, b = ends.map { |p| p.transform(@frame) }.map { |p| [p.x.to_f, p.y.to_f] }
         # Hundredths of a second: exact to a millimetre over kilometres.
-        Dialog.direction_picked(SurveyMath.format_bearing(SurveyMath.azimuth(a, b), 2))
+        Dialog.direction_picked(SurveyMath.format_bearing(SurveyMath.azimuth(a, b), 2), @mode == 'points' ? a : nil)
         view.model.select_tool(nil)
       end
 
@@ -1296,7 +1305,48 @@ module SiteSurveyTools
       end
     end
 
-    # Picks the side of a parcel that faces the road.
+    # Click something to take over its colour.
+    class MatchColor
+      def activate
+        Dialog.tool_changed('match_color')
+        resume(Sketchup.active_model.active_view)
+      end
+
+      def resume(_view)
+        Sketchup.status_text = 'Click something in the model to take its colour. Esc to cancel.'
+      end
+
+      def deactivate(view)
+        Dialog.tool_changed(nil)
+        view.invalidate
+      end
+
+      # The material that shows: that of the face or edge, or of a group around it.
+      def color_under(view, x, y)
+        helper = view.pick_helper
+        helper.do_pick(x, y)
+        (0...helper.count).each do |i|
+          path = helper.path_at(i)
+          paint = path.reverse.map { |e| e.respond_to?(:material) ? e.material : nil }.compact.first
+          paint ||= path.last.back_material if path.last.is_a?(Sketchup::Face)
+          return Looks.hex(paint.color) if paint
+        end
+        nil
+      end
+
+      def onLButtonDown(_flags, x, y, view)
+        found = color_under(view, x, y)
+        return Dialog.tell('That has no colour of its own. Click something that is painted.') unless found
+        view.model.select_tool(nil)
+        Dialog.color_matched(found)
+      end
+
+      def onCancel(reason, view)
+        view.model.select_tool(nil) unless reason == 2
+      end
+    end
+
+    # Click the side of a parcel that faces the road.
     class PickSide
       def initialize(parcel, frame = nil)
         frame ||= Geom::Transformation.new

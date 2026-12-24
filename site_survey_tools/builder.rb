@@ -58,6 +58,13 @@ module SiteSurveyTools
       text ? Geom::Point3d.new(*JSON.parse(text)) : nil
     end
 
+    # Where a boundary without a start begins: at the point whose coordinates
+    # were set, or else at the SketchUp origin.
+    def start_point
+      point = origin && reference_point
+      point ? to_survey(point)[0, 2] : (origin || [0.0, 0.0])
+    end
+
     FAR = 10_000.0 # metres; SketchUp's display starts to clip and flicker beyond
 
     # A warning if the entity is far from the SketchUp origin, or nil.
@@ -131,6 +138,7 @@ module SiteSurveyTools
     #           'in_place' => true when it was read from the model
     # options:  'labels', 'text_height' (m), 'elevation' (m), 'name'
     #           'group' => redraw inside this group, 'entities' => where to add it
+    #           'look' => see Looks; otherwise that of the group, or for new lines
     def property_line(boundary, options = {})
       points = boundary['points']
       bulges = boundary['bulges']
@@ -140,20 +148,31 @@ module SiteSurveyTools
       z = SurveyMath.field(options['elevation'], 'Elevation', origin_z) # blank: height 0 in the model
       perimeter = SurveyMath.perimeter(points, bulges, closed)
       area = closed ? SurveyMath.signed_area(points, bulges).abs : nil
-      height = SurveyMath.field(options['text_height'], 'Text height', 0.0)
+      group = options['group']
+      look = (options['look'] || (group ? Looks.of(group) : Looks.current)).dup
+      # What the form says for this one line goes before its style.
+      own = (look['own'] || {}).dup
+      %w[area_as text_height].each { |k| own[k] = options[k] unless options[k].to_s.empty? }
+      options['labels'] == false ? own['text'] = false : own.delete('text') if options.key?('labels')
+      look = look.merge('text' => (Looks.styles('lines')[look['lines_style']] || look)['text']) if options.key?('labels')
+      look = look.merge(own).merge('own' => own)
+      height = SurveyMath.field(look['text_height'], 'Text height', 0.0)
       height = [[perimeter / 180.0, 0.15].max, 5.0].min if height <= 0
 
       ensure_origin(points.first, boundary['in_place'])
-      group = options['group']
+      layer = Looks.tag(look, 'line_tag', 'line_type')
       if group
         group.entities.clear!
+        group.layer = layer if options['retag']
       else
         group = (options['entities'] || model.active_entities).add_group
-        group.layer = tag('Survey - Property Line', [200, 30, 30])
+        group.layer = layer
       end
+      Looks.store(group, look)
       group.name = options['name'].to_s.empty? ? 'Property Line' : options['name']
       ents = group.entities
-      red = material('Survey Property Red', [200, 30, 30])
+      colour = Looks.paint(look['line_color'])
+      dashed = Looks.dashed?(look, 'line_type')
 
       count = closed ? points.size : points.size - 1
       count.times do |i|
@@ -161,7 +180,10 @@ module SiteSurveyTools
         b = points[(i + 1) % points.size]
         pts = SurveyMath.segment_points(a, b, bulges[i] || 0.0).map { |p| to_model(p[0], p[1], z) }
         edges = pts.size == 2 ? [ents.add_line(pts[0], pts[1])] : ents.add_curve(pts)
-        edges.compact.each { |edge| edge.material = red }
+        edges.compact.each do |edge|
+          edge.material = colour
+          edge.layer = layer if dashed
+        end
       end
 
       tie = boundary['tie'] || []
@@ -169,9 +191,9 @@ module SiteSurveyTools
         line = ents.add_cline(to_model(a[0], a[1], z), to_model(b[0], b[1], z))
         line.stipple = '-.-' if line
       end
-      points.each { |p| ents.add_cpoint(to_model(p[0], p[1], z)) }
+      points.each { |p| ents.add_cpoint(to_model(p[0], p[1], z)) } if look['marks']
 
-      add_labels(ents, points, bulges, closed, height, z, options) unless options['labels'] == false
+      add_labels(ents, points, bulges, closed, height, z, options.merge('look' => look)) if look['text']
 
       outline = SurveyMath.outline(points, bulges, closed).map do |p|
         q = to_model(p[0], p[1], z)
@@ -194,9 +216,11 @@ module SiteSurveyTools
     # lots do not overlap) and omits corner numbers; 'title' prefixes the area.
     def add_labels(ents, points, bulges, closed, height, z, options = {})
       inside = options['labels_inside']
+      look = options['look'] || Looks.current
       ccw = SurveyMath.signed_area(points, bulges) >= 0
       ccw = !ccw if inside
       count = closed ? points.size : points.size - 1
+      count = 0 unless look['bearings']
       count.times do |i|
         a = points[i]
         b = points[(i + 1) % points.size]
@@ -227,28 +251,42 @@ module SiteSurveyTools
         lines.each_with_index do |line, k|
           # Outward is to the right of travel on a counter-clockwise boundary.
           out = SurveyMath.offset(mid, az + (ccw ? 90.0 : -90.0), gap + k * h * 1.6)
-          add_label(ents, line, to_model(out[0], out[1], z), h, angle)
+          add_label(ents, line, to_model(out[0], out[1], z), h, angle, look)
         end
       end
 
       middle = centroid(points)
       points.each_with_index do |p, i|
-        break if inside
+        break if inside || !look['corners']
         d = SurveyMath.distance(middle, p)
         at = d > 1e-6 ? SurveyMath.offset(p, SurveyMath.azimuth(middle, p), height * 2.2) : p
-        add_label(ents, (i + 1).to_s, to_model(at[0], at[1], z), height, 0.0)
+        add_label(ents, (i + 1).to_s, to_model(at[0], at[1], z), height, 0.0, look)
       end
 
       return unless closed
-      area = SurveyMath.signed_area(points, bulges).abs
-      text = "AREA = #{format('%.2f', area)} sq.m"
-      text += "  (#{format('%.4f', area / 10_000.0)} ha)" if area >= 10_000
+      with_area = look['area'] && look['area_as'] != 'none'
+      text = "AREA = #{area_text(SurveyMath.signed_area(points, bulges).abs, look['area_as'])}"
       size = height * 1.4
       if options['title']
-        above = [middle[0], middle[1] + size * 1.8]
-        add_label(ents, options['title'], to_model(above[0], above[1], z), size, 0.0)
+        above = [middle[0], middle[1] + (with_area ? size * 1.8 : 0.0)]
+        add_label(ents, options['title'], to_model(above[0], above[1], z), size, 0.0, look)
       end
-      add_label(ents, text, to_model(middle[0], middle[1], z), size, 0.0)
+      add_label(ents, text, to_model(middle[0], middle[1], z), size, 0.0, look) if with_area
+    end
+
+    # An area in the units chosen for it. sq_m: metres in square metres.
+    def area_text(sq_m, units = nil)
+      feet = sq_m / 0.09290304
+      case units
+      when 'm2' then format('%.2f sq.m', sq_m)
+      when 'ha' then format('%.4f ha', sq_m / 10_000.0)
+      when 'ft2' then format('%.2f sq.ft', feet)
+      when 'acre' then format('%.4f acres', feet / 43_560.0)
+      when 'm2_ft2' then format('%.2f sq.m  (%.2f sq.ft)', sq_m, feet)
+      else
+        text = format('%.2f sq.m', sq_m)
+        sq_m >= 10_000 ? text + format('  (%.4f ha)', sq_m / 10_000.0) : text
+      end
     end
 
     def centroid(points)
@@ -257,20 +295,21 @@ module SiteSurveyTools
     end
 
     # Flat 3D text centred on position, rotated by angle degrees.
-    def add_label(ents, text, position, height_m, angle)
+    def add_label(ents, text, position, height_m, angle, look)
       g = ents.add_group
-      g.entities.add_3d_text(text, TextAlignLeft, 'Arial', false, false, height_m * M, 0.0, 0.0, true, 0.0)
+      g.entities.add_3d_text(text, TextAlignLeft, look['font'], look['bold'] == true, false, height_m * M, 0.0, 0.0, true, 0.0)
       if g.entities.size.zero?
         g.erase!
         return
       end
-      black = material('Survey Label', [30, 30, 30])
-      g.material = black
+      # Without its outline small text stays readable. The fill has the colour.
+      g.entities.grep(Sketchup::Edge).each { |edge| edge.hidden = true }
+      g.material = Looks.paint(look['text_color'])
       c = g.bounds.center
       move = Geom::Transformation.translation(Geom::Vector3d.new(position.x - c.x, position.y - c.y, position.z - c.z))
       turn = Geom::Transformation.rotation(position, Z_AXIS, angle * Math::PI / 180.0)
       g.transform!(turn * move)
-      g.layer = tag('Survey - Labels', [30, 30, 30])
+      g.layer = Looks.tag(look, 'text_tag')
     end
 
     # --- toposolid -----------------------------------------------------------
@@ -439,9 +478,9 @@ module SiteSurveyTools
 
       contours = group.parent.entities.add_group
       contours.name = 'Contours'
-      contours.layer = tag('Survey - Contours', [120, 80, 30])
-      minor = material('Survey Contour', [120, 90, 50])
-      major = material('Survey Contour Major', [60, 35, 10])
+      look = group.get_attribute(DICT, 'look') ? Looks.of(group) : Looks.current
+      contours.layer = Looks.tag(look, 'contour_tag', 'contour_type')
+      Looks.store(contours, look)
       lift = 0.01 # metres, keeps lines visible above the surface
       at = ->(p) { Geom::Point3d.new(p[0] * M, p[1] * M, (p[2] - base + lift) * M) }
       lines.each do |level, segments|
@@ -449,16 +488,21 @@ module SiteSurveyTools
         sub = contours.entities.add_group
         sub.name = "Contour #{format('%.2f', level)}"
         segments.each do |a, b|
-          edge = sub.entities.add_line(at.call(a), at.call(b))
-          edge.material = is_major ? major : minor if edge
+          sub.entities.add_line(at.call(a), at.call(b))
         end
-        next unless is_major
-        sub.entities.add_text(format('%.2f', level), at.call(segments[segments.size / 2][0]))
+        sub.entities.add_text(format('%.2f', level), at.call(segments[segments.size / 2][0])) if is_major
+        Looks.paint_contour(sub, look, is_major)
       end
       contours.transform!(group.transformation)
       contours.set_attribute(DICT, 'owner_pid', group.persistent_id)
+      mark_place(contours, group)
       group.set_attribute(DICT, 'contours_pid', contours.persistent_id)
       contours
+    end
+
+    # Remembers where the toposolid was, to notice when it is moved.
+    def mark_place(contours, group)
+      contours.set_attribute(DICT, 'at', JSON.generate(group.transformation.to_a))
     end
 
     # Redraws the contours of every toposolid, after elevations changed.
@@ -647,10 +691,19 @@ module SiteSurveyTools
       groups
     end
 
-    # Orders the selected edges into one boundary, keeping arcs as arcs.
-    def boundary_from_edges
+    # The selected edges, or those around the selected face.
+    def boundary_edges
       edges = model.selection.grep(Sketchup::Edge)
-      raise ArgumentError, 'Select the boundary edges first (not a group)' if edges.empty?
+      return edges unless edges.empty?
+      faces = model.selection.grep(Sketchup::Face)
+      faces.size == 1 ? faces[0].outer_loop.edges : []
+    end
+
+    # Orders the selected edges into one boundary, keeping arcs as arcs. close
+    # joins the two ends of an open one with a straight side.
+    def boundary_from_edges(close = false)
+      edges = boundary_edges
+      raise ArgumentError, 'Select the boundary edges or its face first (not a group)' if edges.empty?
       links = Hash.new { |h, k| h[k] = [] }
       edges.each { |e| e.vertices.each { |v| links[v] << e } }
       if links.values.any? { |l| l.size > 2 }
@@ -704,7 +757,13 @@ module SiteSurveyTools
         i = j + 1
       end
       points << to_survey(steps.last[1].position)[0, 2] unless closed
-      { 'points' => points, 'bulges' => bulges, 'closed' => closed, 'tie' => [], 'in_place' => true }
+      gap = closed ? 0.0 : SurveyMath.distance(points.first, points.last)
+      if close && !closed && points.size > 2
+        gap < 0.001 ? points.pop : bulges << 0.0
+        closed = true
+        note = format('The last side, %.2f m, was added to close it.', gap) if gap >= 0.001
+      end
+      { 'points' => points, 'bulges' => bulges, 'closed' => closed, 'tie' => [], 'in_place' => true, 'gap' => gap, 'note' => note }
     end
 
     # Bulge of the arc from a to b passing through m (inscribed angle theorem).

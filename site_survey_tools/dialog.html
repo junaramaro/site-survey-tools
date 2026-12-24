@@ -61,10 +61,6 @@
   .bad { color: #a02818; }
   .off { visibility: hidden; }
   #courses_table:not(.curves) .cv { display: none; }
-  #l_swatch { width: 100%; height: 30px; border: 1px solid #c3cac4; border-radius: 5px; cursor: pointer; }
-  #l_colors { margin-top: 8px; padding: 10px; background: #fff; border: 1px solid #d3d9d3; border-radius: 6px; }
-  #l_palette button { width: 26px; height: 26px; margin: 0 4px 4px 0; padding: 0; border: 1px solid #aaa; border-radius: 4px; cursor: pointer; }
-  #l_palette button.on { outline: 2px solid #2f6b4c; outline-offset: 1px; }
   .mix { display: flex; align-items: center; margin-top: 4px; }
   .mix span { width: 48px; }
   .mix input { flex: 1; padding: 0; border: 0; }
@@ -98,6 +94,27 @@
   .icons button.on { border-color: #2f6b4c; background: #e1efe6; color: #1f4d36; font-weight: 600; }
   .icons svg { display: block; width: 24px; height: 24px; margin: 0 auto 2px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
   .icons .dot { fill: currentColor; stroke: none; }
+  nav #gear { flex: none; width: 52px; }
+  .colour { display: flex; }
+  .colour button { flex: none; width: 34px; height: 30px; margin-right: 5px; border: 1px solid #c3cac4; border-radius: 5px; cursor: pointer; }
+  .combo { position: relative; display: flex; }
+  .combo input { min-width: 0; padding-right: 26px; }
+  .combo > button { position: absolute; right: 1px; top: 1px; width: 24px; height: 28px; border: 0; border-radius: 4px; background: none; color: #42514a; font-size: 10px; cursor: pointer; }
+  .combo > button:hover { background: #eef3ef; }
+  #combo { position: fixed; z-index: 9; max-height: 200px; overflow-y: auto; background: #fff; border: 1px solid #93a298; border-radius: 5px; box-shadow: 0 3px 10px rgba(0, 0, 0, .25); }
+  #combo button { display: block; width: 100%; padding: 5px 9px; border: 0; background: none; font: inherit; font-size: 13px; color: inherit; text-align: left; white-space: nowrap; cursor: pointer; }
+  #combo button:hover, #combo button.on { background: #e1efe6; }
+  #picker { margin-top: 8px; padding: 10px; background: #fff; border: 1px solid #c3cac4; border-radius: 6px; }
+  #picker .top { display: flex; align-items: center; }
+  #picker .top select { flex: 1; margin: 0 8px; }
+  #picker .now { flex: none; width: 34px; height: 30px; border: 1px solid #aaa; border-radius: 5px; }
+  #picker .wheel { display: flex; margin-top: 10px; }
+  #picker canvas { flex: none; width: 140px; height: 140px; margin-right: 16px; cursor: crosshair; }
+  #picker .wheel > div { flex: 1; }
+  #picker .chips { margin-top: 8px; }
+  #picker .chips button { width: 22px; height: 22px; margin: 0 4px 4px 0; padding: 0; border: 1px solid #aaa; border-radius: 3px; cursor: pointer; }
+  #picker .chips button.on { outline: 2px solid #2f6b4c; outline-offset: 1px; }
+  .mix input.n { flex: none; width: 52px; height: 26px; margin-left: 8px; padding: 2px 6px; border: 1px solid #c3cac4; }
   #version { align-self: center; padding: 0 6px; color: #93ab9f; font-size: 11px; cursor: pointer; white-space: nowrap; }
   #version:hover { color: #fff; }
   .hide { display: none !important; }
@@ -109,6 +126,7 @@
   <button data-tab="subdivide"><svg viewBox="0 0 24 24"><path d="M3 20L5 5l14-2 2 15zM10 4.300L9.500 19"/></svg>Subdivide</button>
   <button data-tab="topo"><svg viewBox="0 0 24 24"><path d="M2 14l6-7 5 4 5-5 4 4v10H2z"/></svg>Toposolid</button>
   <button data-tab="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v20M2 12h20"/></svg>Coordinates</button>
+  <button id="gear" data-tab="style" title="Style: colours, line types, tags and text"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.200"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2.200 2.200M16.200 16.200l2.200 2.200M5.600 18.400l2.200-2.200M16.200 7.800l2.200-2.200"/><circle cx="12" cy="12" r="6.500"/></svg>Style</button>
   <span id="version" title="About Site Survey Tools" onclick="run('about', {})"></span>
 </nav>
 
@@ -143,10 +161,17 @@
     <div><label>Units</label><select id="p_units"><option value="m">Metres</option><option value="ft">Feet</option><option value="usft">US survey feet</option><option value="mm">Millimetres</option></select></div>
     <div data-if="p_dxf"><label>Layer name contains</label><input id="p_layer" placeholder="all layers"></div>
   </div>
+  <label class="check" data-if="p_open"><input type="checkbox" id="p_close" checked>Close the shape with a straight side, so that it has an area</label>
+  <div data-if="p_labels"><label>Show the area in</label>
+    <select id="p_area">
+      <option value="">As set in its style</option><option value="auto">Square metres (and hectares from 1 ha)</option><option value="m2">Square metres</option>
+      <option value="ha">Hectares</option><option value="ft2">Square feet</option><option value="acre">Acres</option>
+      <option value="m2_ft2">Square metres and square feet</option><option value="none">Do not show the area</option>
+    </select></div>
   <details><summary>More options</summary>
     <div class="row" data-if="p_start">
-      <div><label>Start Easting</label><input id="start_e" placeholder="model origin"></div>
-      <div><label>Start Northing</label><input id="start_n" placeholder="model origin"></div>
+      <div><label>Start Easting</label><input id="start_e" placeholder="your set point"></div>
+      <div><label>Start Northing</label><input id="start_n" placeholder="your set point"></div>
     </div>
     <div class="row">
       <div><label>Name</label><input id="p_name" value="Property Line"></div>
@@ -184,11 +209,12 @@
       <p id="s_total" class="hint"></p>
       <div class="bar"><button class="act" onclick="addLot()">Add lot</button><button class="act" onclick="makeEqual()">Make equal</button></div>
     </div>
-    <div data-if="s_parallel"><label>Direction of the division lines</label>
+    <div data-if="s_parallel"><p class="hint" data-if="s_place">Type the size of each lot, or place a line: click 2 points and the nearest division line goes through them.</p>
+      <label>Direction of the division lines</label>
       <input id="s_direction">
       <div class="bar">
         <button class="act" onclick="pickDirection('line')">Follow a line</button>
-        <button class="act" onclick="pickDirection('points')">Click 2 points</button>
+        <button class="act" id="s_two" onclick="pickDirection('points')">Click 2 points</button>
       </div>
     </div>
     <div data-if="s_fan"><label>Lines start from corner number</label><input id="s_corner" value="1"></div>
@@ -338,6 +364,81 @@
   </div>
 </section>
 
+<div id="combo" class="hide"></div>
+<div id="picker" class="hide">
+  <div class="top"><span>Picker</span>
+    <select id="pk_mode"><option value="wheel">Colour wheel</option><option value="hls">HLS</option><option value="hsb">HSB</option><option value="rgb">RGB</option></select>
+    <div class="now" id="pk_now"></div></div>
+  <div class="wheel" id="pk_wheel"><canvas id="pk_canvas" width="140" height="140"></canvas><div>
+    <label>Brightness</label><input type="range" min="0" max="100" id="pk_value">
+    <button class="act small" onclick="matchColor()" style="margin-top: 12px">Match a colour in the model</button></div></div>
+  <div id="pk_sliders"></div>
+  <button class="act small" id="pk_match" onclick="matchColor()" style="margin-top: 8px">Match a colour in the model</button>
+  <div class="chips" id="pk_chips"></div>
+  <div id="pk_model"><label>In this model</label><div class="chips" id="pk_used"></div></div>
+</div>
+
+<section id="style">
+  <div class="row">
+    <div><label>Style</label><select id="y_name"></select></div>
+    <div><label>New name</label><input id="y_new" placeholder="to duplicate or rename"></div>
+  </div>
+  <div class="bar">
+    <button class="act small" onclick="styleRun('looks_duplicate')">Duplicate</button>
+    <button class="act small" onclick="styleRun('looks_rename')">Rename</button>
+    <button class="act small" onclick="styleRun('looks_delete')">Delete</button>
+    <button class="act small" data-if="y_other" onclick="styleRun('looks_use')">Use for new ones</button>
+  </div>
+  <p class="hint" id="y_state"></p>
+  <div data-if="y_plain" class="status old">This model draws all edges in one colour, so line colours do not show.
+    <button class="act small" onclick="run('looks_colors', {})">Show line colours</button></div>
+  <div data-if="y_lines">
+    <div class="row">
+      <div><label>Line colour</label><div class="colour" data-look="line_color"></div></div>
+      <div><label>Line type</label><select data-look="line_type"></select></div>
+      <div><label>Line tag (layer)</label><input data-look="line_tag" data-list="tags"></div>
+    </div>
+    <label class="check"><input type="checkbox" data-look="marks">Guide points on the corners</label>
+    <label class="check"><input type="checkbox" data-look="text" id="y_text">Show text</label>
+    <div data-if="y_texts">
+      <div class="row">
+        <div><label>Font</label><input data-look="font" data-list="fonts"></div>
+        <div><label>Text height (m)</label><input data-look="text_height" placeholder="auto"></div>
+        <div><label>Text colour</label><div class="colour" data-look="text_color"></div></div>
+      </div>
+      <div class="row">
+        <div><label>Text tag (layer)</label><input data-look="text_tag" data-list="tags"></div>
+        <div><label>Area in</label><select data-look="area_as">
+          <option value="auto">Square metres (and hectares from 1 ha)</option><option value="m2">Square metres</option>
+          <option value="ha">Hectares</option><option value="ft2">Square feet</option><option value="acre">Acres</option>
+          <option value="m2_ft2">Square metres and square feet</option></select></div>
+      </div>
+      <div class="checks">
+        <label class="check"><input type="checkbox" data-look="bearings">Bearings and distances</label>
+        <label class="check"><input type="checkbox" data-look="corners">Corner numbers</label>
+        <label class="check"><input type="checkbox" data-look="area">Area</label>
+        <label class="check"><input type="checkbox" data-look="bold">Bold</label>
+      </div>
+    </div>
+  </div>
+  <div data-if="y_contours">
+    <div class="row">
+      <div><label>Contour colour</label><div class="colour" data-look="minor_color"></div></div>
+      <div><label>Major contour colour</label><div class="colour" data-look="major_color"></div></div>
+    </div>
+    <div class="row">
+      <div><label>Line type</label><select data-look="contour_type"></select></div>
+      <div><label>Tag (layer)</label><input data-look="contour_tag" data-list="tags"></div>
+    </div>
+    <label class="check"><input type="checkbox" data-look="contour_text">Show elevations on major contours</label>
+  </div>
+  <p class="hint">A line type belongs to its tag, so it changes for everything on that tag. Use another tag to keep them apart.</p>
+  <div class="row">
+    <div><label>Apply to</label><select id="y_scope"><option value="selected">What is selected</option><option value="tag">Everything on a tag</option><option value="all">All in the model</option></select></div>
+    <div data-if="y_by_tag"><label>Tag</label><select id="y_scope_tag"></select></div>
+  </div>
+</section>
+
 <section id="settings">
   <div data-if="c_inspect">
     <p class="hint">Move over the model to read northing, easting and elevation. Click to keep a reading.</p>
@@ -383,17 +484,9 @@
         <div><label>Units</label><select id="l_units"><option value="m">Metres</option><option value="mm">Millimetres</option><option value="ft">Feet</option><option value="usft">US survey feet</option></select></div>
         <div><label>Decimals</label><input id="l_decimals"></div>
         <div data-flat><label>Text height (m)</label><input id="l_height"></div>
-        <div data-flat><label>Font</label><input id="l_font" list="fonts"></div>
-        <div><label>Colour</label><button id="l_swatch" title="Choose a colour" onclick="$('l_colors').classList.toggle('hide')"></button></div>
+        <div data-flat><label>Font</label><input id="l_font" data-list="fonts"></div>
+        <div><label>Colour</label><div class="colour" id="l_paint"></div></div>
       </div>
-      <div id="l_colors" class="hide">
-        <div id="l_palette"></div>
-        <div class="mix"><span>Red</span><input type="range" min="0" max="255" id="l_red"></div>
-        <div class="mix"><span>Green</span><input type="range" min="0" max="255" id="l_green"></div>
-        <div class="mix"><span>Blue</span><input type="range" min="0" max="255" id="l_blue"></div>
-        <div class="mix"><span>Code</span><input id="l_color" style="padding: 4px 6px; border: 1px solid #bbb"></div>
-      </div>
-      <datalist id="fonts"><option>Arial</option><option>Arial Narrow</option><option>Calibri</option><option>Courier New</option><option>Tahoma</option><option>Times New Roman</option><option>Verdana</option></datalist>
       <div class="checks">
         <label class="check"><input type="checkbox" id="l_coordinates">Northing and easting</label>
         <label class="check"><input type="checkbox" id="l_elevation">Elevation</label>
@@ -421,12 +514,13 @@
   // ---- state -----------------------------------------------------------------
   var COMMANDS = {
     property: [['table', 'From table'], ['file', 'From file'], ['edges', 'From edges']],
-    subdivide: [['new', 'New'], ['edit', 'Edit lots'], ['move', 'Move lines']],
+    subdivide: [['new', 'New'], ['edit', 'Edit or remove'], ['move', 'Move lines']],
     topo: [['draw', 'Draw'], ['create', 'Import'], ['edit', 'Shape'], ['cut', 'Cut']],
-    settings: [['inspect', 'Inspect'], ['set', 'Set point'], ['labels', 'Labels']]
+    settings: [['inspect', 'Inspect'], ['set', 'Set point'], ['labels', 'Labels']],
+    style: [['lines', 'Property lines and lots'], ['contours', 'Contours']]
   };
   var tab = 'property';
-  var cmds = { property: 'table', subdivide: 'new', topo: 'create', settings: 'inspect' };
+  var cmds = { property: 'table', subdivide: 'new', topo: 'create', settings: 'inspect', style: 'lines' };
   var dirty = {};       // tabs with values typed since the last result
   var ctx = { kind: null, edges: 0, labels: 0, clip: false }; // the selection in the model
   var tool = null;      // the tool running in the model
@@ -463,7 +557,7 @@
     ['tangent', 'Tangent arc', '<path d="M3 19h7c7 0 9-6 9-13"/><circle class="dot" cx="10" cy="19" r="1.700"/>', 'Continues smoothly from the last side: click where the arc ends.'],
     ['fillet', 'Round corner', '<path d="M4 20v-7a8 8 0 0 1 8-8h8"/>', 'Enter the radius, then click near a corner between two straight sides.'],
     ['curve', 'Smooth curve', '<path d="M3 16c4-14 7-8 9-3s5 8 9-5"/>', 'Click points along the curve. Press Enter to end it.'],
-    ['pick_edges', 'Pick edges', '<path d="M4 18L17 5"/><path d="M12 13l8 3-4 1-1 4z"/>', 'Click an edge in the model. The edges that continue from it come along.'],
+    ['pick_edges', 'Pick edges', '<path d="M4 18L17 5"/><path d="M12 13l8 3-4 1-1 4z"/>', 'Click an edge. The edges that continue from it come along, up to where lines meet. Click the next edge to go on, until the outline is shaded.'],
     ['pick_line', 'Pick property', '<path d="M4 17L6 6l11-2 2 7" stroke-dasharray="3 2"/><path d="M12 13l8 3-4 1-1 4z"/>', 'Click a property line or a lot.'],
     ['pick_face', 'Pick face', '<path d="M3 15l5-9h12l-3 6"/><path d="M12 13l8 3-4 1-1 4z"/>', 'Click a face. The ground gets its outline and, if no elevation is given, its height.']
   ];
@@ -495,10 +589,11 @@
     return {
       p_table: p && c === 'table', no_curves: !hasCurves(), has_curves: hasCurves(),
       p_file: p && c === 'file', p_nofile: !val('p_file'), p_units: p && c !== 'edges', p_dxf: c === 'file' && isDxf('p_file'),
+      p_open: p && c === 'edges' && canClose(),
       p_start: c === 'table' || (c === 'file' && !isDxf('p_file')), p_labels: $('labels').checked,
       lot_form: s && ((c === 'new' && hasParcel()) || (c === 'edit' && !!editId)),
       s_counted: mode !== 'unequal', s_area: mode === 'area', s_unequal: mode === 'unequal',
-      s_frontage: frontage, s_not_frontage: !frontage, s_parallel: !fan, s_fan: fan,
+      s_place: mode === 'unequal' && !frontage, s_frontage: frontage, s_not_frontage: !frontage, s_parallel: !fan, s_fan: fan,
       moving: s && c === 'move' && tool === 'move_lines',
       t_create: t && c === 'create', t_file: source === 'file', t_dxf: isDxf('t_file'), t_csv: !!val('t_file') && !isDxf('t_file'),
       t_selection: source === 'selection', t_points: source === 'points', t_clip: ctx.clip && source !== 'draw',
@@ -511,6 +606,8 @@
       t_cut: t && c === 'cut' && !!cut, v_draw: drawing, v_polygon: shape === 'polygon',
       v_none: cut && !cut.voids.length, v_some: cut && cut.voids.length > 0,
       t_editing: tool === 'edit_points', t_values: toolMode !== 'delete',
+      y_plain: !colorsShown, y_lines: c === 'lines', y_contours: c === 'contours', y_texts: $('y_text').checked,
+      y_by_tag: val('y_scope') === 'tag', y_other: stylesUsed[cmds.style] !== val('y_name'),
       c_inspect: k && c === 'inspect', c_set: k && c === 'set', c_picked: !!refPoint,
       c_labels: k && c === 'labels', c_type: typeOpen, c_plain: !typeOpen
     };
@@ -518,13 +615,29 @@
 
   function area(n) { return Number(n).toFixed(2) + ' sq.m'; }
 
+  function canClose() { return !!ctx.outline && ctx.outline.closed === false && ctx.outline.sides > 1; }
+  function outlineLine() {
+    var o = ctx.outline;
+    if (!ctx.edges) return ['Select the face or the boundary edges in the model. For an imported DWG, open its group first.', false];
+    if (!o) return [ctx.edges + ' edges selected', true];
+    if (o.problem) return [o.problem, false];
+    if (o.closed) return ['Closed shape with ' + o.sides + ' sides selected', true];
+    if (o.sides < 2) return ['Only one side is selected, so there is no area. Click the face to get all the sides.', false];
+    return [o.sides + ' sides selected, but they do not close. ' + ($('p_close').checked ?
+      'A side of ' + o.gap.toFixed(2) + ' m will be added between the ends.' : 'It will be an open line without an area.'), !!$('p_close').checked];
+  }
+
   // [text, ready?, button] for the line that says what is or must be selected.
   function statusLine() {
     var c = tab + '/' + cmds[tab];
     var about = ctx.name + ', ' + area(ctx.total || 0);
+    if (tab === 'style' && val('y_scope') === 'selected') {
+      var n = ctx.styled ? ctx.styled[cmds.style] : 0;
+      return cmds.style === 'lines' ? [n ? n + ' selected' : 'Select property lines or lots in the model to change them', n > 0] :
+        [n ? 'Contours of ' + n + ' toposolid' + (n > 1 ? 's' : '') + ' selected' : 'Select a toposolid or its contours to change them', n > 0];
+    }
     if (c === 'property/edges') {
-      return ctx.edges ? [ctx.edges + ' edges selected', true] :
-        ['Select the boundary edges in the model. For an imported DWG, open its group first.', false];
+      return outlineLine();
     }
     if (c === 'subdivide/new') {
       if (ctx.kind === 'lot') return [about + '. This lot will be divided further.', true];
@@ -557,11 +670,11 @@
     var on = shown();
     switch (tab + '/' + cmds[tab]) {
       case 'property/table': case 'property/file': return boundaryButtons();
-      case 'property/edges': return ctx.edges ? boundaryButtons() : [];
+      case 'property/edges': return ctx.edges && !(ctx.outline && ctx.outline.problem) ? boundaryButtons() : [];
       case 'subdivide/new':
         return on.lot_form ? [previewButton(), ['Subdivide', function () { run('create_subdivide', lotValues()); }, true]] : [];
       case 'subdivide/edit':
-        return on.lot_form ? [previewButton(), ['Update lots', function () { run('update_subdivide', lotValues()); }, true]] : [];
+        return on.lot_form ? [['Remove subdivision', function () { run('remove_subdivision', { editing: editId }); }], previewButton(), ['Update lots', function () { run('update_subdivide', lotValues()); }, true]] : [];
       case 'subdivide/move':
         if (on.moving) return [done, ['Apply', applyLot, true]];
         return ctx.kind === 'lot' ? [['Start moving lines', startMoving, true]] : [];
@@ -581,6 +694,8 @@
         return [done, ['Apply', applyPoint, true]];
       case 'topo/cut':
         return cut && cut.voids.length ? [['Update cuts', function () { cutRun('cut_update', {}); }, isOld()]] : [];
+      case 'style/lines': case 'style/contours':
+        return [['Save style', function () { styleRun('looks_save'); }], ['Apply', function () { styleRun('looks_apply'); }, true]];
       case 'settings/inspect':
         return tool === 'inspect' ? [done] : [['Start inspecting', function () { run('inspect_points', {}); }, true]];
       case 'settings/set': return refPoint ? [['Set coordinates', setPoint, true]] : [];
@@ -605,7 +720,8 @@
   // While these tools run, the form gives way to one instruction.
   function pickingText() {
     switch (tool) {
-      case 'pick_direction': return [toolMode === 'points' ? 'Click two points in the model for the direction.' : 'Click a line in the model to follow its direction.', 'Cancel'];
+      case 'pick_direction': return [toolMode === 'points' ? (placing() ? 'Click two points in the model. The division line will go through them.' : 'Click two points in the model for the direction.') : 'Click a line in the model to follow its direction.', 'Cancel'];
+      case 'match_color': return ['Click something in the model to take its colour.', 'Cancel'];
       case 'pick_side': return ['Click the straight side that faces the road.', 'Cancel'];
       case 'pick_reference': return refPoint ? null : ['Click the point in the model whose coordinates you know.', 'Cancel'];
       case 'place_points': return ['Click in the model to place points. Type a height in metres after a click; new points reuse it. Press Enter to create the toposolid.', 'Cancel'];
@@ -661,6 +777,7 @@
       b.classList.toggle('on', b.getAttribute('data-value') === work);
     });
     showSketch();
+    if (tab === 'style') showStyle();
     $('edit_hint').textContent = {
       move: 'Click a point (Ctrl+click for several), then drag it or type exact values. Up and Down arrows nudge it.',
       add: 'Click on the surface to add a point, or type its coordinates.',
@@ -671,6 +788,7 @@
     $('s_direction').placeholder = on.s_frontage ? 'blank = square to the road' : 'N 0 E   or   side 1';
     $('ref_pick').textContent = refPoint ? 'Pick another point' : 'Pick a point';
     $('l_edit').classList.toggle('hide', typeOpen);
+    $('s_two').textContent = on.s_place ? 'Place a line with 2 points' : 'Click 2 points';
     showAreas();
     if (on.t_cut) showCut();
 
@@ -687,9 +805,11 @@
     if (tab !== name) {
       if (tool) finish();
       clearMessage();
+      closePicker();
     }
     tab = name;
     if (tab === 'settings') run('get_coordinates', {});
+    if (tab === 'style') run('looks_get', {});
     follow();
     refresh();
   }
@@ -699,6 +819,8 @@
   function choose(name) {
     var before = tool;
     cmds[tab] = name;
+    closePicker();
+    if (tab === 'style') fillStyles();
     clearMessage();
     if (tab === 'subdivide' && name === 'new') { editId = ''; form = null; areas = null; }
     if (tab === 'subdivide' && name === 'edit' && ctx.kind === 'lot') loadLots();
@@ -735,6 +857,7 @@
   }
   // Called by SketchUp when one of our tools starts or ends.
   function setTool(t) {
+    if (tool === 'sketch' && !t.name) clearMessage(); // it was about the drawing
     var home = { edit_points: ['topo', 'edit'], move_lines: ['subdivide', 'move'], inspect: ['settings', 'inspect'],
                  pick_solids: ['topo', 'cut'], draw_void: ['topo', 'cut'], edit_outline: ['topo', 'edit'],
                  slope: ['topo', 'edit'], support: ['topo', 'edit'],
@@ -801,7 +924,7 @@
       units: val('p_units'), file: val('p_file'), layer: val('p_layer'),
       start_e: val('start_e'), start_n: val('start_n'), courses: courses(), name: val('p_name'),
       text_height: val('text_height'), elevation: val('elevation'),
-      labels: $('labels').checked, adjust: $('adjust').checked
+      labels: $('labels').checked, adjust: $('adjust').checked, close: $('p_close').checked, area_as: val('p_area')
     };
   }
 
@@ -967,7 +1090,25 @@
   }
   function pickDirection(how) { run('pick_direction', { pick: how, editing: cmds.subdivide === 'edit' ? editId : '' }); }
   // Called by SketchUp when a direction, or the road side, is picked.
-  function setDirection(text) { $('s_direction').value = text; dirty.subdivide = true; sizesChanged(); refresh(); }
+  // point: a place the line must go through, if two points were clicked.
+  function setDirection(text, point) {
+    $('s_direction').value = text;
+    dirty.subdivide = true;
+    if (point && placing()) {
+      var values = lotValues();
+      values.point = point;
+      run('place_division', values);
+    } else sizesChanged();
+    refresh();
+  }
+  function placing() { return mode === 'unequal' && val('s_by') !== 'frontage' && val('s_method') !== 'fan'; }
+  // Puts areas worked out by SketchUp into the sizes, and shows the result.
+  function placed(list) {
+    if (val('s_by') === 'ratio') { $('s_by').value = lastBy = 'area'; }
+    lots.forEach(function (l, i) { l.size = val('s_by') === 'percent' ? (list[i] / total() * 100).toFixed(4) : list[i].toFixed(2); });
+    drawLots();
+    preview();
+  }
   function setSide(number) {
     $('s_side').value = number;
     dirty.subdivide = true;
@@ -1075,6 +1216,294 @@
       (sketch.closed ? ', closed, ' + area(sketch.area) :
        toolMode === 'new' && sketch.sides > 1 ? '. The last side is closed for you.' : '');
   }
+  // ---- style ----------------------------------------------------------------------------
+  var colorsShown = true;
+  function lookField(key) { return document.querySelector('[data-look=' + key + ']'); }
+  var styles = { lines: {}, contours: {} };  // name -> settings
+  var stylesUsed = { lines: 'Standard', contours: 'Standard' };
+  var styleShown = { lines: null, contours: null };
+  var LINE_KEYS = ['line_color', 'line_type', 'line_tag', 'marks', 'text', 'font', 'bold', 'text_color', 'text_height', 'text_tag', 'bearings', 'corners', 'area', 'area_as'];
+  function lookValues() {
+    var look = {};
+    all('[data-look]').forEach(function (el) {
+      var key = el.getAttribute('data-look');
+      if ((LINE_KEYS.indexOf(key) >= 0) !== (cmds.style === 'lines')) return;
+      look[key] = el.type === 'checkbox' ? el.checked : el.classList.contains('colour') ? colorOf(el) : el.value;
+    });
+    return look;
+  }
+  function styleRun(action) {
+    run(action, { part: cmds.style, name: val('y_name'), new_name: val('y_new'), look: lookValues(), scope: val('y_scope'), scope_tag: val('y_scope_tag') });
+  }
+  function showLook(look) {
+    Object.keys(look).forEach(function (key) {
+      var el = lookField(key);
+      if (!el) return;
+      if (el.type === 'checkbox') el.checked = look[key];
+      else if (el.classList.contains('colour')) paintBox(el, look[key]);
+      else el.value = look[key];
+    });
+  }
+  function fillList(box, names, value) {
+    box.innerHTML = '';
+    names.forEach(function (n) { var o = document.createElement('option'); o.value = o.textContent = n; box.appendChild(o); });
+    if (value && names.indexOf(value) >= 0) box.value = value;
+  }
+  function setLooks(r) {
+    colorsShown = r.look_colors;
+    styles = r.styles;
+    stylesUsed = r.styles_used;
+    ['line_type', 'contour_type'].forEach(function (k) { fillList(lookField(k), r.look_types); });
+    lists.tags = r.look_tags;
+    fillList($('y_scope_tag'), r.look_tags, val('y_scope_tag') || 'Survey - Property Line');
+    if (r.style_shown) styleShown[cmds.style] = r.style_shown;
+    ['lines', 'contours'].forEach(function (part) {
+      var picked = r.quiet && r.picked[part];
+      if (picked && picked[part + '_style']) styleShown[part] = picked[part + '_style'];
+      if (!styles[part][styleShown[part]]) styleShown[part] = stylesUsed[part];
+      // After an action the values shown are still those that were used.
+      if (r.quiet || r.style_fresh) showLook(picked || styles[part][styleShown[part]]);
+    });
+    if (r.message) $('y_new').value = '';
+    fillStyles();
+  }
+  function fillStyles() { fillList($('y_name'), Object.keys(styles[cmds.style]), styleShown[cmds.style]); }
+  $('y_name').onchange = function () {
+    styleShown[cmds.style] = val('y_name');
+    showLook(styles[cmds.style][val('y_name')]);
+    refresh();
+  };
+  function showStyle() {
+    var name = val('y_name'), saved = styles[cmds.style][name];
+    if (!saved) return;
+    var now = lookValues();
+    var changed = Object.keys(now).some(function (k) { return String(now[k]) !== String(saved[k]); });
+    $('y_state').textContent = changed ? 'Changed: Save style updates everything that uses "' + name + '". Duplicate keeps the old one.' :
+      stylesUsed[cmds.style] === name ? 'New ones get this style.' : 'New ones get "' + stylesUsed[cmds.style] + '".';
+  }
+
+  // ---- lists beside a text box -------------------------------------------------------------
+  // The browser's own (datalist) does not open inside older SketchUp.
+  var lists = { fonts: ['Arial'], tags: [] };
+  var listing = null; // the box whose list is open
+  all('[data-list]').forEach(function (input) {
+    var box = document.createElement('div');
+    box.className = 'combo';
+    input.parentNode.insertBefore(box, input);
+    box.appendChild(input);
+    var open = document.createElement('button');
+    open.title = 'Choose from a list';
+    open.textContent = '\u25BC';
+    box.appendChild(open);
+    open.onclick = function (ev) {
+      ev.stopPropagation();
+      if (listing === input) return closeList();
+      openList(input, '');
+      input.focus();
+    };
+    input.addEventListener('input', function () { openList(input, input.value); });
+    input.addEventListener('keydown', function (ev) { if (ev.keyCode === 27) closeList(); });
+  });
+  // typed: only names with this in them; everything when opened with the arrow.
+  function openList(input, typed) {
+    listing = input;
+    var names = lists[input.getAttribute('data-list')].filter(function (n) { return n.toLowerCase().indexOf(typed.toLowerCase()) >= 0; });
+    var box = $('combo'), r = input.getBoundingClientRect();
+    if (!names.length || (names.length === 1 && names[0] === typed)) return closeList();
+    box.innerHTML = '';
+    names.forEach(function (n) {
+      var b = document.createElement('button');
+      b.textContent = n;
+      if (input.getAttribute('data-list') === 'fonts') b.style.fontFamily = '"' + n.replace(/["\\\\]/g, '') + '"';
+      if (n === input.value) b.className = 'on';
+      b.onclick = function () { input.value = n; closeList(); refresh(); };
+      box.appendChild(b);
+    });
+    box.classList.remove('hide');
+    box.style.left = r.left + 'px';
+    box.style.minWidth = r.width + 'px';
+    var below = window.innerHeight - r.bottom;
+    box.style.top = below > 210 || r.top < 210 ? r.bottom + 2 + 'px' : Math.max(4, r.top - box.offsetHeight - 2) + 'px';
+    var on = box.querySelector('.on');
+    box.scrollTop = on ? on.offsetTop - 60 : 0;
+  }
+  function closeList() { listing = null; $('combo').classList.add('hide'); }
+  document.addEventListener('click', function (ev) { if (listing && !$('combo').contains(ev.target) && ev.target !== listing) closeList(); });
+  document.querySelector('main').addEventListener('scroll', closeList);
+  function setFonts(names) { lists.fonts = names; }
+
+  // ---- colour picker ----------------------------------------------------------------------
+  // One picker for every colour. The browser's own does not open inside older
+  // SketchUp, and SketchUp does not lend out the one of its Materials panel.
+  var PALETTE = ['#1e1e1e', '#555555', '#888888', '#bbbbbb', '#ffffff', '#c81e1e', '#e8590c', '#f2b705', '#785a32', '#3c230a',
+                 '#2f4b3c', '#2e8b3d', '#7cb342', '#1c7ed6', '#1a3c8c', '#7b2cbf', '#d6336c'];
+  var modelColors = [];
+  var painting = null;       // the box whose colour is being chosen
+  var hsb = [0, 0, 0];       // 0-360, 0-100, 0-100: kept apart so that grey keeps its hue
+  function cleanColor(text) {
+    var hex = text.trim().replace(/^#/, '').toLowerCase();
+    if (/^[0-9a-f]{3}$/.test(hex)) hex = hex.replace(/(.)/g, '$1$1');
+    return /^[0-9a-f]{6}$/.test(hex) ? '#' + hex : null;
+  }
+  function toRgb(hex) { return [1, 3, 5].map(function (i) { return parseInt(hex.substr(i, 2), 16); }); }
+  function toHex(rgb) { return '#' + rgb.map(function (v) { return ('0' + Math.max(0, Math.min(255, Math.round(v))).toString(16)).slice(-2); }).join(''); }
+  function rgbToHsb(c) {
+    var max = Math.max(c[0], c[1], c[2]), min = Math.min(c[0], c[1], c[2]), d = max - min, h = 0;
+    if (d) h = max === c[0] ? (c[1] - c[2]) / d % 6 : max === c[1] ? (c[2] - c[0]) / d + 2 : (c[0] - c[1]) / d + 4;
+    return [(h * 60 + 360) % 360, max ? d / max * 100 : 0, max / 2.55];
+  }
+  function hsbToRgb(c) {
+    return [5, 3, 1].map(function (n) {
+      var k = (n + c[0] / 60) % 6;
+      return 2.55 * c[2] * (1 - c[1] / 100 * Math.max(0, Math.min(k, 4 - k, 1)));
+    });
+  }
+  // HLS is worked out through HSB: they share the hue.
+  function hsbToHls(c) {
+    var v = c[2] / 100, l = v * (1 - c[1] / 200), m = Math.min(l, 1 - l);
+    return [c[0], l * 100, m ? (v - l) / m * 100 : 0];
+  }
+  function hlsToHsb(c) {
+    var l = c[1] / 100, v = l + c[2] / 100 * Math.min(l, 1 - l);
+    return [c[0], v ? 200 * (1 - l / v) : 0, v * 100];
+  }
+
+  function colorOf(box) { var text = box.lastChild.value; return cleanColor(text) || text; }
+  function paintBox(box, color) {
+    box.lastChild.value = color;
+    box.firstChild.style.background = color;
+    if (painting === box) followColor(color);
+  }
+  all('.colour').forEach(function (box) {
+    box.innerHTML = '<button title="Choose a colour"></button><input>';
+    if (box.id === 'l_paint') box.lastChild.id = 'l_color';
+    box.firstChild.onclick = function () {
+      if (painting === box) return closePicker();
+      painting = box;
+      var row = box;
+      while (!row.classList.contains('row')) row = row.parentNode;
+      row.parentNode.insertBefore($('picker'), row.nextSibling);
+      $('picker').classList.remove('hide');
+      followColor(cleanColor(box.lastChild.value) || '#1e1e1e');
+    };
+    box.lastChild.oninput = function () {
+      var c = cleanColor(box.lastChild.value);
+      if (!c) return;
+      box.firstChild.style.background = c;
+      if (painting === box) followColor(c);
+    };
+  });
+  function closePicker() { painting = null; $('picker').classList.add('hide'); }
+  // The picker takes over a colour that was set elsewhere.
+  function followColor(hex) {
+    var c = rgbToHsb(toRgb(hex));
+    if (!c[1] || !c[2]) c[0] = hsb[0];
+    hsb = c;
+    drawPicker();
+  }
+  // A colour chosen in the picker.
+  function choose3(c) {
+    hsb = c;
+    var hex = toHex(hsbToRgb(c));
+    painting.lastChild.value = hex;
+    painting.firstChild.style.background = hex;
+    drawPicker();
+    refresh();
+  }
+
+  var MODES = { rgb: [['Red', 255], ['Green', 255], ['Blue', 255]], hsb: [['Hue', 360], ['Saturation', 100], ['Brightness', 100]],
+                hls: [['Hue', 360], ['Lightness', 100], ['Saturation', 100]] };
+  function channels(m) { return m === 'rgb' ? hsbToRgb(hsb) : m === 'hls' ? hsbToHls(hsb) : hsb.slice(); }
+  function fromChannels(m, c) {
+    if (m !== 'rgb') return m === 'hls' ? hlsToHsb(c) : c;
+    var out = rgbToHsb(c);
+    if (!out[1] || !out[2]) out[0] = hsb[0];
+    return out;
+  }
+  function buildSliders() {
+    var m = val('pk_mode'), box = $('pk_sliders');
+    box.innerHTML = '';
+    (MODES[m] || []).forEach(function (part, i) {
+      var line = document.createElement('div');
+      line.className = 'mix';
+      line.innerHTML = '<span style="width: 74px"></span><input type="range" min="0"><input class="n">';
+      line.firstChild.textContent = part[0];
+      line.children[1].max = part[1];
+      function set(v) {
+        v = Number(v);
+        if (!(v >= 0 && v <= part[1])) return;
+        var c = channels(m);
+        c[i] = v;
+        choose3(fromChannels(m, c));
+      }
+      line.children[1].oninput = line.children[1].onchange = function () { set(this.value); };
+      line.children[2].onchange = function () { set(this.value); };
+      box.appendChild(line);
+    });
+  }
+  $('pk_mode').onchange = function () { buildSliders(); drawPicker(); };
+  $('pk_value').oninput = $('pk_value').onchange = function () { choose3([hsb[0], hsb[1], Number(this.value)]); };
+
+  // Hue goes round the wheel and saturation outwards.
+  function pickWheel(ev) {
+    var r = $('pk_canvas').getBoundingClientRect();
+    var x = ev.clientX - r.left - 70, y = ev.clientY - r.top - 70;
+    choose3([(Math.atan2(-y, x) * 180 / Math.PI + 360) % 360, Math.min(100, Math.sqrt(x * x + y * y) / 68 * 100), hsb[2] || 100]);
+  }
+  $('pk_canvas').onmousedown = pickWheel;
+  $('pk_canvas').onmousemove = function (ev) { if (ev.buttons & 1) pickWheel(ev); };
+  function drawWheel() {
+    var g = $('pk_canvas').getContext('2d'), img = g.createImageData(140, 140);
+    for (var y = 0; y < 140; y++) {
+      for (var x = 0; x < 140; x++) {
+        var dx = x - 69.5, dy = y - 69.5, d = Math.sqrt(dx * dx + dy * dy);
+        if (d > 69) continue;
+        var c = hsbToRgb([(Math.atan2(-dy, dx) * 180 / Math.PI + 360) % 360, Math.min(100, d / 68 * 100), hsb[2]]), i = (y * 140 + x) * 4;
+        img.data[i] = c[0]; img.data[i + 1] = c[1]; img.data[i + 2] = c[2];
+        img.data[i + 3] = Math.min(1, 69 - d) * 255;
+      }
+    }
+    g.putImageData(img, 0, 0);
+    var a = hsb[0] * Math.PI / 180, r = hsb[1] * 0.68;
+    g.strokeStyle = hsb[2] > 55 ? '#000' : '#fff';
+    g.lineWidth = 2;
+    g.strokeRect(70 + r * Math.cos(a) - 4, 70 - r * Math.sin(a) - 4, 8, 8);
+  }
+  function drawPicker() {
+    var m = val('pk_mode'), hex = toHex(hsbToRgb(hsb));
+    $('pk_now').style.background = hex;
+    $('pk_wheel').classList.toggle('hide', m !== 'wheel');
+    $('pk_match').classList.toggle('hide', m === 'wheel');
+    if (m === 'wheel') { drawWheel(); $('pk_value').value = hsb[2]; }
+    channels(m).forEach(function (v, i) {
+      var line = $('pk_sliders').children[i];
+      if (!line) return;
+      line.children[1].value = v;
+      if (document.activeElement !== line.children[2]) line.children[2].value = Math.round(v);
+    });
+    chips('pk_chips', PALETTE, hex);
+    chips('pk_used', modelColors, hex);
+    $('pk_model').classList.toggle('hide', !modelColors.length);
+  }
+  function chips(id, colors, now) {
+    var key = colors.join();
+    if ($(id).getAttribute('data-key') !== key) {
+      $(id).setAttribute('data-key', key);
+      $(id).innerHTML = '';
+      colors.forEach(function (color) {
+        var b = document.createElement('button');
+        b.title = color;
+        b.style.background = color;
+        b.onclick = function () { followColor(color); choose3(hsb); };
+        $(id).appendChild(b);
+      });
+    }
+    all('#' + id + ' button').forEach(function (b) { b.classList.toggle('on', b.title === now); });
+  }
+  function matchColor() { run('match_color', {}); }
+  // Called by SketchUp with the colour of what was clicked.
+  function setMatched(hex) { if (painting) { followColor(hex); choose3(hsb); } }
+
   function setVersion(v) { $('version').textContent = 'v' + v; }
 
   ['step', 'radius', 'show_elev'].forEach(function (id) { $(id).onchange = function () { run('tool_options', toolValues({})); }; });
@@ -1273,38 +1702,6 @@
   }
   function editType(open) { typeOpen = open; if (!open) fillLabelType(); refresh(); }
 
-  // Colour picker. The browser's own one does not open inside older SketchUp.
-  var PALETTE = ['#1e1e1e', '#555555', '#888888', '#bbbbbb', '#ffffff', '#c81e1e', '#e8590c', '#f2b705',
-                 '#6b4a2b', '#2f4b3c', '#2e8b3d', '#7cb342', '#1c7ed6', '#1a3c8c', '#7b2cbf', '#d6336c'];
-  var MIX = ['l_red', 'l_green', 'l_blue'];
-  function cleanColor(text) {
-    var hex = text.trim().replace(/^#/, '').toLowerCase();
-    if (/^[0-9a-f]{3}$/.test(hex)) hex = hex.replace(/(.)/g, '$1$1');
-    return /^[0-9a-f]{6}$/.test(hex) ? '#' + hex : null;
-  }
-  // Shows a colour everywhere; keepText leaves the code alone while it is typed.
-  function setColor(text, keepText) {
-    var color = cleanColor(text);
-    if (!color) return;
-    if (!keepText) $('l_color').value = color;
-    $('l_swatch').style.background = color;
-    MIX.forEach(function (id, i) { $(id).value = parseInt(color.substr(1 + i * 2, 2), 16); });
-    all('#l_palette button').forEach(function (b) { b.classList.toggle('on', b.title === color); });
-  }
-  PALETTE.forEach(function (color) {
-    var b = document.createElement('button');
-    b.title = color;
-    b.style.background = color;
-    b.onclick = function () { setColor(color); };
-    $('l_palette').appendChild(b);
-  });
-  MIX.forEach(function (id) {
-    $(id).oninput = $(id).onchange = function () {
-      setColor(MIX.map(function (m) { return ('0' + Number(val(m)).toString(16)).slice(-2); }).join(''));
-    };
-  });
-  $('l_color').oninput = function () { setColor(val('l_color'), true); };
-
   var labelTypes = {};
   var LABEL_TEXT = ['style', 'order', 'marker', 'north_prefix', 'east_prefix', 'elev_prefix', 'suffix', 'units', 'decimals', 'height', 'font', 'color'];
   var LABEL_CHECK = ['coordinates', 'elevation', 'stacked', 'grouping', 'leader', 'bold'];
@@ -1316,7 +1713,7 @@
     if (!t) return;
     LABEL_TEXT.forEach(function (k) { $('l_' + k).value = t[k]; });
     LABEL_CHECK.forEach(function (k) { $('l_' + k).checked = t[k]; });
-    setColor(t.color);
+    paintBox($('l_paint'), t.color);
     flatOnly();
   }
   $('l_type').onchange = fillLabelType;
@@ -1369,8 +1766,12 @@
       r.courses.forEach(function (c) { addRow(c); });
     }
     if (r.cut !== undefined) cut = r.cut;
+    if (r.placed) placed(r.placed);
+    if (r.removed) { editId = ''; form = null; areas = null; cmds.subdivide = 'new'; }
     if (r.areas) { areas = r.areas; areasError = ''; }
     if (r.areas_error) { areas = null; areasError = r.areas_error; }
+    if (r.model_colors) modelColors = r.model_colors;
+    if (r.styles) setLooks(r);
     if (r.subdivision) editing(r.subdivision);
     if (r.label_types) {
       setLabelTypes(r.label_types, r.label_type);
@@ -1388,6 +1789,7 @@
     refresh();
   }
 
+  buildSliders();
   clearRows();
   drawLots();
   refresh();
