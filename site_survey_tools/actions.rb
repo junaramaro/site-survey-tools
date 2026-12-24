@@ -907,12 +907,12 @@ module SiteSurveyTools
       { 'quiet' => true }
     end
 
-    # Chooses the lot that takes the remainder when another gets an area; 0 is none.
+    # Chooses the lots that share the remainder when another gets an area.
     def set_rest(p)
       sub = require_subdivision
-      id = p['id'].to_i
-      raise ArgumentError, 'That lot is no longer there' unless id.zero? || sub['lots'][id]
-      save_plan({ 'sub' => sub }, sub['plan'].merge('rest' => id.zero? ? nil : id), 'Lot for the Remainder')
+      ids = (p['ids'] || []).map(&:to_i) & sub['lots'].keys
+      raise ArgumentError, 'Leave at least one lot without a tick, to type its area' if ids.size == sub['lots'].size
+      save_plan({ 'sub' => sub }, sub['plan'].merge('rest' => ids), 'Lots for the Remainder')
       Tools::Slicer.active.reload if Tools::Slicer.active
       { 'quiet' => true }
     end
@@ -1010,7 +1010,7 @@ module SiteSurveyTools
       end
       made = Slices.from_lots(plan['points'], plan['bulges'], pieces)
       # With lots of a set area, the last one is what is left.
-      [work, plan.merge(made).merge('rest' => options['mode'] == 'area' ? made['root'] : nil)]
+      [work, plan.merge(made).merge('rest' => options['mode'] == 'area' ? [made['root']] : [])]
     end
 
     def lot_report(plan, names = {})
@@ -1115,7 +1115,7 @@ module SiteSurveyTools
       options = sub['plan']['options']
       { 'kind' => 'subdivision', 'id' => sub['plan']['id'], 'name' => "#{rows.size} lots", 'clip' => true, 'lots' => rows,
         'ground' => sub['box'] && Follow.sliced?(sub['box'], sub['plan']),
-        'rest' => rows.any? { |r| r['id'] == sub['plan']['rest'] } ? sub['plan']['rest'] : 0,
+        'rest' => Slices.rest_of(sub['plan']),
         'total' => lots.values.inject(0.0) { |s, l| s + l['area'] }, 'labels' => options['labels'] != false,
         'hide_original' => options['hide_original'] != false, 'face' => options['face'] == true }
     end

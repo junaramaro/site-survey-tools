@@ -7,8 +7,8 @@ module SiteSurveyTools
   #
   # A plan is { 'points', 'bulges', 'root', 'slices' }. The parcel starts as one lot
   # with the number root. Each slice is { 'a', 'b', 'of', 'new' }: the line from a
-  # to b cuts lot number 'of'; what is on its right becomes lot 'new'. 'rest' is the
-  # number of the lot that takes the remainder, or nil.
+  # to b cuts lot number 'of'; what is on its right becomes lot 'new'. 'rest' has
+  # the numbers of the lots that share the remainder (version 3.2: one number or nil).
   module Slices
     SMALL = 0.01 # shortest slice (m) and smallest lot (sq.m)
 
@@ -203,7 +203,7 @@ module SiteSurveyTools
       keep, drop = drop, keep if lots[drop]['area'] > lots[keep]['area']
       swap = ->(id) { id == drop ? keep : id }
       rest = slices.each_with_index.reject { |_, i| i == index }.map { |s, _| s.merge('of' => swap.call(s['of']), 'new' => swap.call(s['new'])) }
-      out = plan.merge('root' => swap.call(plan['root']), 'rest' => swap.call(plan['rest']), 'slices' => [])
+      out = plan.merge('root' => swap.call(plan['root']), 'rest' => rest_of(plan).map(&swap).uniq, 'slices' => [])
       rest.each do |s|
         now, done = evaluate(out)
         middle = [(s['a'][0] + s['b'][0]) / 2.0, (s['a'][1] + s['b'][1]) / 2.0]
@@ -250,6 +250,7 @@ module SiteSurveyTools
         end
       end
       now = size.call(0.0)
+      raise ArgumentError, 'That line lies outside its lot' unless now
       return plan if (now - area).abs < 1e-7
       way = [1e-4, -1e-4].find { |d| (z = size.call(d)) && (z - now) * (area - now) > 0 }
       raise ArgumentError, 'That line does not change this lot' unless way
@@ -264,27 +265,35 @@ module SiteSurveyTools
       raise ArgumentError, 'Moving that line cannot give exactly this area'
     end
 
-    # Gives a lot an area. With a lot for the remainder, all others keep theirs;
+    # The lots that share the remainder.
+    def rest_of(plan)
+      Array(plan['rest']) & numbers(plan)
+    end
+
+    # Gives a lot an area. With lots for the remainder, which share what is left in
+    # proportion to their size, all others keep theirs;
     # without one, one line moves: index, or the last that cut the lot.
     def change_area(plan, number, area, index = nil)
-      rest = plan['rest']
-      return set_area(plan, number, area, index) unless rest && numbers(plan).include?(rest)
-      raise ArgumentError, 'This lot takes the remainder. Type the area of another lot.' if number == rest
+      rest = rest_of(plan)
+      return set_area(plan, number, area, index) if rest.empty?
+      raise ArgumentError, 'This lot takes the remainder. Type the area of another lot.' if rest.include?(number)
       raise ArgumentError, 'Enter an area of more than 0' unless area && area >= SMALL
       wanted = evaluate(plan)[0].map { |id, l| [id, l['area']] }.to_h
-      room = wanted[number] + wanted[rest]
-      if area > room - SMALL
+      left = rest.inject(0.0) { |sum, id| sum + wanted[id] }
+      room = wanted[number] + left
+      if area > room - SMALL * rest.size
         raise ArgumentError, "Too big: this lot and the remainder have #{format('%.2f', room)} sq.m together, and the other lots keep their area"
       end
       wanted[number] = area
-      wanted[rest] = room - area
-      share_out(plan, wanted, rest)
+      rest.each { |id| wanted[id] *= (room - area) / left }
+      share_out(plan, wanted)
     end
 
     # Moves the lines, each parallel to itself, until every lot has its area. In the
     # order of cutting: what a line parts off is the sum of the lots that lie there,
     # and later lines do not change that.
-    def share_out(plan, wanted, rest)
+    def share_out(plan, wanted)
+      rest = rest_of(plan)[0]
       done = []
       plan['slices'].each_with_index do |s, i|
         later = plan['slices'].drop(i + 1)

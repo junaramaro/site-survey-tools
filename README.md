@@ -16,8 +16,8 @@ footings. Rendered outside SketchUp from the shapes the extension creates.*
   shows the name, the area, both or neither.
 - **Subdivide** cuts a parcel with lines, one after the other and in any direction,
   or divides it into equal lots or lots of a set area. Afterwards, move or remove
-  any line, type the area of a lot, or rename it. One lot can take the remainder,
-  so that the others keep their area. All lots stay in one group, and the ground
+  any line, type the area of a lot, or rename it. Tick the lots that share the
+  remainder, and the others keep their area. All lots stay in one group, and the ground
   under them can be sliced along.
 - **Toposolid** makes solid ground.
   - **Draw** it with lines, arcs, circles, curves or picked edges and faces.
@@ -46,7 +46,7 @@ Type the courses, load a file, or use edges that are already drawn.
 
 ![The same parcel divided into equal lots, lots of a set area, and unequal lots](docs/diagram-subdivide.svg)
 
-<img src="docs/window-subdivide.png" width="420" alt="Lots with their names and areas, and one that takes the remainder"> <img src="docs/window-divide.png" width="420" alt="Dividing automatically into equal lots">
+<img src="docs/window-subdivide.png" width="420" alt="Lots with their names and areas, and tick boxes for the remainder"> <img src="docs/window-divide.png" width="420" alt="Dividing automatically into equal lots">
 
 An area is exact, with true curves. SketchUp's Entity Info measures the straight
 pieces it draws a curve with, so a lot with a curve shows slightly different there.
@@ -78,7 +78,7 @@ Saving a style updates everything that uses it.
 
 ## Install
 
-1. Download `dist/site_survey_tools_3.2.0.rbz`. Older versions stay in the same folder.
+1. Download `dist/site_survey_tools_3.3.0.rbz`. Older versions stay in the same folder.
 2. In SketchUp, open **Extension Manager > Install Extension** and choose the file.
 3. Restart SketchUp and open **Extensions > Site Survey Tools**.
 
@@ -100,7 +100,7 @@ Your models are not affected. Later updates install normally.
   boundaries confirmed by a licensed surveyor.
 - Property lines and subdivision have been used in SketchUp 2020. The code is
   tested outside SketchUp on Ruby 2.5, 3.2 and 3.4, the versions in SketchUp 2020
-  to 2027. Version 3.2.0 itself has not yet been confirmed inside SketchUp.
+  to 2027. Version 3.3.0 itself has not yet been confirmed inside SketchUp.
 - If [Solid Doctor](https://github.com/junaramaro/solid-doctor) is installed, it
   explains why a solid cannot be used for cutting.
 
