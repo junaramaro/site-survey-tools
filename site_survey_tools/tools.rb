@@ -1305,6 +1305,75 @@ module SiteSurveyTools
       end
     end
 
+    # Click the corner of a property line that becomes corner 1.
+    class PickCorner
+      def initialize(line, &done)
+        @line = line
+        @done = done
+        @hover = nil
+      end
+
+      def activate
+        Dialog.tool_changed('pick_corner')
+        resume(Sketchup.active_model.active_view)
+      end
+
+      def resume(view)
+        Sketchup.status_text = 'Click the corner that becomes corner 1. Esc to cancel.'
+        view.invalidate
+      end
+
+      def suspend(view)
+        view.invalidate
+      end
+
+      def deactivate(view)
+        Dialog.tool_changed(nil)
+        view.invalidate
+      end
+
+      def corners
+        JSON.parse(@line.get_attribute(Builder::DICT, 'boundary'))['points'].map { |p| Geom::Point3d.new(*p).transform(@line.transformation) }
+      end
+
+      def near(view, x, y)
+        i, far = corners.each_with_index.map { |p, k| s = view.screen_coords(p); [k, Math.hypot(s.x - x, s.y - y)] }.min_by(&:last)
+        far < PICK_PIXELS * 2 ? i : nil
+      end
+
+      def onMouseMove(_flags, x, y, view)
+        return view.model.select_tool(nil) unless @line.valid?
+        @hover = near(view, x, y)
+        view.invalidate
+      end
+
+      def onLButtonDown(_flags, x, y, view)
+        return view.model.select_tool(nil) unless @line.valid?
+        i = near(view, x, y)
+        return UI.beep unless i
+        view.model.select_tool(nil)
+        @done.call(i)
+        Dialog.context_changed
+      end
+
+      def onCancel(reason, view)
+        view.model.select_tool(nil) unless reason == 2
+      end
+
+      def getExtents
+        Geom::BoundingBox.new.add(@line.valid? ? corners : [])
+      end
+
+      def draw(view)
+        return unless @line.valid?
+        points = corners
+        view.draw_points(points, 10, 2, 'blue')
+        return unless @hover
+        view.draw_points([points[@hover]], 14, 2, 'orange')
+        view.draw_text(view.screen_coords(points[@hover]), '   1', Tools.text_style('red', 14, true))
+      end
+    end
+
     # Click something to take over its colour.
     class MatchColor
       def activate

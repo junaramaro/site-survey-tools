@@ -125,8 +125,7 @@ module SiteSurveyTools
       point, text_at = JSON.parse(group.get_attribute(Builder::DICT, 'at')).map { |p| Geom::Point3d.new(*p) }
       # The label may have been moved with the Move tool since it was made.
       words = text(Builder.to_survey(point.transform(group.transformation)), props)
-      ents = group.entities
-      ents.clear!
+      ents = Builder.empty(group)
       props['style'] == 'screen' ? draw_screen(ents, words, point, text_at, props) : draw_flat(ents, words, point, text_at, props)
       group
     end
@@ -152,6 +151,8 @@ module SiteSurveyTools
       letters = ents.add_group
       letters.entities.add_3d_text(words, TextAlignLeft, props['font'], props['bold'], false,
                                    size, 0.0, 0.0, true, 0.0)
+      # Without its outline small text stays readable.
+      letters.entities.grep(Sketchup::Edge).each { |edge| edge.hidden = true }
       letters.material = paint
       box = letters.bounds
       near = side > 0 ? box.min.x : box.max.x

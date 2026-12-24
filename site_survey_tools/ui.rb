@@ -6,7 +6,7 @@ require 'json'
 
 module SiteSurveyTools
   module Dialog
-    ALLOWED = %w[check_boundary create_boundary load_courses create_topo
+    ALLOWED = %w[check_boundary create_boundary load_courses pick_corner reverse_corners reset_corners create_topo
                  check_subdivide create_subdivide load_subdivision update_subdivide
                  move_lines apply_lot pick_direction pick_side lot_areas place_division remove_subdivision finish_tool edit_topo reset_topo
                  tool_options apply_point add_point
@@ -153,6 +153,7 @@ module SiteSurveyTools
       raise ArgumentError, "Unknown action: #{name}" unless ALLOWED.include?(name)
       result = Actions.public_send(name, JSON.parse(json))
       reply(result.merge('ok' => true))
+      context_changed if name.end_with?('_corners')
     rescue ArgumentError => e
       reply({ 'ok' => false, 'message' => e.message })
     rescue StandardError => e

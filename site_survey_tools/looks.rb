@@ -10,6 +10,7 @@ module SiteSurveyTools
     DEFAULTS = {
       'line_color' => '#c81e1e', 'line_type' => 'Solid Basic', 'line_tag' => 'Survey - Property Line', 'marks' => true,
       'text' => true, 'font' => 'Arial', 'bold' => false, 'text_color' => '#1e1e1e', 'text_height' => '',
+      'corner_height' => '', 'area_height' => '', 'fit' => false,
       'text_tag' => 'Survey - Labels', 'bearings' => true, 'corners' => true, 'area' => true, 'area_as' => 'auto',
       'minor_color' => '#785a32', 'major_color' => '#3c230a', 'contour_type' => 'Solid Basic',
       'contour_tag' => 'Survey - Contours', 'contour_text' => true
@@ -122,8 +123,9 @@ module SiteSurveyTools
         raise ArgumentError, 'Enter a tag name' if look[k].empty?
       end
       raise ArgumentError, 'Enter a font name' if look['font'].to_s.strip.empty?
-      height = SurveyMath.field(look['text_height'], 'Text height', 0.0)
-      raise ArgumentError, 'Text height cannot be negative' if height < 0
+      %w[text_height corner_height area_height].each do |k|
+        raise ArgumentError, 'Text height cannot be negative' if SurveyMath.field(look[k], 'Text height', 0.0) < 0
+      end
       look
     end
 
@@ -217,6 +219,7 @@ module SiteSurveyTools
     end
 
     def restyle_contours(group, look)
+      group.make_unique # see Builder.empty
       group.layer = tag(look, 'contour_tag', 'contour_type')
       store(group, look)
       owner = model.find_entity_by_persistent_id(group.get_attribute(Builder::DICT, 'owner_pid'))
@@ -226,6 +229,7 @@ module SiteSurveyTools
 
     # One contour line: a group with edges and, on major ones, an elevation.
     def paint_contour(line, look, major = nil)
+      line.make_unique
       texts = line.entities.grep(Sketchup::Text)
       major = !texts.empty? if major.nil?
       colour = paint(look[major ? 'major_color' : 'minor_color'])

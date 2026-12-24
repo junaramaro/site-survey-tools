@@ -132,6 +132,14 @@ module SiteSurveyTools
       mat
     end
 
+    # Clears a group to draw it again. A copy made in SketchUp shares its contents
+    # with the original until it is made unique, so that comes first.
+    def empty(group)
+      group.make_unique
+      group.entities.clear!
+      group.entities
+    end
+
     # --- property lines ------------------------------------------------------
 
     # boundary: { 'points' => [[e, n]], 'bulges' => [], 'closed' => bool, 'tie' => [[e, n]] }
@@ -162,7 +170,7 @@ module SiteSurveyTools
       ensure_origin(points.first, boundary['in_place'])
       layer = Looks.tag(look, 'line_tag', 'line_type')
       if group
-        group.entities.clear!
+        empty(group)
         group.layer = layer if options['retag']
       else
         group = (options['entities'] || model.active_entities).add_group
@@ -212,15 +220,51 @@ module SiteSurveyTools
       group
     end
 
+    # Numbers the corners of a property line again. The block gets the corners and
+    # bulges and returns them in the new order.
+    def renumber(group, points = nil, bulges = nil)
+      data = JSON.parse(group.get_attribute(DICT, 'boundary'))
+      first = group.get_attribute(DICT, 'numbered_first') || JSON.generate(data)
+      points, bulges = yield data['points'], data['bulges'] if block_given?
+      now = JSON.generate({ 'points' => points, 'bulges' => bulges })
+      group.set_attribute(DICT, 'boundary', now)
+      Looks.redraw_line(group, Looks.of(group))
+      # The first numbering, for Reset.
+      now == first ? group.delete_attribute(DICT, 'numbered_first') : group.set_attribute(DICT, 'numbered_first', first)
+    end
+
+    # Corners in the opposite direction; corner 1 of a closed line stays.
+    def reversed(points, bulges, closed)
+      turned = bulges.reverse.map { |b| -b }
+      closed ? [[points[0]] + points.drop(1).reverse, turned] : [points.reverse, turned]
+    end
+
     # options: 'labels_inside' puts side labels inside the lot (so neighbouring
     # lots do not overlap) and omits corner numbers; 'title' prefixes the area.
     def add_labels(ents, points, bulges, closed, height, z, options = {})
-      inside = options['labels_inside']
       look = options['look'] || Looks.current
+      inside = options['labels_inside']
+      typed = SurveyMath.field(look['text_height'], 'Text height', 0.0) > 0
+      own = ->(key) { SurveyMath.field(look[key], 'Text height', 0.0) }
+      fit = !typed || look['fit'] == true
+      add_side_labels(ents, points, bulges, closed, height, z, look, inside, fit) if look['bearings']
+      number = own.call('corner_height')
+      add_corner_numbers(ents, points, closed, number > 0 ? number : height, z, look) if look['corners'] && !inside
+      return unless closed
+      size = own.call('area_height')
+      fit = false if size > 0 && look['fit'] != true
+      size = typed ? height : height * 1.4 unless size > 0
+      add_area(ents, points, bulges, size, z, look, options['title'], fit)
+    end
+
+    WIDE = 0.65 # width of a letter as part of the text height, measured in SketchUp
+    WIDE_CAPITALS = 0.73
+
+    # fit: make text smaller where it is longer than its side.
+    def add_side_labels(ents, points, bulges, closed, height, z, look, inside, fit)
       ccw = SurveyMath.signed_area(points, bulges) >= 0
       ccw = !ccw if inside
       count = closed ? points.size : points.size - 1
-      count = 0 unless look['bearings']
       count.times do |i|
         a = points[i]
         b = points[(i + 1) % points.size]
@@ -237,13 +281,12 @@ module SiteSurveyTools
           seg = SurveyMath.segment_points(a, b, bulge, SurveyMath.sweep(bulge).abs * 45.0 / Math::PI)
           mid = seg[seg.size / 2]
         end
-        # Shrink labels that are longer than their side.
         longest = lines.map(&:length).max
-        h = [height, [chord / (longest * 0.65), height * 0.4].max].min
-        gap = height * 1.3
+        h = fit ? [height, [chord / (longest * WIDE), height * 0.4].max].min : height
+        gap = h * 1.1
         # Inside a curve, its ends bend towards the text: move in by as much.
         if curved && ccw != (bulge > 0)
-          half = [longest * 0.65 * h / 2.0 + h, radius].min
+          half = [longest * WIDE * h / 2.0 + h, radius].min
           gap += radius - Math.sqrt(radius * radius - half * half)
         end
         angle = (90.0 - az) % 360.0
@@ -254,24 +297,69 @@ module SiteSurveyTools
           add_label(ents, line, to_model(out[0], out[1], z), h, angle, look)
         end
       end
+    end
 
-      middle = centroid(points)
+    # Each number stands where the corner leaves most room: outside, or inside at
+    # a corner that points inwards.
+    def add_corner_numbers(ents, points, closed, height, z, look)
+      n = points.size
       points.each_with_index do |p, i|
-        break if inside || !look['corners']
-        d = SurveyMath.distance(middle, p)
-        at = d > 1e-6 ? SurveyMath.offset(p, SurveyMath.azimuth(middle, p), height * 2.2) : p
+        near = [closed || i > 0 ? points[i - 1] : nil, closed || i < n - 1 ? points[(i + 1) % n] : nil].compact
+        ways = near.map { |q| [q, SurveyMath.distance(p, q)] }.reject { |_, d| d < 1e-9 }.map { |q, d| [(q[0] - p[0]) / d, (q[1] - p[1]) / d] }
+        away = [-ways.inject(0.0) { |s, w| s + w[0] }, -ways.inject(0.0) { |s, w| s + w[1] }]
+        length = Math.hypot(*away)
+        # On a straight line, to its side.
+        away, length = [[-ways[0][1], ways[0][0]], 1.0] if length < 0.05 && !ways.empty?
+        length = 1.0 if length.zero?
+        at = [p[0] + away[0] / length * height * 1.5, p[1] + away[1] / length * height * 1.5]
         add_label(ents, (i + 1).to_s, to_model(at[0], at[1], z), height, 0.0, look)
       end
+    end
 
-      return unless closed
+    def add_area(ents, points, bulges, size, z, look, title, fit)
       with_area = look['area'] && look['area_as'] != 'none'
-      text = "AREA = #{area_text(SurveyMath.signed_area(points, bulges).abs, look['area_as'])}"
-      size = height * 1.4
-      if options['title']
-        above = [middle[0], middle[1] + (with_area ? size * 1.8 : 0.0)]
-        add_label(ents, options['title'], to_model(above[0], above[1], z), size, 0.0, look)
+      lines = []
+      lines << title if title
+      lines << "AREA = #{area_text(SurveyMath.signed_area(points, bulges).abs, look['area_as'])}" if with_area
+      return if lines.empty?
+      letters = lines.map(&:length).max * WIDE_CAPITALS
+      middle, room = roomiest(points, bulges, letters / (lines.size * 1.8))
+      size = [size, [room * 0.9 / letters, size * 0.3].max].min if fit
+      lines.each_with_index do |line, i|
+        up = (lines.size - 1) / 2.0 - i
+        add_label(ents, line, to_model(middle[0], middle[1] + up * size * 1.8, z), size, 0.0, look)
       end
-      add_label(ents, text, to_model(middle[0], middle[1], z), size, 0.0, look) if with_area
+    end
+
+    # The place inside an outline with the most room for text of a shape (width by
+    # height), and the width there. The middle, if that is nearly as good.
+    def roomiest(points, bulges, shape)
+      line = SurveyMath.outline(points, bulges, true)
+      x0, x1 = line.map { |p| p[0] }.minmax
+      y0, y1 = line.map { |p| p[1] }.minmax
+      room = lambda do |p|
+        next 0.0 unless Tin.inside?(p, line)
+        sides = spans(line, p, 0).map { |d| d * 2.0 }
+        heights = spans(line, p, 1).map { |d| d * 2.0 }
+        [sides.min, heights.min * shape].min
+      end
+      middle = centroid(points)
+      best = (1..15).flat_map { |i| (1..15).map { |j| [x0 + (x1 - x0) * i / 16.0, y0 + (y1 - y0) * j / 16.0] } }.max_by(&room)
+      best = middle if room.call(middle) > room.call(best) * 0.75
+      [best, room.call(best)]
+    end
+
+    # Distances from p to the outline, both ways along x (0) or y (1).
+    def spans(line, p, axis)
+      other = 1 - axis
+      cuts = line.each_index.map do |i|
+        a = line[i - 1]
+        b = line[i]
+        next if (a[other] > p[other]) == (b[other] > p[other])
+        a[axis] + (b[axis] - a[axis]) * (p[other] - a[other]) / (b[other] - a[other]) - p[axis]
+      end
+      cuts = cuts.compact
+      [cuts.select { |c| c > 0 }.min || 0.0, -(cuts.select { |c| c <= 0 }.max || 0.0)]
     end
 
     # An area in the units chosen for it. sq_m: metres in square metres.
@@ -369,8 +457,7 @@ module SiteSurveyTools
       top = pts.map { |p| Geom::Point3d.new(p[0] * M, p[1] * M, p[2] * M) }
       bottom = pts.map { |p| Geom::Point3d.new(p[0] * M, p[1] * M, base * M) }
 
-      ents = group.entities
-      ents.clear!
+      ents = empty(group)
       rim = Tin.rim_edges(tris)
       mesh = Geom::PolygonMesh.new(pts.size * 2, tris.size * 2 + rim.size)
       # Adding each point once and using its number is much faster on big sites.
@@ -418,8 +505,7 @@ module SiteSurveyTools
         sheet.add_polygon(t.map { |v| number[v] })
         kind[t.map { |v| place.call(*points[v].map { |c| c * M }) }.sort] = mesh['tags'][i]
       end
-      ents = group.entities
-      ents.clear!
+      ents = empty(group)
       ents.add_faces_from_mesh(sheet, 0)
 
       grass = material('Survey Grass', [128, 160, 90])

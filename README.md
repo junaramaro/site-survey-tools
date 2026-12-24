@@ -12,7 +12,7 @@ footings. Rendered outside SketchUp from the shapes the extension creates.*
 
 - **Property Line** draws a boundary from bearings and distances, a CSV or DXF
   file, or edges in the model. It handles curves, checks closure and labels every
-  course.
+  course. Any corner can be made corner 1, at any time.
 - **Subdivide** divides a parcel into equal lots, lots of a set area, or unequal
   lots by area, percent, ratio or frontage. A line can be placed with two clicks.
   Lots can be edited or removed afterwards, and division lines dragged.
@@ -71,7 +71,7 @@ Saving a style updates everything that uses it.
 
 ## Install
 
-1. Download `dist/site_survey_tools_2.4.0.rbz`.
+1. Download `dist/site_survey_tools_2.5.0.rbz`.
 2. In SketchUp, open **Extension Manager > Install Extension** and choose the file.
 3. Restart SketchUp and open **Extensions > Site Survey Tools**.
 
@@ -93,7 +93,7 @@ Your models are not affected. Later updates install normally.
   boundaries confirmed by a licensed surveyor.
 - Property lines and subdivision have been used in SketchUp 2020. The code is
   tested outside SketchUp on Ruby 2.5, 3.2 and 3.4, the versions in SketchUp 2020
-  to 2027. Version 2.4.0 itself has not yet been confirmed inside SketchUp.
+  to 2027. Version 2.5.0 itself has not yet been confirmed inside SketchUp.
 - If [Solid Doctor](https://github.com/junaramaro/solid-doctor) is installed, it
   explains why a solid cannot be used for cutting.
 

@@ -108,6 +108,44 @@ module SiteSurveyTools
                      (shown.map { |b| describe(b, p['area_as']) } + [Builder.far_note(groups.first)]).compact.join("\n\n") }
     end
 
+    # The one selected property line whose corners can be numbered. Lots have none.
+    def numbered_line
+      found = Sketchup.active_model.selection.to_a.select { |e| Looks.line?(e) && Builder.lot_data(e).nil? }
+      found.size == 1 ? found[0] : nil
+    end
+
+    def require_numbered
+      numbered_line || raise(ArgumentError, 'Select one property line first')
+    end
+
+    def pick_corner(_p)
+      line = require_numbered
+      raise ArgumentError, 'An open line starts at one of its ends. Use Reverse direction.' unless line.get_attribute(Builder::DICT, 'closed')
+      Sketchup.active_model.select_tool(Tools::PickCorner.new(line) { |i| start_at(line, i) })
+      { 'quiet' => true }
+    end
+
+    # Makes corner number i (from 0) corner 1.
+    def start_at(line, i)
+      Builder.operation('Set Corner 1') { Builder.renumber(line) { |points, bulges| [points.rotate(i), bulges.rotate(i)] } }
+    end
+
+    def reverse_corners(_p)
+      line = require_numbered
+      closed = line.get_attribute(Builder::DICT, 'closed')
+      Builder.operation('Reverse Corners') { Builder.renumber(line) { |points, bulges| Builder.reversed(points, bulges, closed) } }
+      { 'message' => 'Direction reversed. The bearings now run the other way.' }
+    end
+
+    def reset_corners(_p)
+      line = require_numbered
+      first = line.get_attribute(Builder::DICT, 'numbered_first')
+      raise ArgumentError, 'The corners still have their first numbering' unless first
+      data = JSON.parse(first)
+      Builder.operation('Reset Corners') { Builder.renumber(line, data['points'], data['bulges']) }
+      { 'message' => 'The first numbering is back.' }
+    end
+
     def load_courses(p)
       data = Readers.boundary_from_csv(Readers.read_text(require_file(p)))
       raise ArgumentError, 'This CSV holds coordinates. Use the CSV source to create it.' unless data['kind'] == 'courses'
@@ -1000,7 +1038,7 @@ module SiteSurveyTools
       face = picked.grep(Sketchup::Face).first
       topo = kind.call('toposolid')
       info = { 'styled' => { 'lines' => picked.count { |e| Looks.line?(e) }, 'contours' => picked.map { |e| Looks.contours(e) }.compact.uniq.size },
-               'kind' => nil, 'edges' => Builder.boundary_edges.size, 'outline' => outline_state,
+               'numbered' => numbered_state, 'kind' => nil, 'edges' => Builder.boundary_edges.size, 'outline' => outline_state,
                'labels' => groups.count { |g| Labels.label?(g) }, 'clip' => !(line || face).nil?,
                'solids' => picked.count { |e| Voids.candidate?(e) }, 'pid' => picked.size == 1 && Voids.container?(picked[0]) ? picked[0].persistent_id : nil }
       lot = groups.map { |g| Builder.lot_data(g) }.compact.first
@@ -1016,6 +1054,11 @@ module SiteSurveyTools
       else
         info
       end
+    end
+
+    def numbered_state
+      line = numbered_line
+      line && { 'closed' => line.get_attribute(Builder::DICT, 'closed') == true, 'changed' => !line.get_attribute(Builder::DICT, 'numbered_first').nil? }
     end
 
     # What the selected edges make: { 'closed', 'gap' } or { 'problem' }, or nil.

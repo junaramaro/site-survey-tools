@@ -161,6 +161,14 @@
     <div><label>Units</label><select id="p_units"><option value="m">Metres</option><option value="ft">Feet</option><option value="usft">US survey feet</option><option value="mm">Millimetres</option></select></div>
     <div data-if="p_dxf"><label>Layer name contains</label><input id="p_layer" placeholder="all layers"></div>
   </div>
+  <div data-if="p_number">
+    <label>Corners of the selected property line</label>
+    <div class="bar">
+      <button class="act" data-if="p_ring" onclick="run('pick_corner', {})">Set corner 1</button>
+      <button class="act" onclick="run('reverse_corners', {})">Reverse direction</button>
+      <button class="act" data-if="p_renumbered" onclick="run('reset_corners', {})">Reset</button>
+    </div>
+  </div>
   <label class="check" data-if="p_open"><input type="checkbox" id="p_close" checked>Close the shape with a straight side, so that it has an area</label>
   <div data-if="p_labels"><label>Show the area in</label>
     <select id="p_area">
@@ -176,7 +184,7 @@
     <div class="row">
       <div><label>Name</label><input id="p_name" value="Property Line"></div>
       <div><label>Elevation (m)</label><input id="elevation" placeholder="model height 0"></div>
-      <div data-if="p_labels"><label>Text height (m)</label><input id="text_height" placeholder="auto"></div>
+      <div data-if="p_labels"><label>Text height (m)</label><input id="text_height" placeholder="as in its style"></div>
     </div>
     <label class="check"><input type="checkbox" id="labels" checked>Label bearings, distances, corners and area</label>
     <label class="check" data-if="p_start"><input type="checkbox" id="adjust" checked>Distribute closure error (compass rule)</label>
@@ -403,9 +411,14 @@
     <div data-if="y_texts">
       <div class="row">
         <div><label>Font</label><input data-look="font" data-list="fonts"></div>
-        <div><label>Text height (m)</label><input data-look="text_height" placeholder="auto"></div>
         <div><label>Text colour</label><div class="colour" data-look="text_color"></div></div>
       </div>
+      <div class="row">
+        <div><label>Text height (m)</label><input data-look="text_height" id="y_height" placeholder="fits each side"></div>
+        <div><label>Corner numbers (m)</label><input data-look="corner_height" placeholder="same"></div>
+        <div><label>Area (m)</label><input data-look="area_height" placeholder="same"></div>
+      </div>
+      <label class="check" data-if="y_fit"><input type="checkbox" data-look="fit">Make text smaller where it is longer than its side</label>
       <div class="row">
         <div><label>Text tag (layer)</label><input data-look="text_tag" data-list="tags"></div>
         <div><label>Area in</label><select data-look="area_as">
@@ -590,6 +603,7 @@
       p_table: p && c === 'table', no_curves: !hasCurves(), has_curves: hasCurves(),
       p_file: p && c === 'file', p_nofile: !val('p_file'), p_units: p && c !== 'edges', p_dxf: c === 'file' && isDxf('p_file'),
       p_open: p && c === 'edges' && canClose(),
+      p_number: !!ctx.numbered, p_ring: !!ctx.numbered && ctx.numbered.closed, p_renumbered: !!ctx.numbered && ctx.numbered.changed,
       p_start: c === 'table' || (c === 'file' && !isDxf('p_file')), p_labels: $('labels').checked,
       lot_form: s && ((c === 'new' && hasParcel()) || (c === 'edit' && !!editId)),
       s_counted: mode !== 'unequal', s_area: mode === 'area', s_unequal: mode === 'unequal',
@@ -607,7 +621,7 @@
       v_none: cut && !cut.voids.length, v_some: cut && cut.voids.length > 0,
       t_editing: tool === 'edit_points', t_values: toolMode !== 'delete',
       y_plain: !colorsShown, y_lines: c === 'lines', y_contours: c === 'contours', y_texts: $('y_text').checked,
-      y_by_tag: val('y_scope') === 'tag', y_other: stylesUsed[cmds.style] !== val('y_name'),
+      y_fit: !!val('y_height').trim(), y_by_tag: val('y_scope') === 'tag', y_other: stylesUsed[cmds.style] !== val('y_name'),
       c_inspect: k && c === 'inspect', c_set: k && c === 'set', c_picked: !!refPoint,
       c_labels: k && c === 'labels', c_type: typeOpen, c_plain: !typeOpen
     };
@@ -721,6 +735,7 @@
   function pickingText() {
     switch (tool) {
       case 'pick_direction': return [toolMode === 'points' ? (placing() ? 'Click two points in the model. The division line will go through them.' : 'Click two points in the model for the direction.') : 'Click a line in the model to follow its direction.', 'Cancel'];
+      case 'pick_corner': return ['Click the corner that becomes corner 1.', 'Cancel'];
       case 'match_color': return ['Click something in the model to take its colour.', 'Cancel'];
       case 'pick_side': return ['Click the straight side that faces the road.', 'Cancel'];
       case 'pick_reference': return refPoint ? null : ['Click the point in the model whose coordinates you know.', 'Cancel'];
@@ -1222,7 +1237,7 @@
   var styles = { lines: {}, contours: {} };  // name -> settings
   var stylesUsed = { lines: 'Standard', contours: 'Standard' };
   var styleShown = { lines: null, contours: null };
-  var LINE_KEYS = ['line_color', 'line_type', 'line_tag', 'marks', 'text', 'font', 'bold', 'text_color', 'text_height', 'text_tag', 'bearings', 'corners', 'area', 'area_as'];
+  var LINE_KEYS = ['line_color', 'line_type', 'line_tag', 'marks', 'text', 'font', 'bold', 'text_color', 'text_height', 'corner_height', 'area_height', 'fit', 'text_tag', 'bearings', 'corners', 'area', 'area_as'];
   function lookValues() {
     var look = {};
     all('[data-look]').forEach(function (el) {
