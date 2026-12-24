@@ -1,0 +1,425 @@
+# encoding: UTF-8
+# frozen_string_literal: true
+
+# Slicing a parcel into lots with the mouse.
+module SiteSurveyTools
+  module Tools
+    # mode 'slice':  two clicks cut a lot, or all lots the line crosses.
+    # mode 'change': drag a line to move it, drag its end to turn it, Delete removes
+    #                it. Click a lot and type its area.
+    class Slicer
+      class << self
+        attr_writer :active
+
+        # The tool in use, if it belongs to the model on screen.
+        def active
+          @active if @active && @active.model == Sketchup.active_model
+        end
+      end
+
+      CLOSE = 10 # pixels
+      SQUARE = 1.5 # degrees
+
+      attr_reader :mode, :line, :lot, :plan, :lots, :frame, :model
+
+      # work: see Actions.slicing
+      def initialize(work, mode, all)
+        @ip = Sketchup::InputPoint.new
+        @model = Sketchup.active_model
+        @mode = mode == 'change' ? 'change' : 'slice'
+        @all = all
+        use(work)
+      end
+
+      def set(mode, all)
+        @all = all
+        mode = mode == 'change' ? 'change' : 'slice'
+        reset unless mode == @mode
+        @mode = mode
+        changed
+      end
+
+      def reset
+        @line = @lot = @hover = @first = @drag = @trial = nil
+      end
+
+      def use(work)
+        @work = work
+        @frame = work['frame']
+        @lots, slices = Slices.evaluate(work['plan'])
+        @plan = work['plan'].merge('slices' => slices)
+        @text = work['sub'] && work['sub']['box'] && work['sub']['box'].get_attribute(Builder::DICT, 'plan')
+        @entity ||= work['entity']
+        @first = @drag = @trial = @hover = nil
+        @line = nil if @line && @line >= slices.size
+        @lot = nil unless @lots.key?(@lot)
+      end
+
+      # Reads the selected subdivision again.
+      def reload
+        use(Actions.slicing)
+        changed
+      end
+
+      # Notices changes from elsewhere, such as Undo. False if nothing is left.
+      def ready?
+        box = @work['sub'] && @work['sub']['box']
+        return true if box.nil? || (box.valid? && box.get_attribute(Builder::DICT, 'plan') == @text)
+        # The first slice was undone: go on with the parcel.
+        Actions.select_only([@entity]) if !box.valid? && @entity && @entity.valid?
+        use(Actions.slicing)
+        true
+      rescue ArgumentError
+        false
+      end
+
+      def activate
+        Slicer.active = self
+        changed
+      end
+
+      def deactivate(view)
+        Slicer.active = nil if Slicer.active == self
+        Dialog.tool_changed(nil)
+        view.invalidate
+      end
+
+      def resume(view)
+        status
+        view.invalidate
+      end
+
+      def suspend(view)
+        view.invalidate
+      end
+
+      def enableVCB?
+        true
+      end
+
+      def changed
+        Dialog.tool_changed('slicer', @mode)
+        Dialog.slicer_changed({ 'line' => !@line.nil?, 'lot' => @lot, 'all' => @all })
+        status
+        Sketchup.active_model.active_view.invalidate
+      end
+
+      def status
+        if @mode == 'slice'
+          Sketchup.status_text = @first ? 'Click where the slice ends. Esc to start again.' : 'Click where the slice starts. Type a distance to measure along a side from its corner.'
+          Sketchup.vcb_label = 'From corner (m)'
+        else
+          Sketchup.status_text = 'Drag a line to move it, or its end to turn it. Delete removes it. Click a lot to type its area.'
+          Sketchup.vcb_label = @line ? 'Move by (m)' : 'Area (sq.m)'
+          Sketchup.vcb_value = (@lot && @line.nil?) ? format('%.2f', @lots[@lot]['area']) : ''
+        end
+      end
+
+      # --- places ------------------------------------------------------------------
+
+      def world(p)
+        Builder.plan_point(@plan, p).transform(@frame)
+      end
+
+      def screen(view, p)
+        s = view.screen_coords(world(p))
+        [s.x.to_f, s.y.to_f]
+      end
+
+      # Place under the mouse on the plane of the parcel, in the plan.
+      def on_plane(view, x, y)
+        back = @frame.inverse
+        eye, dir = view.pickray(x, y)
+        a = eye.transform(back)
+        b = eye.offset(dir, 1000.0).transform(back)
+        drop = b.z.to_f - a.z.to_f
+        return nil if drop.abs < 1e-6
+        t = (@plan['z'] - a.z.to_f) / drop
+        [Tools.metres(a.x.to_f + (b.x.to_f - a.x.to_f) * t), Tools.metres(a.y.to_f + (b.y.to_f - a.y.to_f) * t)]
+      end
+
+      # Corners and straight sides of all lots.
+      def corners
+        @lots.values.flat_map { |l| l['points'] }.uniq
+      end
+
+      def sides
+        @lots.values.flat_map do |l|
+          l['points'].each_index.reject { |i| l['bulges'][i].abs > 1e-9 }.map { |i| [l['points'][i], l['points'][(i + 1) % l['points'].size]] }
+        end
+      end
+
+      # { :at, :side } where a click would land: on a corner, on a side, on
+      # something else in the model, or free.
+      def snap(view, x, y)
+        corner = corners.min_by { |p| Math.hypot(*screen(view, p).zip([x, y]).map { |a, b| a - b }) }
+        return { at: corner, corner: true } if Math.hypot(*screen(view, corner).zip([x, y]).map { |a, b| a - b }) < CLOSE
+        plane = on_plane(view, x, y)
+        near = sides.map { |a, b| [TopoEdit.to_segment(x, y, screen(view, a), screen(view, b)), a, b] }.min_by(&:first)
+        if near && near[0] < CLOSE && plane
+          at = TopoEdit.onto(plane, near[1], near[2])[0, 2]
+          return { at: at, side: near[1, 2] }
+        end
+        @ip.pick(view, x, y)
+        if @ip.valid? && @ip.degrees_of_freedom < 2
+          q = @ip.position.transform(@frame.inverse)
+          return { at: [Tools.metres(q.x), Tools.metres(q.y)] }
+        end
+        plane && { at: plane }
+      end
+
+      # Turns the slice square or parallel to the side it starts on, or parallel to
+      # another slice, when it nearly is.
+      def straighten(point)
+        lines = @plan['slices'].map { |s| [s['a'], s['b']] }
+        lines += [@first[:side]] if @first[:side]
+        a = @first[:at]
+        length = SurveyMath.distance(a, point)
+        return [point, nil] if length < 0.05
+        now = SurveyMath.azimuth(a, point)
+        found = lines.flat_map { |p, q| z = SurveyMath.azimuth(p, q); [z, z + 90.0, z + 180.0, z + 270.0] }
+                     .map { |z| [((now - z + 180.0) % 360.0 - 180.0).abs, z] }.min_by(&:first)
+        return [point, nil] if found.nil? || found[0] > SQUARE
+        [SurveyMath.offset(a, found[1], length * Math.cos(found[0] * Math::PI / 180.0)), true]
+      end
+
+      # --- events ------------------------------------------------------------------
+
+      def attempt(view)
+        yield
+      rescue ArgumentError => e
+        Dialog.tell(e.message)
+      ensure
+        view.invalidate
+      end
+
+      def onMouseMove(flags, x, y, view)
+        return view.model.select_tool(nil) unless ready?
+        if @mode == 'slice'
+          aim(view, x, y)
+        elsif @drag && flags & MK_LBUTTON != 0
+          drag(view, x, y)
+        else
+          @drag = @trial = nil
+          @hover = under(view, x, y)
+          @cursor = on_plane(view, x, y)
+        end
+        view.invalidate
+      end
+
+      def aim(view, x, y)
+        @hover = snap(view, x, y)
+        return unless @hover
+        if @first && !@hover[:corner]
+          @hover[:at], @hover[:square] = straighten(@hover[:at])
+        end
+        Sketchup.vcb_value = @hover[:side] ? format('%.3f', from_corner(@hover)[0]) : ''
+      end
+
+      # Distance to the nearer corner of the side, and that corner first.
+      def from_corner(hover)
+        ends = hover[:side].sort_by { |p| SurveyMath.distance(p, hover[:at]) }
+        [SurveyMath.distance(ends[0], hover[:at]), *ends]
+      end
+
+      def onLButtonDown(_flags, x, y, view)
+        return view.model.select_tool(nil) unless ready?
+        attempt(view) do
+          if @mode == 'slice'
+            aim(view, x, y)
+            place(@hover) if @hover
+          else
+            grab(view, x, y)
+          end
+        end
+      end
+
+      def place(spot)
+        if @first.nil?
+          @first = spot
+          return status
+        end
+        return if SurveyMath.distance(@first[:at], spot[:at]) < Slices::SMALL
+        a = @first[:at]
+        @first = nil
+        save(Slices.add(@plan, a, spot[:at], @all), 'Slice Lot')
+      end
+
+      def save(plan, title)
+        if plan['slices'].empty? && @work['sub']
+          # Without lines it is the undivided property line again.
+          line = Actions.clear_subdivision(@work['sub'], title)[0]
+          return @model.select_tool(nil) unless line # it was made from a face
+          @entity = line
+        else
+          Actions.save_plan(@work, plan, title)
+        end
+        use(Actions.slicing)
+        changed
+      end
+
+      # What is under the mouse when changing: { :line, :end } or { :lot }.
+      def under(view, x, y)
+        if @line
+          s = @plan['slices'][@line]
+          tip = %w[a b].find { |k| Math.hypot(*screen(view, s[k]).zip([x, y]).map { |p, q| p - q }) < CLOSE }
+          return { line: @line, end: tip } if tip
+        end
+        best = @plan['slices'].each_with_index.map { |q, i| [TopoEdit.to_segment(x, y, screen(view, q['a']), screen(view, q['b'])), i] }.min_by(&:first)
+        return { line: best[1] } if best && best[0] < CLOSE
+        p = on_plane(view, x, y)
+        lot = p && Slices.lot_at(@lots, p)
+        lot && { lot: lot }
+      end
+
+      def grab(view, x, y)
+        found = under(view, x, y) || {}
+        @line = found[:line]
+        @lot = found[:lot]
+        @drag = found.merge(from: on_plane(view, x, y)) if @line
+        changed
+      end
+
+      def drag(view, x, y)
+        s = @plan['slices'][@line]
+        @trial = begin
+          if @drag[:end]
+            spot = snap(view, x, y) || (return)
+            ends = @drag[:end] == 'a' ? [spot[:at], s['b']] : [s['a'], spot[:at]]
+            Slices.replace(@plan, @line, *ends)
+          else
+            p = on_plane(view, x, y) || (return)
+            Slices.slide(@plan, @line, aside(s, p) - aside(s, @drag[:from]))
+          end
+        rescue ArgumentError # as far as it goes
+          @trial
+        end
+      end
+
+      # How far p is to the left of a slice.
+      def aside(slice, p)
+        a = slice['a']
+        b = slice['b']
+        ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / SurveyMath.distance(a, b)
+      end
+
+      def onLButtonUp(_flags, _x, _y, view)
+        trial = @trial
+        turned = @drag && @drag[:end]
+        @drag = @trial = nil
+        attempt(view) { save(trial, turned ? 'Turn Division Line' : 'Move Division Line') } if trial
+      end
+
+      def onKeyDown(key, _repeat, _flags, view)
+        return false unless [46, 8].include?(key) && @mode == 'change' && @line # Delete, Backspace
+        attempt(view) { remove_line }
+        true
+      end
+
+      def remove_line
+        index = @line
+        @line = nil
+        save(Slices.remove(@plan, index), 'Remove Division Line')
+      end
+
+      def onUserText(text, view)
+        attempt(view) do
+          value = SurveyMath.number(text.to_s.strip.sub(/\s*(sq\.?\s*m|m2|m)\z/i, ''))
+          raise ArgumentError, "Not a number: #{text}" unless value
+          @mode == 'slice' ? measure(value) : change_by(value)
+        end
+      end
+
+      # A typed distance along the side under the mouse.
+      def measure(value)
+        raise ArgumentError, 'Point at a straight side first, then type the distance from its corner' unless @hover && @hover[:side]
+        _, near, far = from_corner(@hover)
+        length = SurveyMath.distance(near, far)
+        raise ArgumentError, format('That side is %.3f m long', length) unless value >= 0 && value <= length
+        at = [0, 1].map { |k| near[k] + (far[k] - near[k]) * value / length }
+        place(at: at, side: @hover[:side])
+      end
+
+      # A typed distance for the chosen line, towards the mouse; or an area for the
+      # chosen lot.
+      def change_by(value)
+        if @line
+          way = @cursor && aside(@plan['slices'][@line], @cursor) < 0 ? -1 : 1
+          save(Slices.slide(@plan, @line, value * way), 'Move Division Line')
+        elsif @lot
+          save(Slices.set_area(@plan, @lot, value), 'Change Lot')
+        else
+          raise ArgumentError, 'Click a line or a lot first'
+        end
+      end
+
+      def onCancel(reason, view)
+        return if reason == 2 # Undo: ready? notices
+        return view.model.select_tool(nil) unless @first || @drag || @line || @lot
+        if @first || @drag
+          @first = @drag = @trial = nil
+        else
+          @line = @lot = nil
+        end
+        changed
+      end
+
+      # --- drawing -------------------------------------------------------------------
+
+      def getExtents
+        box = Geom::BoundingBox.new
+        @plan['points'].each { |p| box.add(world(p)) }
+        box
+      end
+
+      def draw(view)
+        return unless ready?
+        slices = (@trial || @plan)['slices']
+        slices.each_with_index do |s, i|
+          chosen = @mode == 'change' && i == @line
+          over = @mode == 'change' && @hover && @hover[:line] == i
+          view.line_width = (chosen || over) ? 5 : 3
+          view.drawing_color = chosen ? 'blue' : over ? 'orange' : 'black'
+          view.draw(GL_LINES, [world(s['a']), world(s['b'])])
+          view.draw_points([world(s['a']), world(s['b'])], 10, 2, 'blue') if chosen
+        end
+        if @mode == 'slice'
+          draw_aim(view)
+        elsif @trial
+          draw_areas(view, Slices.evaluate(@trial)[0], @trial['slices'][@line].values_at('of', 'new'))
+        elsif @lot
+          ring = SurveyMath.outline(@lots[@lot]['points'], @lots[@lot]['bulges'], true).map { |p| world(p) }
+          view.line_width = 4
+          view.drawing_color = 'blue'
+          view.draw(GL_LINE_STRIP, ring + [ring[0]])
+        end
+      end
+
+      def draw_areas(view, lots, numbers)
+        numbers.each do |id|
+          next unless lots[id]
+          middle = Builder.roomiest(lots[id]['points'], lots[id]['bulges'], 6)[0]
+          view.draw_text(view.screen_coords(world(middle)), format('%.2f sq.m', lots[id]['area']), Tools.text_style('red', 12, true))
+        end
+      end
+
+      def draw_aim(view)
+        return unless @hover
+        view.draw_points([world(@hover[:at])], 10, @hover[:corner] ? 2 : 4, @hover[:square] ? 'magenta' : 'orange')
+        if @hover[:side] && @first.nil?
+          view.draw_text(view.screen_coords(world(@hover[:at])), format('   %.2f m from the corner', from_corner(@hover)[0]), Tools.text_style('red', 11, true))
+        end
+        return unless @first && SurveyMath.distance(@first[:at], @hover[:at]) > Slices::SMALL
+        view.line_width = 4
+        view.drawing_color = @hover[:square] ? 'magenta' : 'orange'
+        cuts = Slices.crossed(@lots, @first[:at], @hover[:at], @all)
+        return view.draw(GL_LINES, [world(@first[:at]), world(@hover[:at])]) if cuts.empty?
+        cuts.each { |_, chord| view.draw(GL_LINES, chord.map { |h| world(h[:at]) }) }
+        return if cuts.size > 1
+        id, chord = cuts[0]
+        parts = Slices.divide([@lots[id]['points'], @lots[id]['bulges']], chord).map { |q, w| { 'points' => q, 'bulges' => w, 'area' => SurveyMath.signed_area(q, w) } }
+        draw_areas(view, { 0 => parts[0], 1 => parts[1] }, [0, 1])
+      end
+    end
+  end
+end

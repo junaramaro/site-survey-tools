@@ -78,6 +78,7 @@
   .tag { margin-left: 8px; padding: 1px 7px; border-radius: 9px; font-size: 11px; background: #fdf0d5; color: #6b4a05; }
   .tag.err { background: #f8dfda; color: #8f2a1c; }
   .tag.soft { background: #e6eae5; color: #47564e; }
+  #lots tr.on input { border-color: #1c7ed6; background: #eef5fc; }
   #sums { margin-top: 12px; padding: 4px 12px; background: #fff; border: 1px solid #d3d9d3; border-radius: 6px; }
   #sums div { display: flex; align-items: center; padding: 5px 0; }
   #sums div + div { border-top: 1px solid #eef0ec; }
@@ -161,8 +162,10 @@
     <div><label>Units</label><select id="p_units"><option value="m">Metres</option><option value="ft">Feet</option><option value="usft">US survey feet</option><option value="mm">Millimetres</option></select></div>
     <div data-if="p_dxf"><label>Layer name contains</label><input id="p_layer" placeholder="all layers"></div>
   </div>
+  <p class="hint" data-if="p_nonumber">To set corner 1 or the label, select a property line in the model.</p>
+  <p class="status" data-if="p_lots">This is a subdivision. Names, labels and lines are under Subdivide.<button class="act small" onclick="showTab('subdivide')">Open</button></p>
   <div data-if="p_number">
-    <label>Corners of the selected property line</label>
+    <label id="p_corners"></label>
     <div class="bar">
       <button class="act" data-if="p_ring" onclick="run('pick_corner', {})">Set corner 1</button>
       <button class="act" onclick="run('reverse_corners', {})">Reverse direction</button>
@@ -186,58 +189,46 @@
       <div><label>Elevation (m)</label><input id="elevation" placeholder="model height 0"></div>
       <div data-if="p_labels"><label>Text height (m)</label><input id="text_height" placeholder="as in its style"></div>
     </div>
+    <label class="check"><input type="checkbox" id="p_face">Make a face inside, to check the area in Entity Info</label>
     <label class="check"><input type="checkbox" id="labels" checked>Label bearings, distances, corners and area</label>
     <label class="check" data-if="p_start"><input type="checkbox" id="adjust" checked>Distribute closure error (compass rule)</label>
   </details>
 </section>
 
 <section id="subdivide">
-  <div data-if="lot_form">
-    <label>Divide into</label>
-    <div class="seg" id="modes">
-      <button data-value="equal">Equal lots</button><button data-value="area">Set area</button><button data-value="unequal">Unequal lots</button>
-    </div>
-    <div class="row" data-if="s_counted">
-      <div data-if="s_area"><label>Area per lot (sq.m)</label><input id="s_area"></div>
-      <div><label id="s_count_label">Number of lots</label><input id="s_count" value="2"></div>
-    </div>
-    <div data-if="s_unequal">
-      <div class="row">
-        <div><label>Size lots by</label><select id="s_by">
-          <option value="area">Area (sq.m)</option><option value="percent">Percent of the parcel</option>
-          <option value="ratio">Ratio (parts)</option><option value="frontage">Frontage along the road (m)</option></select></div>
-        <div data-if="s_frontage"><label>Road side</label>
-          <div class="file"><input id="s_side" placeholder="side number"><button class="act" onclick="run('pick_side', { editing: editId })">Pick</button></div></div>
-      </div>
-      <p class="hint" data-if="s_frontage" id="s_side_note"></p>
-      <table>
-        <thead><tr><th>Name</th><th id="s_size_head" style="width:27%">Size</th><th style="width:29%">Area</th><th style="width:32px"></th></tr></thead>
-        <tbody id="lots"></tbody>
-      </table>
-      <p id="s_total" class="hint"></p>
-      <div class="bar"><button class="act" onclick="addLot()">Add lot</button><button class="act" onclick="makeEqual()">Make equal</button></div>
-    </div>
-    <div data-if="s_parallel"><p class="hint" data-if="s_place">Type the size of each lot, or place a line: click 2 points and the nearest division line goes through them.</p>
-      <label>Direction of the division lines</label>
-      <input id="s_direction">
-      <div class="bar">
-        <button class="act" onclick="pickDirection('line')">Follow a line</button>
-        <button class="act" id="s_two" onclick="pickDirection('points')">Click 2 points</button>
-      </div>
-    </div>
-    <div data-if="s_fan"><label>Lines start from corner number</label><input id="s_corner" value="1"></div>
+  <div data-if="s_slice">
+    <div class="icons" id="slice_modes"></div>
+    <p class="hint" id="slice_hint"></p>
+    <label class="check" data-if="s_cutting"><input type="checkbox" id="s_all">Cut every lot the line crosses</label>
+    <div class="bar" data-if="s_line"><button class="act" onclick="run('remove_slice', {})">Remove this line</button></div>
+  </div>
+  <div data-if="s_lots">
+    <table>
+      <thead><tr><th>Lot name (click to change)</th><th style="width:38%">Area (sq.m)</th></tr></thead>
+      <tbody id="lots"></tbody>
+    </table>
+    <p class="hint">Type an area to move the line that cut the lot last, or the line you clicked.</p>
     <details><summary>More options</summary>
-      <div data-if="s_not_frontage"><label>Division lines</label>
-        <select id="s_method"><option value="parallel">Parallel to a direction</option><option value="fan">Fan out from a corner</option></select></div>
-      <label class="check"><input type="checkbox" id="s_reverse">Start from the other end (Lot 1 is normally on the west or south)</label>
       <label class="check"><input type="checkbox" id="s_labels" checked>Label each lot</label>
+      <label class="check"><input type="checkbox" id="s_face">Make a face in each lot, to check its area in Entity Info</label>
       <label class="check"><input type="checkbox" id="s_hide" checked>Hide the original property line</label>
     </details>
   </div>
-  <div data-if="moving">
-    <p class="hint">Drag a division line in the model, or click a lot and type its exact area.</p>
-    <label id="lot_title"></label><input id="lot_area">
-    <p class="hint" id="lot_hint"></p>
+  <div data-if="s_auto">
+    <label>Divide into</label>
+    <div class="seg" id="modes"><button data-value="equal">Equal lots</button><button data-value="area">Lots of a set area</button></div>
+    <div class="row">
+      <div data-if="s_area"><label>Area per lot (sq.m)</label><input id="s_area"></div>
+      <div><label id="s_count_label">Number of lots</label><input id="s_count" value="2"></div>
+    </div>
+    <label>Direction of the lines</label>
+    <input id="s_direction" placeholder="N 0 E   or   side 1">
+    <div class="bar">
+      <button class="act" onclick="pickDirection('line')">Follow a line</button>
+      <button class="act" onclick="pickDirection('points')">Click 2 points</button>
+    </div>
+    <p class="hint">These become ordinary lines: you can move or remove each one under Slice.</p>
+    <p class="status old" data-if="s_replaces">This replaces the lines that are there now.</p>
   </div>
 </section>
 
@@ -373,6 +364,12 @@
 </section>
 
 <div id="combo" class="hide"></div>
+<div id="labelbox" data-if="g_label">
+  <label id="g_title"></label>
+  <div class="seg" id="g_caption"><button data-value="both">Name and area</button><button data-value="name">Name</button><button data-value="area">Area</button><button data-value="none">None</button></div>
+  <label class="check"><input type="checkbox" id="g_corners">Corner numbers</label>
+  <div data-if="g_named"><label>Name of the line</label><input id="g_name"></div>
+</div>
 <div id="picker" class="hide">
   <div class="top"><span>Picker</span>
     <select id="pk_mode"><option value="wheel">Colour wheel</option><option value="hls">HLS</option><option value="hsb">HSB</option><option value="rgb">RGB</option></select>
@@ -406,6 +403,7 @@
       <div><label>Line type</label><select data-look="line_type"></select></div>
       <div><label>Line tag (layer)</label><input data-look="line_tag" data-list="tags"></div>
     </div>
+    <label class="check"><input type="checkbox" data-look="face">Face inside, to check the area in Entity Info</label>
     <label class="check"><input type="checkbox" data-look="marks">Guide points on the corners</label>
     <label class="check"><input type="checkbox" data-look="text" id="y_text">Show text</label>
     <div data-if="y_texts">
@@ -478,6 +476,19 @@
       </div>
     </details>
   </div>
+  <div data-if="c_north">
+    <label>True north</label>
+    <div class="file"><input id="n_true"><button class="act" onclick="pickNorth('true', 'line')">Follow a line</button><button class="act" onclick="pickNorth('true', 'points')">2 points</button></div>
+    <p class="hint">Where the real north is. The sun and shadows use it.</p>
+    <label>Project north</label>
+    <div class="file"><input id="n_project"><button class="act" onclick="pickNorth('project', 'line')">Follow a line</button><button class="act" onclick="pickNorth('project', 'points')">2 points</button></div>
+    <p class="hint">What points up on your drawings, such as the side of a lot. Type degrees clockwise from the green axis, or a bearing.</p>
+    <div class="bar" data-if="n_scenes">
+      <button class="act" onclick="run('show_north', { which: 'true' })">Show True North</button>
+      <button class="act" onclick="run('show_north', { which: 'project' })">Show Project North</button>
+    </div>
+    <p class="hint">Bearings and coordinates are always counted from the green axis, the north of your survey. If your survey was drawn with north up, leave true north at the green axis.</p>
+  </div>
   <div data-if="c_labels">
     <label>Label type</label>
     <div class="file"><select id="l_type"></select><button class="act" onclick="editType(!typeOpen)" id="l_edit">Edit type</button></div>
@@ -527,25 +538,22 @@
   // ---- state -----------------------------------------------------------------
   var COMMANDS = {
     property: [['table', 'From table'], ['file', 'From file'], ['edges', 'From edges']],
-    subdivide: [['new', 'New'], ['edit', 'Edit or remove'], ['move', 'Move lines']],
+    subdivide: [['slice', 'Slice'], ['auto', 'Divide automatically']],
     topo: [['draw', 'Draw'], ['create', 'Import'], ['edit', 'Shape'], ['cut', 'Cut']],
-    settings: [['inspect', 'Inspect'], ['set', 'Set point'], ['labels', 'Labels']],
+    settings: [['inspect', 'Inspect'], ['set', 'Set point'], ['labels', 'Labels'], ['north', 'North']],
     style: [['lines', 'Property lines and lots'], ['contours', 'Contours']]
   };
   var tab = 'property';
-  var cmds = { property: 'table', subdivide: 'new', topo: 'create', settings: 'inspect', style: 'lines' };
+  var cmds = { property: 'table', subdivide: 'slice', topo: 'create', settings: 'inspect', style: 'lines' };
   var dirty = {};       // tabs with values typed since the last result
   var ctx = { kind: null, edges: 0, labels: 0, clip: false }; // the selection in the model
   var tool = null;      // the tool running in the model
   var toolMode = null;
   var holdUntil = 0;    // results change the selection too: do not follow those
-  var editId = '';      // subdivision being edited
-  var form = null;      // what SketchUp last said about it
   var mode = 'equal';
-  var lots = [];        // unequal lots: { name, size }
-  var areas = null;     // their areas, when SketchUp worked them out
-  var areasError = '';
+  var slicer = {};      // chosen with the slicing tool: line, lot, all
   var refPoint = null;
+  var north = { 'true': {}, project: {} };
   var typeOpen = false;
   var fileTarget = 'p';
   var cut = null;       // the toposolid being cut and its voids
@@ -589,26 +597,24 @@
 
   // ---- what is shown ---------------------------------------------------------
   function isDxf(id) { return /\.dxf$/i.test(val(id)); }
-  function hasParcel() { return ctx.kind === 'parcel' || ctx.kind === 'lot'; }
+  function hasLots() { return ctx.kind === 'subdivision'; }
+  function hasParcel() { return ctx.kind === 'parcel' || hasLots(); }
   function hasCurves() { return all('.c_type').some(function (s) { return s.value === 'curve'; }); }
-  function parcel() { return cmds.subdivide === 'edit' ? form : hasParcel() ? ctx : null; }
 
   function shown() {
     var c = cmds[tab], p = tab === 'property', s = tab === 'subdivide', t = tab === 'topo', k = tab === 'settings';
-    var source = val('t_source'), by = val('s_by');
-    var frontage = mode === 'unequal' && by === 'frontage';
-    var fan = val('s_method') === 'fan' && !frontage;
+    var source = val('t_source');
     var draw = t && c === 'draw', edit = t && c === 'edit' && (ctx.kind === 'toposolid' || shaping()), crease = edit && creasing();
     return {
       p_table: p && c === 'table', no_curves: !hasCurves(), has_curves: hasCurves(),
       p_file: p && c === 'file', p_nofile: !val('p_file'), p_units: p && c !== 'edges', p_dxf: c === 'file' && isDxf('p_file'),
       p_open: p && c === 'edges' && canClose(),
-      p_number: !!ctx.numbered, p_ring: !!ctx.numbered && ctx.numbered.closed, p_renumbered: !!ctx.numbered && ctx.numbered.changed,
+      p_nonumber: !ctx.numbered && !hasLots(), p_lots: hasLots(),
+      g_label: !!ctx.label && ((p && !ctx.label.lots) || (s && c === 'slice' && ctx.label.lots)), g_named: !!ctx.label && !ctx.label.lots && ctx.label.name !== null, p_number: !!ctx.numbered, p_ring: !!ctx.numbered && ctx.numbered.closed, p_renumbered: !!ctx.numbered && ctx.numbered.changed,
       p_start: c === 'table' || (c === 'file' && !isDxf('p_file')), p_labels: $('labels').checked,
-      lot_form: s && ((c === 'new' && hasParcel()) || (c === 'edit' && !!editId)),
-      s_counted: mode !== 'unequal', s_area: mode === 'area', s_unequal: mode === 'unequal',
-      s_place: mode === 'unequal' && !frontage, s_frontage: frontage, s_not_frontage: !frontage, s_parallel: !fan, s_fan: fan,
-      moving: s && c === 'move' && tool === 'move_lines',
+      s_slice: s && c === 'slice' && (hasParcel() || tool === 'slicer'), s_cutting: tool === 'slicer' && toolMode === 'slice',
+      s_line: tool === 'slicer' && toolMode === 'change' && slicer.line, s_lots: s && c === 'slice' && hasLots(),
+      s_auto: s && c === 'auto' && hasParcel(), s_area: mode === 'area', s_replaces: hasLots(),
       t_create: t && c === 'create', t_file: source === 'file', t_dxf: isDxf('t_file'), t_csv: !!val('t_file') && !isDxf('t_file'),
       t_selection: source === 'selection', t_points: source === 'points', t_clip: ctx.clip && source !== 'draw',
       t_noclip: !ctx.clip && source !== 'draw', t_flat: source === 'selection' || (source === 'file' && isDxf('t_file')),
@@ -623,6 +629,7 @@
       y_plain: !colorsShown, y_lines: c === 'lines', y_contours: c === 'contours', y_texts: $('y_text').checked,
       y_fit: !!val('y_height').trim(), y_by_tag: val('y_scope') === 'tag', y_other: stylesUsed[cmds.style] !== val('y_name'),
       c_inspect: k && c === 'inspect', c_set: k && c === 'set', c_picked: !!refPoint,
+      c_north: k && c === 'north', n_scenes: north.true.scene && north.project.scene,
       c_labels: k && c === 'labels', c_type: typeOpen, c_plain: !typeOpen
     };
   }
@@ -653,21 +660,14 @@
     if (c === 'property/edges') {
       return outlineLine();
     }
-    if (c === 'subdivide/new') {
-      if (ctx.kind === 'lot') return [about + '. This lot will be divided further.', true];
+    if (tab === 'subdivide') {
+      if (hasLots()) return [ctx.lots.length + (ctx.lots.length === 1 ? ' lot, ' : ' lots, ') + area(ctx.total) + ' in all', true];
       if (ctx.kind === 'parcel') return [about, true];
       if (ctx.kind === 'open_line') return ['That property line does not close, so it cannot be divided.', false];
-      return ['Select a closed property line in the model', false];
-    }
-    if (c === 'subdivide/edit') {
-      if (editId && ctx.kind === 'lot' && ctx.id !== editId) return ['Other lots are selected', false, ['Edit those', loadLots]];
-      if (editId) return ['Editing ' + form.lots.length + ' lots, ' + area(form.total) + ' in all', true];
-      return ['Select any lot in the model', false];
-    }
-    if (c === 'subdivide/move' && tool !== 'move_lines') {
-      return ctx.kind === 'lot' ? [about, true] : ['Select any lot in the model', false];
+      return ['Select a closed property line, a face or a subdivision in the model', false];
     }
     if (c === 'topo/edit' && !shaping()) {
+      if (ctx.kind === 'toposolid' && ctx.follows) return [ctx.name + ' follows ' + ctx.follows, true, ['Unlink', function () { run('unlink_topo', {}); }]];
       return ctx.kind === 'toposolid' ? [ctx.name + ' selected', true] : ['Select a toposolid in the model', false];
     }
     if (c === 'topo/cut') {
@@ -685,13 +685,13 @@
     switch (tab + '/' + cmds[tab]) {
       case 'property/table': case 'property/file': return boundaryButtons();
       case 'property/edges': return ctx.edges && !(ctx.outline && ctx.outline.problem) ? boundaryButtons() : [];
-      case 'subdivide/new':
-        return on.lot_form ? [previewButton(), ['Subdivide', function () { run('create_subdivide', lotValues()); }, true]] : [];
-      case 'subdivide/edit':
-        return on.lot_form ? [['Remove subdivision', function () { run('remove_subdivision', { editing: editId }); }], previewButton(), ['Update lots', function () { run('update_subdivide', lotValues()); }, true]] : [];
-      case 'subdivide/move':
-        if (on.moving) return [done, ['Apply', applyLot, true]];
-        return ctx.kind === 'lot' ? [['Start moving lines', startMoving, true]] : [];
+      case 'subdivide/slice':
+        var end = hasLots() ? [['Remove subdivision', function () { run('remove_subdivision', {}); }]] : [];
+        if (tool === 'slicer') return end.concat([['Done', finish, true]]);
+        return hasParcel() ? end.concat([['Start slicing', function () { startSlicer('slice'); }, true]]) : [];
+      case 'subdivide/auto':
+        return on.s_auto ? [tool === 'preview' ? ['Close preview', finish] : ['Preview in model', function () { run('check_auto', autoValues()); }],
+                            ['Divide', function () { run('create_auto', autoValues()); }, true]] : [];
       case 'topo/create':
         return [[val('t_source') === 'draw' ? 'Start clicking points' : 'Create toposolid',
                  function () { run('create_topo', topoValues()); }, true]];
@@ -712,6 +712,7 @@
         return [['Save style', function () { styleRun('looks_save'); }], ['Apply', function () { styleRun('looks_apply'); }, true]];
       case 'settings/inspect':
         return tool === 'inspect' ? [done] : [['Start inspecting', function () { run('inspect_points', {}); }, true]];
+      case 'settings/north': return [[north.true.scene ? 'Update scenes' : 'Save as scenes', function () { run('north_scenes', {}); }, true]];
       case 'settings/set': return refPoint ? [['Set coordinates', setPoint, true]] : [];
       default:
         if (typeOpen) {
@@ -727,17 +728,12 @@
     return [['Check closure', function () { run('check_boundary', boundaryValues()); }],
             ['Create property line', function () { run('create_boundary', boundaryValues()); }, true]];
   }
-  function previewButton() {
-    return tool === 'preview' ? ['Close preview', finish] : ['Preview in model', preview];
-  }
-
   // While these tools run, the form gives way to one instruction.
   function pickingText() {
     switch (tool) {
-      case 'pick_direction': return [toolMode === 'points' ? (placing() ? 'Click two points in the model. The division line will go through them.' : 'Click two points in the model for the direction.') : 'Click a line in the model to follow its direction.', 'Cancel'];
+      case 'pick_direction': return [toolMode === 'points' ? 'Click two points in the model for the direction.' : 'Click a line in the model to follow its direction.', 'Cancel'];
       case 'pick_corner': return ['Click the corner that becomes corner 1.', 'Cancel'];
       case 'match_color': return ['Click something in the model to take its colour.', 'Cancel'];
-      case 'pick_side': return ['Click the straight side that faces the road.', 'Cancel'];
       case 'pick_reference': return refPoint ? null : ['Click the point in the model whose coordinates you know.', 'Cancel'];
       case 'place_points': return ['Click in the model to place points. Type a height in metres after a click; new points reuse it. Press Enter to create the toposolid.', 'Cancel'];
       case 'pick_solids': return ['Click footings, slabs or other solids in the model to cut with. Click one again to take it away.', 'Done'];
@@ -799,12 +795,12 @@
       'delete': 'Click an inside point to delete it.'
     }[toolMode] || '';
     $('courses_table').classList.toggle('curves', hasCurves());
-    $('s_count_label').textContent = mode === 'area' ? 'How many (the rest is the remainder)' : 'Number of lots';
-    $('s_direction').placeholder = on.s_frontage ? 'blank = square to the road' : 'N 0 E   or   side 1';
+    $('s_count_label').textContent = mode === 'area' ? 'How many (blank for as many as fit)' : 'Number of lots';
     $('ref_pick').textContent = refPoint ? 'Pick another point' : 'Pick a point';
     $('l_edit').classList.toggle('hide', typeOpen);
-    $('s_two').textContent = on.s_place ? 'Place a line with 2 points' : 'Click 2 points';
-    showAreas();
+    if (ctx.numbered) $('p_corners').textContent = ctx.numbered.count > 1 ? 'Corners of the ' + ctx.numbered.count + ' selected property lines' : 'Corners of the selected property line';
+    showLots();
+    if (on.g_label) showLabel();
     if (on.t_cut) showCut();
 
     var picking = pickingText();
@@ -837,9 +833,7 @@
     closePicker();
     if (tab === 'style') fillStyles();
     clearMessage();
-    if (tab === 'subdivide' && name === 'new') { editId = ''; form = null; areas = null; }
-    if (tab === 'subdivide' && name === 'edit' && ctx.kind === 'lot') loadLots();
-    if (tab === 'subdivide' && name === 'move' && ctx.kind === 'lot') startMoving();
+    if (tab === 'subdivide' && name === 'slice' && hasParcel()) startSlicer('slice');
     else if (tab === 'topo' && name === 'edit' && ctx.kind === 'toposolid') startWork('move');
     else if (tab === 'topo' && name === 'cut') cutRun('cut_info', {});
     else if (tab === 'settings' && name === 'inspect') run('inspect_points', {});
@@ -850,14 +844,8 @@
 
   // Offers the command that fits the selection, unless that would interrupt.
   function follow() {
+    if (tool === 'preview') finish(); // it showed what was selected before
     if (tool || dirty[tab] || Date.now() < holdUntil) return;
-    if (tab === 'subdivide') {
-      if (ctx.kind === 'parcel') { cmds.subdivide = 'new'; editId = ''; form = null; }
-      if (ctx.kind === 'lot' && cmds.subdivide !== 'move') {
-        cmds.subdivide = 'edit';
-        if (ctx.id !== editId) loadLots();
-      }
-    }
     if (tab === 'topo' && cmds.topo === 'cut') return cutRun('cut_info', {});
     if (tab === 'topo' && ctx.kind === 'toposolid') cmds.topo = 'edit';
   }
@@ -873,7 +861,7 @@
   // Called by SketchUp when one of our tools starts or ends.
   function setTool(t) {
     if (tool === 'sketch' && !t.name) clearMessage(); // it was about the drawing
-    var home = { edit_points: ['topo', 'edit'], move_lines: ['subdivide', 'move'], inspect: ['settings', 'inspect'],
+    var home = { edit_points: ['topo', 'edit'], slicer: ['subdivide', 'slice'], inspect: ['settings', 'inspect'],
                  pick_solids: ['topo', 'cut'], draw_void: ['topo', 'cut'], edit_outline: ['topo', 'edit'],
                  slope: ['topo', 'edit'], support: ['topo', 'edit'],
                  sketch: ['topo', t.mode === 'new' ? 'draw' : 'edit'] }[t.name];
@@ -891,7 +879,7 @@
     $('forms').addEventListener(type, function (ev) {
       if (ev.target.id !== 'l_type' && cmds.topo !== 'cut') dirty[tab] = true;
       clearMessage(); // it described the values before this change
-      if (tab === 'subdivide') sizesChanged();
+      if (tool === 'preview') finish();
       if (type === 'change') refresh();
     });
   });
@@ -939,209 +927,67 @@
       units: val('p_units'), file: val('p_file'), layer: val('p_layer'),
       start_e: val('start_e'), start_n: val('start_n'), courses: courses(), name: val('p_name'),
       text_height: val('text_height'), elevation: val('elevation'),
-      labels: $('labels').checked, adjust: $('adjust').checked, close: $('p_close').checked, area_as: val('p_area')
+      labels: $('labels').checked, adjust: $('adjust').checked, close: $('p_close').checked, face: $('p_face').checked, area_as: val('p_area')
     };
   }
 
   // ---- subdivide -----------------------------------------------------------------
   all('#modes button').forEach(function (b) {
-    b.onclick = function () {
-      mode = b.getAttribute('data-value');
-      if (mode === 'unequal' && !lots.length) { lots = [{ name: 'Lot 1' }, { name: 'Lot 2' }]; makeEqual(); }
-      dirty.subdivide = true;
-      sizesChanged();
-      refresh();
+    b.onclick = function () { mode = b.getAttribute('data-value'); if (tool === 'preview') finish(); refresh(); };
+  });
+  var SLICERS = [
+    ['slice', 'Slice', '<path d="M4 5h16v14H4z"/><path d="M14 2L9 22" stroke-dasharray="3 2"/>'],
+    ['change', 'Change lines', '<path d="M4 5h16v14H4z"/><path d="M12 5v14M7 12h10M7 12l2-2M7 12l2 2M17 12l-2-2M17 12l-2 2"/>']
+  ];
+  function startSlicer(how) { run('slice_start', { mode: how, all: $('s_all').checked }); }
+  // Called by SketchUp when something is chosen with the slicing tool.
+  function setSlicer(info) { slicer = info; $('s_all').checked = info.all; refresh(); }
+  function autoValues() {
+    return { mode: mode, count: val('s_count'), area: val('s_area'), direction: val('s_direction') };
+  }
+  function pickDirection(how) { run('pick_direction', { pick: how }); }
+  function setDirection(text) { $('s_direction').value = text; dirty.subdivide = true; refresh(); }
+
+  // The lots as they are, to rename or to give an exact area.
+  function showLots() {
+    all('#slice_modes button').forEach(function (b) { b.classList.toggle('on', tool === 'slicer' && b.getAttribute('data-value') === toolMode); });
+    $('slice_hint').textContent = tool !== 'slicer' ? 'Cut the parcel with lines, one after the other and in any direction.' :
+      toolMode === 'slice' ? 'Click two points across a lot. Point at a side and type a distance to measure from its corner. The line turns pink when it is square or parallel.' :
+      slicer.line ? 'Drag the line to move it, or a blue end to turn it. Type a distance to move it exactly, or press Delete.' :
+      'Click a line to change it, or a lot to type its area.';
+    if (!hasLots()) return;
+    $('s_labels').checked = ctx.labels;
+    $('s_hide').checked = ctx.hide_original;
+    $('s_face').checked = ctx.face;
+    // Rebuilt only when something changed, so that typing is not disturbed.
+    var key = JSON.stringify([ctx.id, ctx.lots]);
+    if ($('lots').getAttribute('data-key') !== key) {
+      $('lots').setAttribute('data-key', key);
+      $('lots').innerHTML = '';
+      ctx.lots.forEach(function (l) { $('lots').appendChild(lotRow(l)); });
+    }
+    all('#lots tr').forEach(function (tr) { tr.classList.toggle('on', tool === 'slicer' && Number(tr.getAttribute('data-lot')) === slicer.lot); });
+  }
+  function lotRow(l) {
+    var tr = document.createElement('tr');
+    tr.setAttribute('data-lot', l.id);
+    tr.innerHTML = '<td><input class="n"></td><td><input class="z"></td>';
+    var name = tr.querySelector('.n'), size = tr.querySelector('.z');
+    name.value = l.name;
+    size.value = l.area.toFixed(2);
+    size.disabled = ctx.lots.length < 2;
+    name.onchange = size.onchange = function () { run('set_lot', { id: l.id, name: name.value, area: size.value }); };
+    return tr;
+  }
+  $('s_all').onchange = function () { if (tool === 'slicer') startSlicer(toolMode); };
+  ['s_labels', 's_hide', 's_face'].forEach(function (id) {
+    $(id).onchange = function () {
+      ctx.labels = $('s_labels').checked;
+      ctx.hide_original = $('s_hide').checked;
+      ctx.face = $('s_face').checked;
+      run('slice_options', { labels: ctx.labels, hide_original: ctx.hide_original, face: ctx.face });
     };
   });
-
-  function total() { return parcel() ? parcel().total : 0; }
-  function roadLength() {
-    var s = parcel() && parcel().sides[Number(val('s_side')) - 1];
-    return s && !s.curved ? s.length : 0;
-  }
-  // The last lot takes what is left, except with a ratio.
-  function lastIsRest() { return val('s_by') !== 'ratio'; }
-
-  // Areas of the unequal lots, or an error to show. Frontage needs SketchUp.
-  function lotAreas() {
-    var by = val('s_by'), all = total(), bad = -1, sum = 0;
-    if (by === 'frontage') return { areas: areas, error: areasError };
-    var list = lots.map(function (l, i) {
-      var size = Number(String(l.size).trim().replace(/^(\d+),(\d{1,2})$/, '$1.$2').replace(/,/g, ''));
-      if (i === lots.length - 1 && lastIsRest()) return 0;
-      if (!(size > 0) && bad < 0) bad = i;
-      sum += size;
-      return size;
-    });
-    if (bad >= 0) return { error: 'Enter a size for ' + (lots[bad].name || 'Lot ' + (bad + 1)) };
-    if (by === 'ratio') return { areas: list.map(function (s) { return all * s / sum; }) };
-    if (by === 'percent') { list = list.map(function (s) { return all * s / 100; }); sum = all * sum / 100; }
-    list[list.length - 1] = all - sum;
-    return all - sum >= 0.01 ? { areas: list } : { error: 'Too big by ' + area(sum - all) + ': nothing is left for the last lot' };
-  }
-
-  function drawLots() {
-    var body = $('lots');
-    body.innerHTML = '';
-    lots.forEach(function (l, i) {
-      var tr = document.createElement('tr');
-      var rest = i === lots.length - 1 && lastIsRest();
-      tr.innerHTML = '<td><input class="n"></td><td>' + (rest ? '<span class="hint">Remainder</span>' : '<input class="z">') +
-        '</td><td class="a"></td><td><button class="act small" title="Remove">×</button></td>';
-      tr.querySelector('.n').value = l.name;
-      tr.querySelector('.n').oninput = function () { l.name = this.value; };
-      if (!rest) {
-        tr.querySelector('.z').value = l.size === undefined ? '' : l.size;
-        tr.querySelector('.z').oninput = function () { l.size = this.value; };
-        tr.querySelector('.z').onkeydown = function (ev) { if (ev.keyCode === 13) preview(); };
-      }
-      tr.querySelector('button').onclick = function () {
-        if (lots.length < 3) return show('At least 2 lots are needed', false);
-        lots.splice(i, 1);
-        dirty.subdivide = true;
-        drawLots();
-        sizesChanged();
-      };
-      body.appendChild(tr);
-    });
-    showAreas();
-  }
-  function showAreas() {
-    if (mode !== 'unequal' || !parcel()) return;
-    var r = lotAreas();
-    all('#lots .a').forEach(function (td, i) { td.textContent = r.areas && r.areas[i] !== undefined && !r.error ? area(r.areas[i]) : '–'; });
-    $('s_total').textContent = r.error || 'Total ' + area(total());
-    $('s_total').classList.toggle('bad', !!r.error);
-    $('s_size_head').textContent = { area: 'Size (sq.m)', percent: 'Percent', ratio: 'Parts', frontage: 'Width (m)' }[val('s_by')];
-    var side = parcel().sides[Number(val('s_side')) - 1];
-    $('s_side_note').textContent = !side ? 'Pick the side that faces the road, or type its number (side 1 runs from corner 1 to corner 2).' :
-      side.curved ? 'That side is a curve. Choose a straight one.' : 'Side ' + val('s_side') + ' is ' + side.length.toFixed(2) + ' m long.';
-  }
-
-  function newName() {
-    for (var n = lots.length + 1; ; n++) {
-      if (!lots.some(function (l) { return l.name === 'Lot ' + n; })) return 'Lot ' + n;
-    }
-  }
-  function whole() { return { area: total(), percent: 100, frontage: roadLength() }[val('s_by')]; }
-  // A new last lot shares what was left with the lot before it.
-  function addLot() {
-    var last = lots[lots.length - 1];
-    if (lastIsRest()) {
-      var used = lots.slice(0, -1).reduce(function (s, l) { return s + (Number(l.size) || 0); }, 0);
-      last.size = whole() > used ? ((whole() - used) / 2).toFixed(2) : '';
-    }
-    lots.push({ name: newName(), size: '1' });
-    dirty.subdivide = true;
-    drawLots();
-    sizesChanged();
-  }
-  function makeEqual() {
-    lots.forEach(function (l) { l.size = val('s_by') === 'ratio' ? '1' : whole() ? (whole() / lots.length).toFixed(2) : ''; });
-    dirty.subdivide = true;
-    drawLots();
-    sizesChanged();
-  }
-  // Another kind of size: carry the present areas over where that makes sense.
-  var lastBy = 'area';
-  $('s_by').onchange = function () {
-    var by = val('s_by');
-    var to = by;
-    $('s_by').value = lastBy;
-    var now = lotAreas();
-    $('s_by').value = to;
-    lastBy = by;
-    areas = null;
-    areasError = '';
-    if (by === 'frontage' || now.error || !now.areas) return makeEqual();
-    var small = Math.min.apply(null, now.areas);
-    lots.forEach(function (l, i) {
-      l.size = by === 'area' ? now.areas[i].toFixed(2) : by === 'percent' ? (now.areas[i] / total() * 100).toFixed(2) :
-        String(Number((now.areas[i] / small).toFixed(3)));
-    });
-    drawLots();
-  };
-  $('s_side').onchange = function () { if (lots.every(function (l) { return !l.size; })) makeEqual(); };
-
-  // Works out frontage areas, and keeps an open preview up to date.
-  var waiting = null;
-  function sizesChanged() {
-    showAreas();
-    if (tool !== 'preview' && !(mode === 'unequal' && val('s_by') === 'frontage')) return;
-    clearTimeout(waiting);
-    waiting = setTimeout(function () { if (parcel()) run('lot_areas', lotValues()); }, 350);
-  }
-  function preview() { run('check_subdivide', lotValues()); }
-
-  function lotValues() {
-    var frontage = mode === 'unequal' && val('s_by') === 'frontage';
-    return {
-      editing: cmds.subdivide === 'edit' ? editId : '',
-      mode: mode, count: val('s_count'), area: val('s_area'), by: val('s_by'), side: val('s_side'),
-      lots: lots.map(function (l) { return { name: l.name, size: l.size === undefined ? '' : String(l.size) }; }),
-      method: frontage ? 'parallel' : val('s_method'),
-      direction: val('s_direction'), corner: val('s_corner'), reverse: $('s_reverse').checked,
-      labels: $('s_labels').checked, hide_original: $('s_hide').checked
-    };
-  }
-  function loadLots() { run('load_subdivision', {}); }
-  // Fills the form with a subdivision that is already in the model.
-  function editing(s) {
-    form = s;
-    editId = s.id;
-    cmds.subdivide = 'edit';
-    mode = s.mode;
-    ['count', 'area', 'by', 'side', 'method', 'direction', 'corner'].forEach(function (k) {
-      if (s[k] !== undefined && s[k] !== null) $('s_' + k).value = s[k];
-    });
-    lastBy = val('s_by');
-    lots = s.lots;
-    areas = s.areas;
-    areasError = '';
-    $('s_reverse').checked = !!s.reverse;
-    $('s_labels').checked = s.labels !== false;
-    $('s_hide').checked = s.hide_original !== false;
-    drawLots();
-  }
-  function pickDirection(how) { run('pick_direction', { pick: how, editing: cmds.subdivide === 'edit' ? editId : '' }); }
-  // Called by SketchUp when a direction, or the road side, is picked.
-  // point: a place the line must go through, if two points were clicked.
-  function setDirection(text, point) {
-    $('s_direction').value = text;
-    dirty.subdivide = true;
-    if (point && placing()) {
-      var values = lotValues();
-      values.point = point;
-      run('place_division', values);
-    } else sizesChanged();
-    refresh();
-  }
-  function placing() { return mode === 'unequal' && val('s_by') !== 'frontage' && val('s_method') !== 'fan'; }
-  // Puts areas worked out by SketchUp into the sizes, and shows the result.
-  function placed(list) {
-    if (val('s_by') === 'ratio') { $('s_by').value = lastBy = 'area'; }
-    lots.forEach(function (l, i) { l.size = val('s_by') === 'percent' ? (list[i] / total() * 100).toFixed(4) : list[i].toFixed(2); });
-    drawLots();
-    preview();
-  }
-  function setSide(number) {
-    $('s_side').value = number;
-    dirty.subdivide = true;
-    if (lots.every(function (l) { return !l.size; })) makeEqual();
-    sizesChanged();
-    refresh();
-  }
-
-  function startMoving() { run('move_lines', {}); }
-  function applyLot() { run('apply_lot', { area: val('lot_area') }); }
-  // Called by SketchUp when a lot is picked in the model.
-  function setLot(l) {
-    if (!l) return;
-    $('lot_title').textContent = l.name + ': area (sq.m)';
-    $('lot_area').value = l.area;
-    $('lot_hint').textContent = l.neighbour + ' takes up the difference.';
-  }
-  $('lot_area').onkeydown = function (ev) { if (ev.keyCode === 13) applyLot(); };
 
   // ---- toposolid -------------------------------------------------------------------
   function topoValues() {
@@ -1175,6 +1021,7 @@
   }
   icons('shapes', PENS, function (name) { pen = name; clearMessage(); startPen(); refresh(); });
   icons('edit_modes', WORKS, startWork);
+  icons('slice_modes', SLICERS, startSlicer);
 
   function startWork(name) {
     work = name;
@@ -1237,7 +1084,7 @@
   var styles = { lines: {}, contours: {} };  // name -> settings
   var stylesUsed = { lines: 'Standard', contours: 'Standard' };
   var styleShown = { lines: null, contours: null };
-  var LINE_KEYS = ['line_color', 'line_type', 'line_tag', 'marks', 'text', 'font', 'bold', 'text_color', 'text_height', 'corner_height', 'area_height', 'fit', 'text_tag', 'bearings', 'corners', 'area', 'area_as'];
+  var LINE_KEYS = ['line_color', 'line_type', 'line_tag', 'marks', 'face', 'text', 'font', 'bold', 'text_color', 'text_height', 'corner_height', 'area_height', 'fit', 'text_tag', 'bearings', 'corners', 'area', 'area_as'];
   function lookValues() {
     var look = {};
     all('[data-look]').forEach(function (el) {
@@ -1561,7 +1408,8 @@
     $('cut_old').classList.toggle('hide', !isOld());
     all('#v_show button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-value') === cut.show); });
     $('v_shape').textContent = cut.shape_cut === undefined ? '' :
-      'Reshaping the ground itself: cut ' + volume(cut.shape_cut) + ', fill ' + volume(cut.shape_fill) + ', compared with the original points.';
+      (cut.voids.length ? 'Counted as if the ground is reshaped first and dug afterwards, up to its present surface.' :
+       'Reshaping the ground itself: cut ' + volume(cut.shape_cut) + ', fill ' + volume(cut.shape_fill) + ', compared with the original points.');
     // Rebuilt only when something changed, so that typing is not disturbed.
     var key = JSON.stringify([cut, openVoid]);
     if ($('voids').getAttribute('data-key') === key) return;
@@ -1596,8 +1444,14 @@
       if (t[k[0]] > 0.0005) line('− ' + k[1], volume(t[k[0]]), 'less');
     });
     line('= Backfill', volume(t.backfill), 'main');
-    var away = t.dug - t.backfill;
-    line('Soil to remove (dug − backfill)', volume(away), 'main');
+    var away = t.dug - t.backfill, graded = cut.shape_cut !== undefined;
+    if (graded) {
+      line('Reshaping the ground: cut', volume(cut.shape_cut), 'less');
+      line('Reshaping the ground: fill', volume(cut.shape_fill), 'less');
+      away += cut.shape_cut - cut.shape_fill;
+    }
+    if (away < -0.005) return line('Soil to bring in (backfill + fill − dug − cut)', volume(-away), 'main');
+    line(graded ? 'Soil to remove (dug + cut − backfill − fill)' : 'Soil to remove (dug − backfill)', volume(away), 'main');
     var swell = line('Loose in trucks, with swell of', volume(away * (1 + cut.swell / 100)), 'less');
     var input = document.createElement('input');
     input.id = 'v_swell';
@@ -1697,6 +1551,30 @@
     return body;
   }
 
+  // ---- labels of the selected lines or lots -----------------------------------------------
+  function showLabel() {
+    var l = ctx.label;
+    // Above the corners on one page, below the lots on the other.
+    var before = l.lots ? document.querySelector('[data-if=s_lots] details') : document.querySelector('[data-if=p_number]');
+    if ($('labelbox').nextSibling !== before) before.parentNode.insertBefore($('labelbox'), before);
+    $('g_title').textContent = l.lots ? 'Label in each lot' : 'Label of the selected property line';
+    all('#g_caption button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-value') === l.caption); });
+    $('g_corners').checked = l.corners;
+    if (document.activeElement !== $('g_name')) $('g_name').value = l.name || '';
+  }
+  function setLabels() { run('set_labels', { caption: ctx.label.caption, corners: ctx.label.corners, name: ctx.label.lots ? '' : val('g_name') }); }
+  all('#g_caption button').forEach(function (b) {
+    b.onclick = function () { ctx.label.caption = b.getAttribute('data-value'); refresh(); setLabels(); };
+  });
+  $('g_corners').onchange = function () { ctx.label.corners = this.checked; setLabels(); };
+  $('g_name').onchange = setLabels;
+
+  // ---- north ----------------------------------------------------------------------------
+  function pickNorth(which, how) { run('pick_north', { which: which, pick: how }); }
+  ['true', 'project'].forEach(function (which) {
+    $('n_' + which).onchange = function () { run('set_north', { which: which, angle: this.value }); };
+  });
+
   // ---- coordinates ---------------------------------------------------------------------
   function setReference(r) {
     refPoint = r.point;
@@ -1781,13 +1659,13 @@
       r.courses.forEach(function (c) { addRow(c); });
     }
     if (r.cut !== undefined) cut = r.cut;
-    if (r.placed) placed(r.placed);
-    if (r.removed) { editId = ''; form = null; areas = null; cmds.subdivide = 'new'; }
-    if (r.areas) { areas = r.areas; areasError = ''; }
-    if (r.areas_error) { areas = null; areasError = r.areas_error; }
+    if (r.divided) cmds.subdivide = 'slice';
+    // A refused area goes back to what it is.
+    if (!r.ok) $('lots').removeAttribute('data-key');
     if (r.model_colors) modelColors = r.model_colors;
     if (r.styles) setLooks(r);
-    if (r.subdivision) editing(r.subdivision);
+    if (r.context) ctx = r.context;
+    if (r.north) { north = r.north; $('n_true').value = north.true.text; $('n_project').value = north.project.text; }
     if (r.label_types) {
       setLabelTypes(r.label_types, r.label_type);
       $('ref_now').textContent = r.reference ? 'Current point: ' + r.reference + '.' : '';
@@ -1798,7 +1676,7 @@
       $('o_z').value = r.origin_z || 0;
       if (!r.quiet && r.ok) refPoint = null;
     }
-    if (r.ok && (r.subdivision || !r.quiet)) dirty[tab] = false;
+    if (r.ok && !r.quiet) dirty[tab] = false;
     if (!r.quiet) show(r.message, r.ok, r.warn);
     else if ($('message').textContent === 'Working…') { clearMessage(); $('message').textContent = ''; holdUntil = 0; }
     refresh();
@@ -1806,7 +1684,6 @@
 
   buildSliders();
   clearRows();
-  drawLots();
   refresh();
   if (window.sketchup) sketchup.ready();
 </script>

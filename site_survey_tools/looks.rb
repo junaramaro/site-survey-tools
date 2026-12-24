@@ -8,10 +8,10 @@ module SiteSurveyTools
   # text. The model remembers a look for new ones, and each line has its own.
   module Looks
     DEFAULTS = {
-      'line_color' => '#c81e1e', 'line_type' => 'Solid Basic', 'line_tag' => 'Survey - Property Line', 'marks' => true,
+      'line_color' => '#c81e1e', 'line_type' => 'Solid Basic', 'line_tag' => 'Survey - Property Line', 'marks' => true, 'face' => false,
       'text' => true, 'font' => 'Arial', 'bold' => false, 'text_color' => '#1e1e1e', 'text_height' => '',
       'corner_height' => '', 'area_height' => '', 'fit' => false,
-      'text_tag' => 'Survey - Labels', 'bearings' => true, 'corners' => true, 'area' => true, 'area_as' => 'auto',
+      'text_tag' => 'Survey - Labels', 'bearings' => true, 'corners' => true, 'lot_corners' => false, 'caption' => '', 'area' => true, 'area_as' => 'auto',
       'minor_color' => '#785a32', 'major_color' => '#3c230a', 'contour_type' => 'Solid Basic',
       'contour_tag' => 'Survey - Contours', 'contour_text' => true
     }.freeze
@@ -183,10 +183,15 @@ module SiteSurveyTools
     # What a scope covers: 'selected', 'tag' (with its name) or 'all'.
     # part: 'lines' or 'contours'.
     def targets(part, scope, tag_name = nil)
-      list = scope == 'selected' ? model.selection.to_a : model.active_entities.to_a
+      list = with_lots(scope == 'selected' ? model.selection.to_a : model.active_entities.to_a)
       found = part == 'contours' ? list.map { |e| contours(e) }.compact.uniq : list.select { |e| line?(e) }
       found = found.select { |e| tag_title(e.layer) == tag_name } if scope == 'tag'
       found
+    end
+
+    # Also what is inside the groups of subdivisions.
+    def with_lots(list)
+      list.flat_map { |e| Builder.subdivision_box(e) ? with_lots(e.entities.to_a) : [e] }
     end
 
     def tag_title(layer)

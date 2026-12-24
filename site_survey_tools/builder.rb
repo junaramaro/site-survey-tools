@@ -163,6 +163,9 @@ module SiteSurveyTools
       %w[area_as text_height].each { |k| own[k] = options[k] unless options[k].to_s.empty? }
       options['labels'] == false ? own['text'] = false : own.delete('text') if options.key?('labels')
       look = look.merge('text' => (Looks.styles('lines')[look['lines_style']] || look)['text']) if options.key?('labels')
+      own['face'] = options['face'] == true if options.key?('face')
+      own['caption'] = options['caption'] if options['caption']
+      own[options['labels_inside'] ? 'lot_corners' : 'corners'] = options['corners'] == true if options.key?('corners')
       look = look.merge(own).merge('own' => own)
       height = SurveyMath.field(look['text_height'], 'Text height', 0.0)
       height = [[perimeter / 180.0, 0.15].max, 5.0].min if height <= 0
@@ -186,7 +189,8 @@ module SiteSurveyTools
       count.times do |i|
         a = points[i]
         b = points[(i + 1) % points.size]
-        pts = SurveyMath.segment_points(a, b, bulges[i] || 0.0).map { |p| to_model(p[0], p[1], z) }
+        # Finer than SketchUp's own arcs, so that the area of a face comes close.
+        pts = SurveyMath.segment_points(a, b, bulges[i] || 0.0, 2.0).map { |p| to_model(p[0], p[1], z) }
         edges = pts.size == 2 ? [ents.add_line(pts[0], pts[1])] : ents.add_curve(pts)
         edges.compact.each do |edge|
           edge.material = colour
@@ -201,7 +205,9 @@ module SiteSurveyTools
       end
       points.each { |p| ents.add_cpoint(to_model(p[0], p[1], z)) } if look['marks']
 
-      add_labels(ents, points, bulges, closed, height, z, options.merge('look' => look)) if look['text']
+      add_inside_face(ents) if closed && look['face']
+      # Text at the height of a face would flicker, so it goes a little higher.
+      add_labels(ents, points, bulges, closed, height, z + 0.02, options.merge('look' => look, 'title' => options['title'] || group.name.upcase)) if look['text']
 
       outline = SurveyMath.outline(points, bulges, closed).map do |p|
         q = to_model(p[0], p[1], z)
@@ -239,6 +245,15 @@ module SiteSurveyTools
       closed ? [[points[0]] + points.drop(1).reverse, turned] : [points.reverse, turned]
     end
 
+    # A face between the lines, to read the area in Entity Info.
+    def add_inside_face(ents)
+      face = ents.add_face(ents.grep(Sketchup::Edge))
+      face.reverse! if face && face.normal.z < 0
+      face
+    rescue ArgumentError # not flat, or lines that touch each other
+      nil
+    end
+
     # options: 'labels_inside' puts side labels inside the lot (so neighbouring
     # lots do not overlap) and omits corner numbers; 'title' prefixes the area.
     def add_labels(ents, points, bulges, closed, height, z, options = {})
@@ -249,12 +264,27 @@ module SiteSurveyTools
       fit = !typed || look['fit'] == true
       add_side_labels(ents, points, bulges, closed, height, z, look, inside, fit) if look['bearings']
       number = own.call('corner_height')
-      add_corner_numbers(ents, points, closed, number > 0 ? number : height, z, look) if look['corners'] && !inside
+      add_corner_numbers(ents, points, closed, number > 0 ? number : height, z, look, inside) if look[inside ? 'lot_corners' : 'corners']
       return unless closed
       size = own.call('area_height')
       fit = false if size > 0 && look['fit'] != true
       size = typed ? height : height * 1.4 unless size > 0
-      add_area(ents, points, bulges, size, z, look, options['title'], fit)
+      add_area(ents, points, bulges, size, z, look, caption_of(look, options['title'], inside), fit)
+    end
+
+    CAPTIONS = %w[both name area none].freeze
+
+    # What stands in the middle: [name or nil, whether the area is shown]. Lots show
+    # both and property lines the area, unless something was chosen.
+    def caption_of(look, title, inside)
+      area = look['area'] && look['area_as'] != 'none'
+      case look['caption']
+      when 'both' then [title, true]
+      when 'name' then [title, false]
+      when 'area' then [nil, true]
+      when 'none' then [nil, false]
+      else [inside ? title : nil, area]
+      end
     end
 
     WIDE = 0.65 # width of a letter as part of the text height, measured in SketchUp
@@ -300,8 +330,9 @@ module SiteSurveyTools
     end
 
     # Each number stands where the corner leaves most room: outside, or inside at
-    # a corner that points inwards.
-    def add_corner_numbers(ents, points, closed, height, z, look)
+    # a corner that points inwards. Those of lots are always inside.
+    def add_corner_numbers(ents, points, closed, height, z, look, inside = false)
+      ccw = SurveyMath.signed_area(points, [0.0] * points.size) >= 0
       n = points.size
       points.each_with_index do |p, i|
         near = [closed || i > 0 ? points[i - 1] : nil, closed || i < n - 1 ? points[(i + 1) % n] : nil].compact
@@ -311,16 +342,21 @@ module SiteSurveyTools
         # On a straight line, to its side.
         away, length = [[-ways[0][1], ways[0][0]], 1.0] if length < 0.05 && !ways.empty?
         length = 1.0 if length.zero?
+        if inside && ways.size == 2
+          turn = ways[0][0] * ways[1][1] - ways[0][1] * ways[1][0]
+          away = away.map(&:-@) if (turn < 0) == ccw || turn.zero? # not where it points inwards already
+        end
         at = [p[0] + away[0] / length * height * 1.5, p[1] + away[1] / length * height * 1.5]
         add_label(ents, (i + 1).to_s, to_model(at[0], at[1], z), height, 0.0, look)
       end
     end
 
-    def add_area(ents, points, bulges, size, z, look, title, fit)
-      with_area = look['area'] && look['area_as'] != 'none'
+    # caption: see caption_of
+    def add_area(ents, points, bulges, size, z, look, caption, fit)
+      title, with_area = caption
       lines = []
       lines << title if title
-      lines << "AREA = #{area_text(SurveyMath.signed_area(points, bulges).abs, look['area_as'])}" if with_area
+      lines << "AREA = #{area_text(SurveyMath.signed_area(points, bulges).abs, look['area_as'] == 'none' ? nil : look['area_as'])}" if with_area
       return if lines.empty?
       letters = lines.map(&:length).max * WIDE_CAPITALS
       middle, room = roomiest(points, bulges, letters / (lines.size * 1.8))
@@ -419,6 +455,9 @@ module SiteSurveyTools
       data = { 'points' => local, 'triangles' => tris, 'thickness' => thickness,
                'contour_interval' => interval, 'major_every' => major,
                'original' => { 'points' => local, 'triangles' => tris } }
+      if boundary # the ground around it, for when the boundary grows
+        data['around'] = points.reject { |q| Tin.inside?(q, boundary) }.map { |e, n, z| [e - o[0], n - o[1], z - origin_z] }
+      end
 
       group = model.active_entities.add_group
       group.name = options['name'].to_s.empty? ? 'Toposolid' : options['name']
@@ -666,10 +705,16 @@ module SiteSurveyTools
     # Boundary polygon [[e, n]] from a selected property line or face.
     def boundary_from_selection
       model.selection.each do |e|
+        if (box = subdivision_box(e))
+          sub = subdivision_in(box)
+          plan = sub['plan']
+          line = SurveyMath.outline(plan['points'], plan['bulges'], true)
+          return line.map { |p| to_survey(plan_point(plan, p).transform(sub['transformation']))[0, 2] }
+        end
         if e.is_a?(Sketchup::Group) && e.get_attribute(DICT, 'kind') == 'property_line'
           raise ArgumentError, 'The selected property line is not closed' unless e.get_attribute(DICT, 'closed')
           outline = JSON.parse(e.get_attribute(DICT, 'outline'))
-          return outline.map { |p| to_survey(Geom::Point3d.new(*p).transform(e.transformation))[0, 2] }
+          return outline.map { |p| to_survey(Geom::Point3d.new(*p).transform(world_of(e)))[0, 2] }
         end
         if e.is_a?(Sketchup::Face)
           return e.outer_loop.vertices.map { |v| to_survey(v.position)[0, 2] }
@@ -679,102 +724,282 @@ module SiteSurveyTools
     end
 
     # The selected closed property line (or face) with its corners and curves,
-    # as { 'points', 'bulges', 'elevation', 'entity' }.
+    # as { 'points', 'bulges', 'elevation', 'entity', 'frame' }. The points are in
+    # the group that holds it; frame leads from there to the model.
     def parcel_from_selection
-      model.selection.each do |e|
+      chosen.each do |e|
+        raise ArgumentError, 'That is already subdivided' if subdivision_box(e) || lot_data(e)
         if e.is_a?(Sketchup::Group) && e.get_attribute(DICT, 'kind') == 'property_line'
           raise ArgumentError, 'The selected property line is not closed' unless e.get_attribute(DICT, 'closed')
           data = JSON.parse(e.get_attribute(DICT, 'boundary'))
-          tr = e.transformation
+          tr = local_of(e)
           corners = data['points'].map { |p| to_survey(Geom::Point3d.new(*p).transform(tr)) }
           mirrored = (tr.xaxis * tr.yaxis) % tr.zaxis < 0
           bulges = mirrored ? data['bulges'].map { |b| -b } : data['bulges']
           return { 'points' => corners.map { |p| p[0, 2] }, 'bulges' => bulges,
-                   'elevation' => corners.first[2], 'entity' => e }
+                   'elevation' => corners.first[2], 'entity' => e, 'frame' => frame_of(e) }
         end
         next unless e.is_a?(Sketchup::Face)
         corners = e.outer_loop.vertices.map { |v| to_survey(v.position) }
         return { 'points' => corners.map { |p| p[0, 2] }, 'bulges' => Array.new(corners.size, 0.0),
-                 'elevation' => corners.first[2], 'entity' => nil }
+                 'elevation' => corners.first[2], 'entity' => nil, 'frame' => Geom::Transformation.new }
       end
       raise ArgumentError, 'Select a closed property line (or a face) to subdivide'
     end
 
+    # --- places inside groups --------------------------------------------------
+    #
+    # Lots are inside the group of their subdivision. While that group is open for
+    # editing, SketchUp reports positions in it as positions in the model, and the
+    # place of the open group itself as nothing.
+
+    def open_here?(entity)
+      path = model.active_path
+      !path.nil? && !path.empty? && entity.parent == path.last.definition
+    end
+
+    # The group directly around a line or lot, or nil at the top of the model.
+    def around(entity)
+      holder = entity.parent
+      holder.is_a?(Sketchup::ComponentDefinition) ? holder.instances.find(&:valid?) : nil
+    end
+
+    # Leads from the group that holds an entity to the model.
+    def frame_of(entity)
+      return model.edit_transform if open_here?(entity)
+      group = around(entity)
+      group ? world_of(group) : Geom::Transformation.new
+    end
+
+    def world_of(entity)
+      return entity.transformation if open_here?(entity)
+      frame_of(entity) * entity.transformation
+    end
+
+    # The place of an entity within the group that holds it.
+    def local_of(entity)
+      open_here?(entity) ? model.edit_transform.inverse * entity.transformation : entity.transformation
+    end
+
+    # What is selected. Inside a property line or lot that is open, such as its face,
+    # it is that line or lot.
+    def chosen
+      list = model.selection.to_a
+      path = model.active_path
+      last = path && path.last
+      last && last.get_attribute(DICT, 'kind') == 'property_line' && !list.empty? ? [last] : list
+    end
+
+    # Closes a property line or lot that is open, and selects it, or the subdivision
+    # it is part of.
+    def step_out
+      path = model.active_path
+      return if path.nil? || path.empty? || path.last.get_attribute(DICT, 'kind') != 'property_line'
+      whole = path.find { |g| subdivision_box(g) } || path.last
+      leave_groups
+      model.selection.clear
+      model.selection.add(whole)
+    end
+
+    # Closes groups that are open for editing, so that positions are plain again.
+    def leave_groups
+      return if model.active_path.nil?
+      if model.respond_to?(:active_path=)
+        model.active_path = nil # rubocop:disable SketchupSuggestions/Compatibility
+      else
+        10.times { model.active_path.nil? ? break : model.close_active }
+      end
+    end
+
     # --- subdivisions --------------------------------------------------------
     #
-    # Every lot remembers the whole subdivision in its 'subdivision' attribute:
-    # { 'id', 'index', 'parcel' => { 'points' (model inches), 'bulges' },
-    #   'options' (the form), 'areas' (set once a line is moved), 'original' (pid) }
-    # Coordinates are those of the lot's own group, so lots that were moved or
-    # rotated together can still be edited.
+    # A subdivision is a group with its lots inside. The group keeps the plan:
+    # { 'id', 'points' (metres in the group) and 'bulges' of the parcel, 'z' (its
+    #   height, model inches), 'root', 'slices' (see Slices), 'options', 'original'
+    #   (the undivided property line) }
+    # and each lot its number: { 'id', 'index' }. A lot keeps its number for good,
+    # so that a toposolid can follow it.
+    #
+    # Lots made before version 3 know the settings they were made with instead.
+    # Those are read as slices, and stored as such with the next change.
 
     def lot_data(entity)
       text = entity.is_a?(Sketchup::Group) && entity.get_attribute(DICT, 'subdivision')
       text ? JSON.parse(text) : nil
     end
 
+    # The entity itself if it is the group of a subdivision, or nil.
+    def subdivision_box(entity)
+      entity.is_a?(Sketchup::Group) && entity.get_attribute(DICT, 'kind') == 'subdivision' ? entity : nil
+    end
+
+    def lots_in(box)
+      box.entities.grep(Sketchup::Group).select { |g| lot_data(g) }
+    end
+
     def same_place?(a, b)
       a.to_a.zip(b.to_a).all? { |x, y| (x - y).abs < 1e-4 }
     end
 
-    # The subdivision a lot belongs to, or nil. With an id, looks for that one
-    # and prefers a selected lot.
-    def subdivision(id = nil)
-      pick = ->(list) { list.find { |e| (d = lot_data(e)) && (id.nil? || d['id'] == id) } }
-      lot = pick.call(model.selection.to_a)
-      lot ||= pick.call(model.active_entities.to_a) if id
-      lot && subdivision_of(lot)
+    # The selected subdivision: its group, or a lot of it. Nothing else counts.
+    def subdivision
+      chosen.each do |e|
+        lot = subdivision_box(e) ? lots_in(e).first : e
+        return subdivision_of(lot) if lot && lot_data(lot)
+      end
+      nil
     end
 
+    def subdivision_in(box)
+      lot = lots_in(box).first
+      lot || raise(ArgumentError, 'That subdivision has no lots left')
+      subdivision_of(lot)
+    end
+
+    # { 'plan', 'lots' => { number => group }, 'box', 'transformation' (to the
+    #   model), 'local' (within the box), 'entities', 'strays' }
     def subdivision_of(lot)
-      tr = lot.transformation
-      base = ORIGIN.transform(tr)
-      axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map { |a| Geom::Point3d.new(*a).transform(tr) }
+      world = world_of(lot)
+      base = ORIGIN.transform(world)
+      axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map { |a| Geom::Point3d.new(*a).transform(world) }
       if axes.any? { |p| (Math.sqrt((p.x - base.x)**2 + (p.y - base.y)**2 + (p.z - base.z)**2) - 1.0).abs > 1e-6 }
         raise ArgumentError, 'These lots have been scaled, so their areas no longer match. Subdivide again.'
       end
       data = lot_data(lot)
+      box = around(lot)
+      box = nil unless box && subdivision_box(box)
       entities = lot.parent.entities
       family = entities.to_a.select { |e| (d = lot_data(e)) && d['id'] == data['id'] }
-      lots = family.select { |e| same_place?(e.transformation, tr) }.sort_by { |e| lot_data(e)['index'] }
-      corners = data['parcel']['points'].map { |p| to_survey(Geom::Point3d.new(*p)) }
-      { 'data' => data, 'lots' => lots, 'strays' => family.size - lots.size,
-        'entities' => entities, 'transformation' => tr,
-        'parcel' => { 'points' => corners.map { |p| p[0, 2] }, 'bulges' => data['parcel']['bulges'],
-                      'elevation' => corners.first[2] } }
+      here = family.select { |e| same_place?(e.transformation, lot.transformation) }
+      text = box && box.get_attribute(DICT, 'plan')
+      plan = text ? JSON.parse(text) : old_plan(data)
+      first = text ? 0 : 1 # lots used to count from 0
+      { 'plan' => plan, 'lots' => here.map { |g| [lot_data(g)['index'] + first, g] }.to_h, 'box' => box, 'old' => text.nil?,
+        'strays' => family.size - here.size, 'entities' => entities, 'transformation' => world, 'local' => local_of(lot) }
     end
 
-    # Lots that were themselves subdivided cannot change underneath their parts.
-    def check_not_divided(sub, lots)
-      pids = sub['entities'].to_a.map { |e| (d = lot_data(e)) && d['original'] }.compact
-      lot = lots.find { |l| pids.include?(l.persistent_id) }
-      return unless lot
-      raise ArgumentError, "#{lot.name} has been subdivided further. Delete its lots first, or edit those instead."
+    # The plan of lots from before version 3.
+    def old_plan(data)
+      corners = data['parcel']['points']
+      points = corners.map { |p| [p[0] / M, p[1] / M] }
+      pieces = Subdivide.split(points, data['parcel']['bulges'], data['options'].merge('areas' => data['areas']))
+      Slices.from_lots(points, data['parcel']['bulges'], pieces)
+            .merge('id' => data['id'], 'z' => corners[0][2], 'original' => data['original'],
+                   'options' => data['options'].select { |k, _| %w[labels hide_original].include?(k) })
     end
 
-    # Draws lots (from Subdivide.split) and stores data on them. Reuses the
-    # groups in old, so their tag and any other information on them survive.
-    # only: positions of the lots to redraw; the others just get the new data.
-    def draw_lots(lots, data, names, parcel, old = [], place = {}, only = nil)
-      options = data['options']
-      groups = lots.each_with_index.map do |lot, i|
-        group = old[i]
-        unless group && only && !only.include?(i)
-          fresh = group.nil?
-          group = property_line(
-            { 'points' => lot['points'], 'bulges' => lot['bulges'], 'closed' => true, 'tie' => [],
-              'in_place' => true },
-            { 'name' => names[i], 'title' => names[i].upcase, 'labels' => options['labels'] != false,
-              'labels_inside' => true, 'text_height' => options['text_height'],
-              'elevation' => parcel['elevation'], 'group' => group, 'entities' => place['entities'] }
-          )
-          group.transform!(place['transformation']) if fresh && place['transformation']
+    # A plan for the selected parcel, not divided yet.
+    def new_plan(parcel)
+      { 'id' => "#{Time.now.to_i}-#{rand(1_000_000_000)}", 'root' => 1, 'slices' => [], 'bulges' => parcel['bulges'],
+        'points' => parcel['points'].map { |e, n| (q = to_model(e, n)) && [q.x.to_f / M, q.y.to_f / M] },
+        'z' => height_of(parcel['elevation']).to_f, 'options' => { 'labels' => true, 'hide_original' => true },
+        'original' => parcel['entity'] && parcel['entity'].persistent_id }
+    end
+
+    def plan_point(plan, p)
+      Geom::Point3d.new(p[0] * M, p[1] * M, plan['z'])
+    end
+
+    # Draws a plan. sub: the subdivision as it was, or nil for a new one, which
+    # goes into entities. Lots that did not change are left alone. Returns the
+    # group. Belongs inside an operation, after leave_groups.
+    def draw_plan(plan, sub, names = {}, entities = nil)
+      lots, slices = Slices.evaluate(plan)
+      sub = gather(sub) if sub
+      Follow.renumber(sub['box']) if sub && sub['old'] && sub['box']
+      box = sub ? sub['box'] : (entities || model.active_entities).add_group
+      have = sub ? sub['lots'] : {}
+      check_not_divided(box, have.reject { |id, g| lots[id] && same_outline?(g, lots[id], plan) }.values) if box && sub
+      home = box ? box.entities : sub['entities']
+      used = lots.keys.map { |id| names[id] || (have[id] && have[id].valid? ? have[id].name : nil) }.compact
+      lots.sort.each do |id, lot|
+        group = have[id]
+        name = names[id] || (group ? group.name : free_name(used))
+        used << name
+        unless group && group.name == name && same_outline?(group, lot, plan) && !names[:redraw]
+          group = draw_lot(group, lot, name, plan, home, sub && sub['local'])
         end
-        group.set_attribute(DICT, 'subdivision', JSON.generate(data.merge('index' => i)))
-        group
+        group.set_attribute(DICT, 'subdivision', JSON.generate({ 'id' => plan['id'], 'index' => id }))
       end
-      (old.drop(lots.size)).each(&:erase!)
-      groups
+      have.reject { |id, _| lots[id] }.each_value(&:erase!)
+      mark_box(box, plan.merge('slices' => slices)) if box
+      box
+    end
+
+    def draw_lot(group, lot, name, plan, home, place)
+      fresh = group.nil?
+      o = origin || [0.0, 0.0]
+      group = property_line(
+        { 'points' => lot['points'].map { |x, y| [x + o[0], y + o[1]] }, 'bulges' => lot['bulges'], 'closed' => true, 'tie' => [],
+          'in_place' => true },
+        { 'name' => name, 'title' => name.upcase, 'labels' => plan['options']['labels'] != false, 'labels_inside' => true,
+          'elevation' => elevation_of(plan['z']), 'group' => group, 'entities' => home }.merge(plan['options'].select { |k, _| %w[face caption corners].include?(k) })
+      )
+      group.transform!(place) if fresh && place
+      group
+    end
+
+    def free_name(used)
+      (1..10_000).each { |n| return "Lot #{n}" unless used.include?("Lot #{n}") }
+    end
+
+    # Whether a lot group already has this shape.
+    def same_outline?(group, lot, plan)
+      return false unless group.valid?
+      data = JSON.parse(group.get_attribute(DICT, 'boundary'))
+      want = lot['points'].map { |p| [p[0] * M, p[1] * M, plan['z']] }
+      data['points'].size == want.size &&
+        data['points'].flatten.zip(want.flatten).all? { |a, b| (a - b).abs < 1e-5 } &&
+        data['bulges'].zip(lot['bulges']).all? { |a, b| (a - b).abs < 1e-7 }
+    end
+
+    # Gets a subdivision ready for a change: a copy no longer shares its lots, and
+    # loose lots of older versions are put in a group. Returns it read again.
+    def gather(sub)
+      box = sub['box']
+      if box
+        return sub if box.definition.instances.size < 2
+        box.make_unique
+        return subdivision_in(box)
+      end
+      unless model.active_entities == sub['entities'] # only there can groups be made of what exists
+        raise ArgumentError, 'Open the group that holds these lots first'
+      end
+      plan = sub['plan']
+      lots = sub['lots']
+      # Safe here: the lots are in the active entities, and keep their identity.
+      box = model.active_entities.add_group(lots.values) # rubocop:disable SketchupSuggestions/AddGroup
+      mark_box(box, plan)
+      lots.each { |id, g| g.set_attribute(DICT, 'subdivision', JSON.generate({ 'id' => plan['id'], 'index' => id })) }
+      subdivision_in(box)
+    end
+
+    def mark_box(box, plan)
+      box.name = 'Subdivision' if box.name.to_s.empty?
+      box.set_attribute(DICT, 'kind', 'subdivision')
+      box.set_attribute(DICT, 'id', plan['id'])
+      box.set_attribute(DICT, 'plan', JSON.generate(plan))
+      plan['original'] ? box.set_attribute(DICT, 'original', plan['original']) : box.delete_attribute(DICT, 'original')
+    end
+
+    # Gives a copied subdivision a number of its own. Its parcel is drawn anew when
+    # it is removed, since the hidden line belongs to the other one.
+    def own_id(box)
+      box.make_unique
+      sub = subdivision_in(box)
+      plan = sub['plan'].merge('id' => "#{Time.now.to_i}-#{rand(1_000_000_000)}")
+      plan['original'] = -1 if plan['original']
+      sub['lots'].each { |id, g| g.set_attribute(DICT, 'subdivision', JSON.generate({ 'id' => plan['id'], 'index' => id })) }
+      mark_box(box, plan)
+    end
+
+    # Lots that were themselves subdivided, in version 2, cannot change
+    # underneath their parts.
+    def check_not_divided(box, lots)
+      pids = box.entities.to_a.map { |e| subdivision_box(e) && e.get_attribute(DICT, 'original') }.compact
+      lot = lots.find { |l| l.valid? && pids.include?(l.persistent_id) }
+      return unless lot
+      raise ArgumentError, "#{lot.name} has a subdivision of its own. Remove that one first."
     end
 
     # The selected edges, or those around the selected face.

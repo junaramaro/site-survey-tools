@@ -7,13 +7,13 @@ require 'json'
 module SiteSurveyTools
   module Dialog
     ALLOWED = %w[check_boundary create_boundary load_courses pick_corner reverse_corners reset_corners create_topo
-                 check_subdivide create_subdivide load_subdivision update_subdivide
-                 move_lines apply_lot pick_direction pick_side lot_areas place_division remove_subdivision finish_tool edit_topo reset_topo
+                 slice_start set_lot remove_slice slice_options set_labels
+                 check_auto create_auto pick_direction remove_subdivision finish_tool edit_topo reset_topo
                  tool_options apply_point add_point
-                 get_coordinates pick_reference set_reference save_origin reset_origin
+                 get_coordinates pick_reference set_north pick_north north_scenes show_north set_reference save_origin reset_origin
                  inspect_points place_labels save_label_type new_label_type
                  delete_label_type assign_label_type update_labels
-                 sketch_shape sketch_edit sketch_finish slope_ground support_ground edit_outline about looks_get looks_save looks_duplicate looks_rename looks_delete looks_use looks_apply looks_colors match_color
+                 sketch_shape sketch_edit sketch_finish slope_ground support_ground edit_outline unlink_topo about looks_get looks_save looks_duplicate looks_rename looks_delete looks_use looks_apply looks_colors match_color
                  cut_info cut_add cut_copies cut_pick cut_draw cut_set cut_remove cut_update
                  cut_mark cut_show cut_swell cut_select open_doctor].freeze
 
@@ -144,16 +144,22 @@ module SiteSurveyTools
       @dialog.execute_script("setMatched(#{hex.to_json})")
     end
 
-    def side_picked(number)
+    def north_changed(result)
       return unless @dialog && @dialog.visible?
-      @dialog.execute_script("setSide(#{number.to_i})")
+      reply(result.merge('ok' => true))
+    end
+
+    # What is chosen with the slicing tool.
+    def slicer_changed(info)
+      return unless @dialog && @dialog.visible?
+      @dialog.execute_script("setSlicer(#{JSON.generate(info)})")
     end
 
     def run(name, json)
       raise ArgumentError, "Unknown action: #{name}" unless ALLOWED.include?(name)
       result = Actions.public_send(name, JSON.parse(json))
       reply(result.merge('ok' => true))
-      context_changed if name.end_with?('_corners')
+      context_changed if name.end_with?('_corners') || name == 'unlink_topo'
     rescue ArgumentError => e
       reply({ 'ok' => false, 'message' => e.message })
     rescue StandardError => e
@@ -168,16 +174,9 @@ module SiteSurveyTools
       @dialog.execute_script("setSelection(#{JSON.generate(info)})")
     end
 
-    # Shows the lot picked in the model; nil when the tool ends.
-    def lot_changed(info)
+    def direction_picked(text)
       return unless @dialog && @dialog.visible?
-      @dialog.execute_script("setLot(#{JSON.generate(info)})")
-    end
-
-    # point: a place on the line, when two points were clicked.
-    def direction_picked(text, point = nil)
-      return unless @dialog && @dialog.visible?
-      @dialog.execute_script("setDirection(#{text.to_json}, #{point.to_json})")
+      @dialog.execute_script("setDirection(#{text.to_json})")
     end
 
     def reference_picked(info)
@@ -222,7 +221,7 @@ module SiteSurveyTools
       menu.add_item(subdivide)
       menu.add_item(topo)
       menu.add_item(coordinates)
-      { 'Edit Toposolid Points' => :edit_topo, 'Edit Toposolid Outline' => :edit_outline, 'Move Lot Division Lines' => :move_lines,
+      { 'Edit Toposolid Points' => :edit_topo, 'Edit Toposolid Outline' => :edit_outline, 'Slice Lots' => :slice_start,
         'Inspect Coordinates' => :inspect_points, 'Place Coordinate Labels' => :place_labels }.each do |title, action|
         menu.add_item(title) do
           begin

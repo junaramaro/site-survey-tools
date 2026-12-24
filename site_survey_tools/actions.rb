@@ -95,6 +95,7 @@ module SiteSurveyTools
       list = boundaries(p)
       options = { 'labels' => p['labels'] != false, 'name' => p['name'], 'area_as' => p['area_as'],
                   'text_height' => p['text_height'], 'elevation' => p['elevation'] }
+      options['face'] = true if p['face'] == true
       groups = Builder.operation('Create Property Line') do
         list.map { |b| Builder.property_line(b, options) }
       end
@@ -108,20 +109,21 @@ module SiteSurveyTools
                      (shown.map { |b| describe(b, p['area_as']) } + [Builder.far_note(groups.first)]).compact.join("\n\n") }
     end
 
-    # The one selected property line whose corners can be numbered. Lots have none.
-    def numbered_line
-      found = Sketchup.active_model.selection.to_a.select { |e| Looks.line?(e) && Builder.lot_data(e).nil? }
-      found.size == 1 ? found[0] : nil
+    # The selected property lines, whose corners can be numbered. Lots have none.
+    def numbered_lines
+      Builder.chosen.select { |e| Looks.line?(e) && Builder.lot_data(e).nil? }
     end
 
     def require_numbered
-      numbered_line || raise(ArgumentError, 'Select one property line first')
+      Builder.step_out
+      found = numbered_lines
+      found.empty? ? raise(ArgumentError, 'Select a property line first') : found
     end
 
     def pick_corner(_p)
-      line = require_numbered
-      raise ArgumentError, 'An open line starts at one of its ends. Use Reverse direction.' unless line.get_attribute(Builder::DICT, 'closed')
-      Sketchup.active_model.select_tool(Tools::PickCorner.new(line) { |i| start_at(line, i) })
+      lines = require_numbered.select { |g| g.get_attribute(Builder::DICT, 'closed') }
+      raise ArgumentError, 'An open line starts at one of its ends. Use Reverse direction.' if lines.empty?
+      Sketchup.active_model.select_tool(Tools::PickCorner.new(lines) { |line, i| start_at(line, i) })
       { 'quiet' => true }
     end
 
@@ -131,18 +133,25 @@ module SiteSurveyTools
     end
 
     def reverse_corners(_p)
-      line = require_numbered
-      closed = line.get_attribute(Builder::DICT, 'closed')
-      Builder.operation('Reverse Corners') { Builder.renumber(line) { |points, bulges| Builder.reversed(points, bulges, closed) } }
+      lines = require_numbered
+      Builder.operation('Reverse Corners') do
+        lines.each do |line|
+          closed = line.get_attribute(Builder::DICT, 'closed')
+          Builder.renumber(line) { |points, bulges| Builder.reversed(points, bulges, closed) }
+        end
+      end
       { 'message' => 'Direction reversed. The bearings now run the other way.' }
     end
 
     def reset_corners(_p)
-      line = require_numbered
-      first = line.get_attribute(Builder::DICT, 'numbered_first')
-      raise ArgumentError, 'The corners still have their first numbering' unless first
-      data = JSON.parse(first)
-      Builder.operation('Reset Corners') { Builder.renumber(line, data['points'], data['bulges']) }
+      lines = require_numbered.select { |g| g.get_attribute(Builder::DICT, 'numbered_first') }
+      raise ArgumentError, 'The corners still have their first numbering' if lines.empty?
+      Builder.operation('Reset Corners') do
+        lines.each do |line|
+          data = JSON.parse(line.get_attribute(Builder::DICT, 'numbered_first'))
+          Builder.renumber(line, data['points'], data['bulges'])
+        end
+      end
       { 'message' => 'The first numbering is back.' }
     end
 
@@ -205,7 +214,12 @@ module SiteSurveyTools
         raise ArgumentError, 'Select a closed property line (or a face) to clip to' unless boundary
       end
       pts, note = topo_points(p)
-      info = Builder.operation('Create Toposolid') { Builder.toposolid(pts, boundary, options) }
+      line = p['clip'] && Sketchup.active_model.selection.find { |e| Looks.line?(e) || Builder.subdivision_box(e) }
+      info = Builder.operation('Create Toposolid') do
+        made = Builder.toposolid(pts, boundary, options)
+        Follow.link(made['group'], line) if line
+        made
+      end
       model = Sketchup.active_model
       model.selection.clear
       model.selection.add(info['group'])
@@ -275,7 +289,9 @@ module SiteSurveyTools
       level = SurveyMath.field(p['elevation'], 'Elevation')
       height = level ? ->(_x, _y) { Builder.height_of(level) / Builder::M } : source_height(tool.source)
       group = Builder.operation('Draw Toposolid') do
-        Builder.drawn_toposolid(sketch.points, sketch.bulges, p, &height)
+        made = Builder.drawn_toposolid(sketch.points, sketch.bulges, p, &height)
+        Follow.link(made, tool.linked_line) if tool.linked_line
+        made
       end
       Sketchup.active_model.select_tool(nil)
       select_only([group])
@@ -327,8 +343,7 @@ module SiteSurveyTools
 
     # Changes the ground in one step.
     def change_ground(group, title)
-      data = yield Builder.topo_data(group)
-      Builder.operation(title) { Builder.render_topo(group, data) }
+      Builder.operation(title) { Builder.render_topo(group, yield(Builder.topo_data(group))) }
       { 'quiet' => true }
     end
 
@@ -801,156 +816,60 @@ module SiteSurveyTools
     def reset_topo(p)
       group = cut_target(p) || require_toposolid
       data = TopoEdit.reset(Builder.topo_data(group))
-      Builder.operation('Reset Topo Shape') { Builder.render_topo(group, data) }
+      Builder.operation('Reset Topo Shape') do
+        Builder.render_topo(group, data)
+        Follow.again(group)
+      end
       { 'message' => 'Shape reset to the original points.' }
     end
 
-    LOT_KEYS = %w[mode count area by side lots method direction corner reverse
-                  labels text_height hide_original].freeze
+    # --- subdividing ---------------------------------------------------------------
 
-    # The parts of the form that decide where the division lines go.
-    def shape_of(o)
-      size = case o['mode']
-             when 'unequal'
-               sizes = (o['lots'] || []).map { |l| l['size'].to_s.strip }
-               sizes[-1] = '' unless o['by'] == 'ratio' || sizes.empty?
-               [o['by'], sizes, o['by'] == 'frontage' ? o['side'].to_s : nil]
-             when 'area' then [o['count'].to_s, o['area'].to_s.strip]
-             else [o['count'].to_s]
-             end
-      line = o['method'] == 'fan' ? o['corner'].to_s : o['direction'].to_s.strip
-      [o['mode'], size, o['method'], line, o['reverse'] == true]
+    # What is there to slice: a subdivision, or a parcel that is not divided yet.
+    # Only what is selected counts. { 'plan', 'sub', 'frame' (to the model) }
+    def slicing
+      Builder.step_out
+      sub = Builder.subdivision
+      return { 'plan' => sub['plan'], 'sub' => sub, 'frame' => sub['transformation'] } if sub
+      parcel = Builder.parcel_from_selection
+      { 'plan' => Builder.new_plan(parcel), 'sub' => nil, 'frame' => parcel['frame'], 'entity' => parcel['entity'] }
     end
 
-    def lot_names(count, options)
-      rows = options['mode'] == 'unequal' ? options['lots'] || [] : []
-      names = (1..count).map do |i|
-        name = rows[i - 1] && rows[i - 1]['name'].to_s.strip
-        name.nil? || name.empty? ? "Lot #{i}" : name
+    # Starts the mouse tool, or switches it. mode: 'slice' or 'change'.
+    def slice_start(p)
+      tool = Tools::Slicer.active
+      if tool
+        tool.set(p['mode'], p['all'] == true)
+      else
+        Sketchup.active_model.select_tool(Tools::Slicer.new(slicing, p['mode'], p['all'] == true))
       end
-      names[-1] = 'Remainder' if options['mode'] == 'area'
-      names
-    end
-
-    def lot_report(lots, names)
-      lines = lots.zip(names).map { |lot, name| "#{name}: #{format('%.2f', lot['area'])} sq.m" }
-      total = lots.inject(0.0) { |s, l| s + l['area'] }
-      (lines + ["Total: #{format('%.2f', total)} sq.m"]).join("\n")
-    end
-
-    def split_parcel(parcel, options)
-      Subdivide.split(parcel['points'], parcel['bulges'], options)
-    end
-
-    # The subdivision being edited in the dialog, or nil when making a new one.
-    def edited_subdivision(p)
-      id = p['editing'].to_s
-      return nil if id.empty?
-      Builder.subdivision(id) || raise(ArgumentError, 'Those lots are no longer in the model')
-    end
-
-    # What a subdivision looks like in the form.
-    def form_of(sub)
-      data = sub['data']
-      form = data['options'].dup
-      parcel = sub['parcel']
-      areas = split_parcel(parcel, form.merge('areas' => data['areas'])).map { |l| l['area'] }
-      moved = !data['areas'].nil?
-      form.merge!('mode' => 'unequal', 'by' => 'area') if moved
-      sizes = !moved && form['mode'] == 'unequal' ? form['lots'].map { |l| l['size'] } : areas.map { |a| format('%.2f', a) }
-      names = lot_names(areas.size, form)
-      sub['lots'].each { |g| names[Builder.lot_data(g)['index']] = g.name }
-      form['by'] ||= 'area'
-      form.merge('id' => data['id'], 'lots' => names.first(areas.size).zip(sizes).map { |n, s| { 'name' => n, 'size' => s } },
-                 'total' => areas.inject(0.0, :+), 'sides' => sides_of(parcel), 'areas' => areas)
-    end
-
-    def sides_of(parcel)
-      points = parcel['points']
-      points.each_index.map do |i|
-        { 'length' => SurveyMath.distance(points[i], points[(i + 1) % points.size]).round(3),
-          'curved' => (parcel['bulges'][i] || 0.0).abs > 1e-9 }
-      end
-    end
-
-    # Draws the lots over the model without creating anything.
-    def check_subdivide(p)
-      sub = edited_subdivision(p)
-      parcel = sub ? sub['parcel'] : Builder.parcel_from_selection
-      lots = split_parcel(parcel, p)
-      names = lot_names(lots.size, p)
-      Sketchup.active_model.select_tool(Tools::PreviewLots.new(lots, names, parcel['elevation'], sub && sub['transformation']))
-      { 'areas' => lots.map { |l| l['area'] },
-        'message' => "Preview (nothing created yet):\n#{lot_report(lots, names)}" }
-    end
-
-    # Areas for the form while sizes are typed. Errors go beside the sizes.
-    def lot_areas(p)
-      sub = edited_subdivision(p)
-      parcel = sub ? sub['parcel'] : Builder.parcel_from_selection
-      lots = split_parcel(parcel, p)
-      preview = Tools::PreviewLots.active
-      preview.update(lots, lot_names(lots.size, p)) if preview
-      { 'quiet' => true, 'areas' => lots.map { |l| l['area'] } }
-    rescue ArgumentError => e
-      { 'quiet' => true, 'areas_error' => e.message }
-    end
-
-    # New sizes that put a division line of unequal lots through a clicked place:
-    # the one that is nearest already. Its two lots share the difference.
-    def place_division(p)
-      sub = edited_subdivision(p)
-      parcel = sub ? sub['parcel'] : Builder.parcel_from_selection
-      points = parcel['points']
-      place = Builder.to_survey(Geom::Point3d.new(p['point'][0].to_f, p['point'][1].to_f, 0))[0, 2]
-      line = Subdivide.line_at(points, parcel['bulges'], p, place)
-      raise ArgumentError, 'That line does not cross the parcel. Only its direction is used.' unless line
-      list = begin
-        split_parcel(parcel, p).map { |l| l['area'] }
-      rescue ArgumentError # no sizes yet, or sizes that do not fit
-        total = SurveyMath.signed_area(points, parcel['bulges']).abs
-        Array.new(p['lots'].size, total / p['lots'].size)
-      end
-      ends = list.each_index.map { |i| list[0..i].inject(0.0, :+) }
-      i = (0...list.size - 1).min_by { |k| (ends[k] - line['area']).abs }
-      moved = line['area'] - ends[i]
-      list[i] += moved
-      list[i + 1] -= moved
-      raise ArgumentError, 'That line leaves nothing for one of the lots' if list.min < 0.01
-      { 'quiet' => true, 'placed' => list }
-    end
-
-    def pick_side(p)
-      sub = edited_subdivision(p)
-      parcel = sub ? sub['parcel'] : Builder.parcel_from_selection
-      Sketchup.active_model.select_tool(Tools::PickSide.new(parcel, sub && sub['transformation']))
       { 'quiet' => true }
     end
 
-    def create_subdivide(p)
-      parcel = Builder.parcel_from_selection
-      lots = split_parcel(parcel, p)
-      names = lot_names(lots.size, p)
-      original = parcel['entity']
-      Sketchup.active_model.select_tool(nil)
-      groups = Builder.operation('Subdivide Lot') do
-        # Before the coordinates are stored: this can move the origin.
-        Builder.ensure_origin(parcel['points'].first, true)
-        corners = parcel['points'].map do |e, n|
-          q = Builder.to_model(e, n, parcel['elevation'])
-          [q.x.to_f, q.y.to_f, q.z.to_f]
-        end
-        data = { 'id' => "#{Time.now.to_i}-#{rand(1_000_000_000)}",
-                 'parcel' => { 'points' => corners, 'bulges' => parcel['bulges'] },
-                 'options' => p.select { |k, _| LOT_KEYS.include?(k) },
-                 'original' => original && original.persistent_id }
-        made = Builder.draw_lots(lots, data, names, parcel)
-        original.hidden = true if original && p['hide_original'] != false
+    # Draws a changed plan in one step. Returns the subdivision as it is then.
+    def save_plan(work, plan, title, names = {})
+      model = Sketchup.active_model
+      Builder.leave_groups
+      sub = work['sub']
+      box = Builder.operation(title) do
+        # Before anything is drawn: this can set the origin.
+        Builder.ensure_origin([0.0, 0.0], true) unless sub
+        entity = work['entity']
+        made = Builder.draw_plan(plan, sub, names, entity && entity.parent.entities)
+        entity.hidden = true if entity && plan['options']['hide_original'] != false
         made
       end
-      select_only(groups)
-      { 'subdivision' => form_of(Builder.subdivision_of(groups.first)),
-        'message' => "Created #{groups.size} lots.\n#{lot_report(lots, names)}" }
+      select_box(box)
+      Dialog.context_changed if model.selection.size == 1
+      Builder.subdivision
+    end
+
+    # Selects a subdivision: its group, or the outermost one around it.
+    def select_box(box)
+      while (outer = Builder.around(box))
+        box = outer
+      end
+      select_only([box])
     end
 
     def select_only(entities)
@@ -960,105 +879,226 @@ module SiteSurveyTools
     end
 
     def require_subdivision
-      Builder.subdivision ||
-        raise(ArgumentError, 'Select a lot first. Lots made before version 1.2 cannot be edited: subdivide them again.')
+      Builder.step_out
+      Builder.subdivision || raise(ArgumentError, 'Select a subdivision first')
     end
 
-    # Puts the settings of the selected lot's subdivision back in the form.
-    def load_subdivision(_p)
+    # A lot gets a name and an exact area. The line that cut it last moves, or the
+    # one chosen in the model.
+    def set_lot(p)
       sub = require_subdivision
-      { 'quiet' => true, 'subdivision' => form_of(sub) }
+      id = p['id'].to_i
+      raise ArgumentError, 'That lot is no longer there' unless sub['lots'][id]
+      plan = sub['plan']
+      area = SurveyMath.field(p['area'], 'Area')
+      now = Slices.evaluate(plan)[0][id]['area']
+      # The window shows two decimals; the same number is no change.
+      if area && format('%.2f', now) != format('%.2f', area)
+        line = Tools::Slicer.active && Tools::Slicer.active.line
+        s = line && plan['slices'][line]
+        line = nil unless s && [s['of'], s['new']].include?(id)
+        plan = Slices.set_area(plan, id, area, line)
+      end
+      name = p['name'].to_s.strip
+      names = name.empty? ? {} : { id => name }
+      save_plan({ 'sub' => sub }, plan, 'Change Lot', names)
+      Tools::Slicer.active.reload if Tools::Slicer.active
+      { 'quiet' => true }
     end
 
-    def update_subdivide(p)
-      sub = edited_subdivision(p) || raise(ArgumentError, 'Select a lot to edit first')
-      old = sub['data']
-      form = form_of(sub)
-      options = p.select { |k, _| LOT_KEYS.include?(k) }
-      options['text_height'] ||= old['options']['text_height']
-      areas = nil
-      names = nil
-      if shape_of(options) == shape_of(form) # only names or labels changed: keep the exact lines
-        names = lot_names(form['lots'].size, options) if options['mode'] == 'unequal'
-        areas = old['areas']
-        options = options.merge(old['options'].select { |k, _| %w[mode count area by side method direction corner reverse].include?(k) })
-        options['lots'] = old['options']['lots'] unless options['mode'] == 'unequal'
+    # Removes the line chosen in the model.
+    def remove_slice(_p)
+      tool = Tools::Slicer.active
+      raise ArgumentError, 'Click a line in the model first' unless tool && tool.line
+      tool.remove_line
+      { 'quiet' => true }
+    end
+
+    def slice_options(p)
+      sub = require_subdivision
+      plan = sub['plan'].merge('options' => sub['plan']['options'].merge('labels' => p['labels'] != false, 'hide_original' => p['hide_original'] != false, 'face' => p['face'] == true))
+      line = plan['original'] && Sketchup.active_model.find_entity_by_persistent_id(plan['original'])
+      save_plan({ 'sub' => sub }, plan, 'Lot Settings', { redraw: %w[labels face].any? { |k| sub['plan']['options'][k] != plan['options'][k] } })
+      line.hidden = plan['options']['hide_original'] if line && line.valid?
+      Tools::Slicer.active.reload if Tools::Slicer.active
+      { 'quiet' => true }
+    end
+
+    # --- labels of what is selected
+
+    # What the label block of the window shows, for property lines or for lots.
+    def label_state
+      sub = Builder.subdivision
+      if sub
+        o = sub['plan']['options']
+        return { 'lots' => true, 'caption' => o['caption'] || 'both', 'corners' => o['corners'] == true }
       end
-      data = old.merge('options' => options, 'areas' => areas)
-      lots = split_parcel(sub['parcel'], options.merge('areas' => areas))
-      kept = sub['lots']
-      names ||= kept.map(&:name) if options['mode'] != 'unequal' && kept.size == lots.size && options['mode'] == form['mode']
-      names ||= lot_names(lots.size, options)
-      Builder.check_not_divided(sub, kept)
+      lines = numbered_lines
+      return nil if lines.empty?
+      look = Looks.of(lines[0])
+      area = look['area'] && look['area_as'] != 'none'
+      caption = look['caption'].to_s.empty? ? (area ? 'area' : 'none') : look['caption']
+      { 'lots' => false, 'caption' => look['text'] ? caption : 'none', 'corners' => look['text'] && look['corners'], 'name' => lines.size == 1 ? lines[0].name : nil }
+    end
+
+    def set_labels(p)
+      Builder.step_out
+      caption = p['caption']
+      raise ArgumentError, "Unknown label: #{caption}" unless Builder::CAPTIONS.include?(caption)
+      sub = Builder.subdivision
+      return label_lots(sub, caption, p['corners'] == true) if sub
+      lines = require_numbered
+      name = p['name'].to_s.strip
+      Builder.operation('Change Labels') do
+        lines.each do |line|
+          line.name = name unless name.empty? || lines.size > 1
+          look = Looks.of(line)
+          own = (look['own'] || {}).merge('text' => true, 'caption' => caption, 'corners' => p['corners'] == true)
+          Looks.redraw_line(line, look.merge(own).merge('own' => own))
+        end
+      end
+      { 'quiet' => true, 'context' => context }
+    end
+
+    def label_lots(sub, caption, corners)
+      plan = sub['plan'].merge('options' => sub['plan']['options'].merge('labels' => true, 'caption' => caption, 'corners' => corners))
+      save_plan({ 'sub' => sub }, plan, 'Change Labels', { redraw: true })
+      Tools::Slicer.active.reload if Tools::Slicer.active
+      { 'quiet' => true, 'context' => context }
+    end
+
+    # --- dividing automatically
+
+    # Lots of equal size, or of one area, as slices next to each other.
+    def auto_plan(p)
+      work = slicing
+      plan = work['plan']
+      options = { 'mode' => p['mode'] == 'area' ? 'area' : 'equal', 'count' => p['count'], 'area' => p['area'],
+                  'method' => 'parallel', 'direction' => p['direction'] }
+      pieces = Subdivide.split(plan['points'], plan['bulges'], options)
+      if options['mode'] == 'equal' # to the last digit, curves included
+        each = SurveyMath.signed_area(plan['points'], plan['bulges']).abs / pieces.size
+        pieces.each { |lot| lot['area'] = each }
+      end
+      [work, plan.merge(Slices.from_lots(plan['points'], plan['bulges'], pieces))]
+    end
+
+    def lot_report(plan, names = {})
+      lots = Slices.evaluate(plan)[0].sort
+      lines = lots.map { |id, l| "#{names[id] || "Lot #{id}"}: #{format('%.2f', l['area'])} sq.m" }
+      total = lots.inject(0.0) { |s, (_, l)| s + l['area'] }
+      (lines + ["Total: #{format('%.2f', total)} sq.m"]).join("\n")
+    end
+
+    # Shows the lots over the model without making anything.
+    def check_auto(p)
+      work, plan = auto_plan(p)
+      Sketchup.active_model.select_tool(Tools::PreviewLots.new(plan, work['frame']))
+      { 'message' => "Preview (nothing created yet):\n#{lot_report(plan)}" }
+    end
+
+    def create_auto(p)
+      work, plan = auto_plan(p)
       Sketchup.active_model.select_tool(nil)
-      groups = Builder.operation('Edit Subdivision') do
-        original = old['original'] && Sketchup.active_model.find_entity_by_persistent_id(old['original'])
-        original.hidden = options['hide_original'] != false if original && original.valid?
-        Builder.draw_lots(lots, data, names, sub['parcel'], kept, sub)
-      end
-      select_only(groups)
-      stray = sub['strays'] > 0 ? "\nLots that were moved or copied elsewhere were left as they are." : ''
-      { 'subdivision' => form_of(Builder.subdivision_of(groups.first)),
-        'message' => "Updated: #{groups.size} lots.\n#{lot_report(lots, names)}#{stray}" }
+      names = Slices.numbers(plan).map { |id| [id, "Lot #{id}"] }.to_h
+      save_plan(work, plan, 'Divide Automatically', names)
+      { 'divided' => true, 'message' => "Created #{names.size} lots.\n#{lot_report(plan)}" }
     end
 
     # Takes the lots away and brings the undivided parcel back.
-    def remove_subdivision(p)
-      sub = edited_subdivision(p) || require_subdivision
-      Builder.check_not_divided(sub, sub['lots'])
-      pid = sub['data']['original']
-      found = pid && Sketchup.active_model.find_entity_by_persistent_id(pid)
+    def remove_subdivision(_p)
+      sub = require_subdivision
+      count = sub['lots'].size
       Sketchup.active_model.select_tool(nil)
-      parcel = Builder.operation('Remove Subdivision') do
-        line = found && found.valid? ? found : nil
-        if line
-          line.hidden = false
-          # Lots that were moved together take the parcel with them.
-          line.transform!(sub['transformation']) unless Builder.lot_data(line) || Builder.same_place?(sub['transformation'], Geom::Transformation.new)
-        elsif pid # it was deleted: draw it again
-          line = Builder.property_line(sub['parcel'].merge('closed' => true, 'tie' => [], 'in_place' => true),
-                                       'elevation' => sub['parcel']['elevation'], 'entities' => sub['entities'])
-          line.transform!(sub['transformation'])
-        end
-        sub['lots'].each(&:erase!)
+      parcel, strays = clear_subdivision(sub, 'Remove Subdivision')
+      stray = strays > 0 ? "\nLots that were moved or copied elsewhere were left as they are." : ''
+      { 'message' => "Subdivision removed: #{count} lots.#{parcel ? ' The undivided property line is back.' : ''}\nUndo brings the lots back.#{stray}" }
+    end
+
+    # Returns the property line that is back, or nil, and how many lots stayed.
+    def clear_subdivision(sub, title)
+      Builder.leave_groups
+      parcel = Builder.operation(title) do
+        sub = Builder.gather(sub)
+        box = sub['box']
+        Builder.check_not_divided(box, sub['lots'].values)
+        place = box.transformation * sub['local']
+        line = undivided(sub['plan'], place, box.parent.entities)
+        sub['strays'].zero? ? box.erase! : sub['lots'].each_value(&:erase!)
         line
       end
-      select_only([parcel].compact)
-      stray = sub['strays'] > 0 ? "\nLots that were moved or copied elsewhere were left as they are." : ''
-      { 'removed' => true,
-        'message' => "Subdivision removed: #{sub['lots'].size} lots.#{parcel ? ' The undivided property line is back.' : ''}\nUndo brings the lots back.#{stray}" }
+      parcel && Builder.around(parcel) ? select_box(Builder.around(parcel)) : select_only([parcel].compact)
+      [parcel, sub['strays']]
+    end
+
+    # The property line that was divided, where the lots are now. nil if a face was.
+    def undivided(plan, place, home)
+      return nil unless plan['original']
+      line = Sketchup.active_model.find_entity_by_persistent_id(plan['original'])
+      if line && line.valid?
+        line.hidden = false
+        # Lots that were moved take the parcel with them.
+        line.transform!(place) unless Builder.lot_data(line) || Builder.same_place?(place, Geom::Transformation.new)
+        return line
+      end
+      # It was deleted, or belongs to another copy: draw it again.
+      line = Builder.draw_lot(nil, { 'points' => plan['points'], 'bulges' => plan['bulges'] }, 'Property Line', plan.merge('options' => { 'labels' => false }), home, place)
+      look = Looks.of(line)
+      Looks.redraw_line(line, look.merge('own' => {}, 'text' => Looks.styles('lines')[look['lines_style'] || 'Standard']['text']))
+      line
     end
 
     # What is selected in the model, so the dialog can offer what fits.
     def context
-      picked = Sketchup.active_model.selection.to_a
+      picked = Builder.chosen
       groups = picked.grep(Sketchup::Group)
       kind = ->(name) { groups.find { |g| g.get_attribute(Builder::DICT, 'kind') == name } }
       line = kind.call('property_line')
       face = picked.grep(Sketchup::Face).first
       topo = kind.call('toposolid')
-      info = { 'styled' => { 'lines' => picked.count { |e| Looks.line?(e) }, 'contours' => picked.map { |e| Looks.contours(e) }.compact.uniq.size },
-               'numbered' => numbered_state, 'kind' => nil, 'edges' => Builder.boundary_edges.size, 'outline' => outline_state,
+      info = { 'styled' => { 'lines' => Looks.with_lots(picked).count { |e| Looks.line?(e) }, 'contours' => picked.map { |e| Looks.contours(e) }.compact.uniq.size },
+               'numbered' => numbered_state, 'label' => label_state, 'kind' => nil, 'edges' => Builder.boundary_edges.size, 'outline' => outline_state,
                'labels' => groups.count { |g| Labels.label?(g) }, 'clip' => !(line || face).nil?,
                'solids' => picked.count { |e| Voids.candidate?(e) }, 'pid' => picked.size == 1 && Voids.container?(picked[0]) ? picked[0].persistent_id : nil }
+      box = groups.find { |g| Builder.subdivision_box(g) }
       lot = groups.map { |g| Builder.lot_data(g) }.compact.first
-      if topo && !lot
-        info.merge('kind' => 'toposolid', 'name' => topo.name)
+      if box || lot
+        info.merge(subdivision_state(box ? Builder.subdivision_in(box) : Builder.subdivision))
+      elsif topo && !lot
+        info.merge('kind' => 'toposolid', 'name' => topo.name, 'follows' => Follow.name_of(topo))
       elsif line && !line.get_attribute(Builder::DICT, 'closed')
         info.merge('kind' => 'open_line', 'clip' => false)
       elsif line || face
         parcel = Builder.parcel_from_selection
-        info.merge('kind' => lot ? 'lot' : 'parcel', 'id' => lot && lot['id'],
+        info.merge('kind' => 'parcel',
                    'name' => parcel['entity'] ? parcel['entity'].name : 'Face',
-                   'total' => SurveyMath.signed_area(parcel['points'], parcel['bulges']).abs, 'sides' => sides_of(parcel))
+                   'total' => SurveyMath.signed_area(parcel['points'], parcel['bulges']).abs)
       else
         info
       end
     end
 
+    def subdivision_state(sub)
+      lots = Slices.evaluate(sub['plan'])[0]
+      rows = sub['lots'].select { |id, _| lots[id] }.sort.map { |id, g| { 'id' => id, 'name' => g.name, 'area' => lots[id]['area'] } }
+      options = sub['plan']['options']
+      { 'kind' => 'subdivision', 'id' => sub['plan']['id'], 'name' => "#{rows.size} lots", 'clip' => true, 'lots' => rows,
+        'total' => lots.values.inject(0.0) { |s, l| s + l['area'] }, 'labels' => options['labels'] != false,
+        'hide_original' => options['hide_original'] != false, 'face' => options['face'] == true }
+    end
+
     def numbered_state
-      line = numbered_line
-      line && { 'closed' => line.get_attribute(Builder::DICT, 'closed') == true, 'changed' => !line.get_attribute(Builder::DICT, 'numbered_first').nil? }
+      lines = numbered_lines
+      return nil if lines.empty?
+      { 'count' => lines.size, 'closed' => lines.any? { |g| g.get_attribute(Builder::DICT, 'closed') },
+        'changed' => lines.any? { |g| g.get_attribute(Builder::DICT, 'numbered_first') } }
+    end
+
+    # The selected toposolid no longer follows a line.
+    def unlink_topo(_p)
+      group = Builder.selected_toposolid || raise(ArgumentError, 'Select a toposolid first')
+      Builder.operation('Unlink Toposolid') { Follow.release(group) }
+      { 'message' => 'This toposolid keeps its own outline from now on.' }
     end
 
     # What the selected edges make: { 'closed', 'gap' } or { 'problem' }, or nil.
@@ -1077,21 +1117,8 @@ module SiteSurveyTools
     end
 
     def pick_direction(p)
-      sub = edited_subdivision(p)
-      Sketchup.active_model.select_tool(Tools::PickDirection.new(p['pick'], sub && sub['transformation']))
+      Sketchup.active_model.select_tool(Tools::PickDirection.new(p['pick'], slicing['frame']))
       { 'quiet' => true }
-    end
-
-    def move_lines(_p)
-      sub = require_subdivision
-      Sketchup.active_model.select_tool(Tools::MoveDivisions.new(sub['lots'].first))
-      { 'quiet' => true }
-    end
-
-    def apply_lot(p)
-      tool = Tools::MoveDivisions.active || raise(ArgumentError, 'Press "Move lines" first')
-      tool.set_area(SurveyMath.field(p['area'], 'Area') || raise(ArgumentError, 'Type an area'))
-      { 'message' => lot_report(tool.pieces, tool.names) }
     end
 
     # --- coordinates -----------------------------------------------------------
@@ -1102,7 +1129,7 @@ module SiteSurveyTools
       e, n, z = Builder.to_survey(point) if point
       { 'origin' => Builder.origin, 'origin_z' => Builder.origin_z,
         'reference' => point && format('E %.3f, N %.3f, elevation %.3f m', e, n, z),
-        'label_types' => Labels.types, 'label_type' => Labels.current, 'model_colors' => Looks.model_colors }
+        'label_types' => Labels.types, 'label_type' => Labels.current, 'north' => north_info, 'model_colors' => Looks.model_colors }
     end
 
     def get_coordinates(_p)
@@ -1118,6 +1145,47 @@ module SiteSurveyTools
         Builder.refresh_contours if Builder.origin_z != before
         Labels.refresh
       end
+    end
+
+    # --- north
+
+    def north_info
+      %w[true project].map { |k| [k, { 'text' => North.text(k), 'scene' => !North.scene(k).nil? }] }.to_h
+    end
+
+    def which_north(p)
+      p['which'] == 'true' ? 'true' : 'project'
+    end
+
+    def set_north(p)
+      turn_north(which_north(p), North.read(p['angle'].to_s.strip.empty? ? '0' : p['angle']))
+    end
+
+    # Its scene turns along, if there is one.
+    def turn_north(which, degrees)
+      Builder.operation("Set #{North::SCENES[which]}") do
+        North.set(which, degrees)
+        North.save_scene(which) if North.scene(which)
+      end
+      coordinates_info.merge('quiet' => true)
+    end
+
+    def pick_north(p)
+      which = which_north(p)
+      tool = Tools::PickDirection.new(p['pick']) { |degrees| Dialog.north_changed(turn_north(which, degrees)) }
+      Sketchup.active_model.select_tool(tool)
+      { 'quiet' => true }
+    end
+
+    def north_scenes(_p)
+      Builder.operation('North Scenes') { %w[true project].each { |k| North.save_scene(k) } }
+      coordinates_info.merge('message' => "Scenes \"True North\" and \"Project North\" are saved: views from the top, each with its north upwards.")
+    end
+
+    def show_north(p)
+      page = North.scene(which_north(p)) || raise(ArgumentError, 'Save the scenes first')
+      Sketchup.active_model.pages.selected_page = page
+      { 'quiet' => true }
     end
 
     def pick_reference(_p)

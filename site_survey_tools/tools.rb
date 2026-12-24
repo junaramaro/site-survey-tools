@@ -15,7 +15,7 @@ module SiteSurveyTools
     # Whether a pick path leads into the text of a property line or lot, or into a
     # coordinate label. Letters have edges and faces too, but nobody means those.
     def self.text?(path)
-      owner = path.index { |e| e.is_a?(Sketchup::Group) && e.get_attribute(Builder::DICT, 'kind') == 'property_line' }
+      owner = path.rindex { |e| e.is_a?(Sketchup::Group) && e.get_attribute(Builder::DICT, 'kind') == 'property_line' }
       return true if owner && path[owner + 1].is_a?(Sketchup::Group)
       tag = Looks::DEFAULTS['text_tag'] # text that was taken out of its line
       path.any? { |e| Labels.label?(e) || (e.respond_to?(:layer) && e.layer && e.layer.name == tag) }
@@ -650,263 +650,13 @@ module SiteSurveyTools
       end
     end
 
-    # Moves the lines between the lots of a subdivision. Only the two lots
-    # beside a line change; the total stays the same.
-    class MoveDivisions
-      class << self
-        attr_accessor :active
-      end
-
-      attr_reader :lot
-
-      def initialize(group)
-        @group = group
-        @lot = 0
-        @hover = @drag = @preview = nil
-        read(Builder.subdivision_of(group))
-      end
-
-      def activate
-        MoveDivisions.active = self
-        Dialog.tool_changed('move_lines')
-        changed
-      end
-
-      def deactivate(view)
-        MoveDivisions.active = nil if MoveDivisions.active == self
-        Dialog.lot_changed(nil)
-        Dialog.tool_changed(nil)
-        view.invalidate
-      end
-
-      def resume(view)
-        update_status
-        view.invalidate
-      end
-
-      def enableVCB?
-        true
-      end
-
-      def update_status
-        Sketchup.status_text = 'Drag a division line, or click a lot and type its area. Esc to finish.'
-        Sketchup.vcb_label = "#{names[@lot]} (sq.m)"
-        Sketchup.vcb_value = format('%.2f', areas[@lot])
-      end
-
-      def changed
-        update_status
-        Dialog.lot_changed({ 'name' => names[@lot], 'neighbour' => names[neighbour(@lot)],
-                             'area' => format('%.2f', areas[@lot]) })
-        Sketchup.active_model.active_view.invalidate
-      end
-
-      # --- data ----------------------------------------------------------------
-
-      def read(sub)
-        @sub = sub
-        @text = @group.get_attribute(Builder::DICT, 'subdivision')
-        @options = sub['data']['options'].merge('areas' => sub['data']['areas'])
-        parcel = sub['parcel']
-        @areas = Subdivide.areas(parcel['points'], parcel['bulges'], @options)
-        if sub['lots'].size != @areas.size
-          raise ArgumentError, 'Some lots were moved or deleted. Use Update lots to draw them again.'
-        end
-        @pieces = Subdivide.split(parcel['points'], parcel['bulges'], @options)
-        @outlines = @pieces.map { |b| SurveyMath.outline(b['points'], b['bulges'], true) }
-        @lot = [@lot, @areas.size - 1].min
-      end
-
-      # True while the lots exist. Reads them again if they changed outside the
-      # tool, for example by Undo, or were moved.
-      def ready?
-        return false unless @group.valid?
-        text = @group.get_attribute(Builder::DICT, 'subdivision')
-        return false unless text
-        if text != @text || !Builder.same_place?(@group.transformation, @sub['transformation'])
-          @drag = @preview = @hover = nil
-          read(Builder.subdivision_of(@group))
-        end
-        true
-      rescue ArgumentError
-        false
-      end
-
-      def names
-        @sub['lots'].map { |l| l.valid? ? l.name : '' }
-      end
-
-      attr_reader :areas, :pieces
-
-      # The lot that gives or takes the area.
-      def neighbour(lot)
-        lot < @areas.size - 1 ? lot + 1 : lot - 1
-      end
-
-      # Sets one lot to an exact area; its neighbour takes up the difference.
-      def set_area(value, lot = @lot)
-        raise ArgumentError, 'Those lots are no longer in the model' unless ready?
-        other = neighbour(lot)
-        both = @areas[lot] + @areas[other]
-        unless value >= 0.01 && value <= both - 0.01
-          raise ArgumentError, format('%s and %s have %.2f sq.m together, so the area must be less than that',
-                                      names[lot], names[other], both)
-        end
-        list = @areas.dup
-        list[lot] = value
-        list[other] = both - value
-        apply(list, [lot, other])
-      end
-
-      def apply(list, redraw)
-        parcel = @sub['parcel']
-        lots = @sub['lots']
-        Builder.check_not_divided(@sub, redraw.map { |i| lots[i] })
-        data = @sub['data'].merge('areas' => list[0...-1])
-        pieces = Subdivide.split(parcel['points'], parcel['bulges'], @options.merge('areas' => data['areas']))
-        Builder.operation('Move Division Line') do
-          Builder.draw_lots(pieces, data, names, parcel, lots, @sub, redraw)
-        end
-        read(Builder.subdivision_of(@group))
-        changed
-      end
-
-      # --- mouse ---------------------------------------------------------------
-
-      def to_world(point)
-        Builder.to_model(point[0], point[1], @sub['parcel']['elevation']).transform(@sub['transformation'])
-      end
-
-      # Survey position under the mouse, on the plane of the lots.
-      def position(view, x, y)
-        tr = @sub['transformation'].inverse
-        eye, dir = view.pickray(x, y)
-        a = eye.transform(tr)
-        b = eye.offset(dir, 1000.0).transform(tr)
-        z = Builder.height_of(@sub['parcel']['elevation'])
-        return nil if (b.z - a.z).abs < 1e-6
-        t = (z - a.z) / (b.z - a.z)
-        Builder.to_survey(Geom::Point3d.new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, z))[0, 2]
-      end
-
-      def nearest_line(view, x, y)
-        found = (0...@pieces.size - 1).map do |i|
-          a, b = @pieces[i]['cut'].map { |p| view.screen_coords(to_world(p)) }
-          [TopoEdit.to_segment(x, y, [a.x.to_f, a.y.to_f], [b.x.to_f, b.y.to_f]), i]
-        end
-        distance, line = found.min_by(&:first)
-        distance && distance < PICK_PIXELS ? line : nil
-      end
-
-      def onMouseMove(flags, x, y, view)
-        return view.model.select_tool(nil) unless ready?
-        @drag = @preview = nil if @drag && flags & MK_LBUTTON == 0
-        if @drag
-          drag_to(view, x, y)
-        else
-          @hover = nearest_line(view, x, y)
-        end
-        view.invalidate
-      end
-
-      # The line follows the mouse but stays between the lines beside it.
-      def drag_to(view, x, y)
-        point = position(view, x, y)
-        return unless point
-        parcel = @sub['parcel']
-        found = Subdivide.line_at(parcel['points'], parcel['bulges'], @options, point)
-        return unless found
-        before = found['area'] - @areas[0...@drag].inject(0.0, :+)
-        after = @areas[@drag] + @areas[@drag + 1] - before
-        return if before < 0.01 || after < 0.01
-        @preview = { 'cut' => found['cut'], 'before' => before, 'after' => after }
-        Sketchup.vcb_value = format('%.2f', before)
-      end
-
-      def onLButtonDown(_flags, x, y, view)
-        return unless ready?
-        line = nearest_line(view, x, y)
-        if line
-          @drag = @lot = line
-        else
-          point = position(view, x, y)
-          inside = point && @outlines.index { |o| Tin.inside?(point, o) }
-          @lot = inside if inside
-        end
-        changed
-      end
-
-      def onLButtonUp(_flags, _x, _y, view)
-        line = @drag
-        preview = @preview
-        @drag = @preview = nil
-        attempt(view) { set_area(preview['before'], line) } if line && preview
-      end
-
-      def onUserText(text, view)
-        attempt(view) do
-          value = SurveyMath.number(text.to_s.strip.sub(/\s*(sq\.?\s*m|m2)\z/i, ''))
-          raise ArgumentError, "Not a number: #{text}" unless value
-          set_area(value)
-        end
-      end
-
-      def attempt(view)
-        yield
-      rescue ArgumentError => e
-        UI.messagebox(e.message)
-      ensure
-        view.invalidate
-      end
-
-      def onCancel(reason, view)
-        if @drag || reason == 2 # Undo keeps the tool
-          @drag = @preview = nil
-          view.invalidate
-        else
-          view.model.select_tool(nil)
-        end
-      end
-
-      def getExtents
-        box = Geom::BoundingBox.new
-        @sub['lots'].each { |l| box.add(l.bounds) if l.valid? }
-        box
-      end
-
-      # --- drawing -------------------------------------------------------------
-
-      def draw(view)
-        return unless ready?
-        view.line_width = 3
-        view.drawing_color = 'blue'
-        ring = @outlines[@lot].map { |p| to_world(p) }
-        view.draw(GL_LINE_STRIP, ring + [ring.first])
-        @pieces[0...-1].each_with_index do |piece, i|
-          active = [@hover, @drag].include?(i)
-          view.line_width = active ? 5 : 3
-          view.drawing_color = active ? 'orange' : 'black'
-          view.draw(GL_LINES, piece['cut'].map { |p| to_world(p) })
-        end
-        draw_preview(view) if @preview
-      end
-
-      def draw_preview(view)
-        view.line_width = 3
-        view.drawing_color = 'red'
-        ends = @preview['cut'].map { |p| to_world(p) }
-        view.draw(GL_LINES, ends)
-        text = format('  %s: %.2f sq.m   %s: %.2f sq.m', names[@drag], @preview['before'],
-                      names[@drag + 1], @preview['after'])
-        view.draw_text(view.screen_coords(ends.last), text, Tools.text_style('red', 12, true))
-      end
-    end
-
     # Takes the direction of the division lines from the model: from a line
     # that is clicked ('line') or from two clicked points ('points').
     class PickDirection
       # frame: transformation of the lots being edited, if they were moved.
-      def initialize(mode, frame = nil)
+      # Gives the direction to the block in degrees, or else to the dialog.
+      def initialize(mode, frame = nil, &done)
+        @done = done
         @mode = mode == 'points' ? 'points' : 'line'
         @frame = frame ? frame.inverse : Geom::Transformation.new
         @ip = Sketchup::InputPoint.new
@@ -997,8 +747,9 @@ module SiteSurveyTools
       def finish(ends, view)
         a, b = ends.map { |p| p.transform(@frame) }.map { |p| [p.x.to_f, p.y.to_f] }
         # Hundredths of a second: exact to a millimetre over kilometres.
-        Dialog.direction_picked(SurveyMath.format_bearing(SurveyMath.azimuth(a, b), 2), @mode == 'points' ? a : nil)
         view.model.select_tool(nil)
+        return @done.call(SurveyMath.azimuth(a, b)) if @done
+        Dialog.direction_picked(SurveyMath.format_bearing(SurveyMath.azimuth(a, b), 2))
       end
 
       def onCancel(reason, view)
@@ -1239,26 +990,14 @@ module SiteSurveyTools
         attr_accessor :active
       end
 
-      attr_reader :lots
-
-      def initialize(lots, names, elevation, frame = nil)
-        @elevation = elevation
-        @frame = frame || Geom::Transformation.new
-        update(lots, names)
-      end
-
-      def update(lots, names)
-        @lots = lots
-        @cuts = lots.map { |l| l['cut'] }.compact.map { |ends| ends.map { |p| to_world(p) } }
-        @notes = lots.zip(names).map do |lot, name|
+      def initialize(plan, frame)
+        to_world = ->(p) { Builder.plan_point(plan, p).transform(frame) }
+        lots, slices = Slices.evaluate(plan)
+        @cuts = slices.map { |s| [s['a'], s['b']].map(&to_world) }
+        @notes = lots.map do |id, lot|
           outline = SurveyMath.outline(lot['points'], lot['bulges'], true)
-          [to_world(Builder.centroid(outline)), "#{name}\n#{format('%.2f', lot['area'])} sq.m"]
+          [to_world.call(Builder.centroid(outline)), "Lot #{id}\n#{format('%.2f', lot['area'])} sq.m"]
         end
-        Sketchup.active_model.active_view.invalidate
-      end
-
-      def to_world(point)
-        Builder.to_model(point[0], point[1], @elevation).transform(@frame)
       end
 
       def activate
@@ -1305,10 +1044,10 @@ module SiteSurveyTools
       end
     end
 
-    # Click the corner of a property line that becomes corner 1.
+    # Click the corner that becomes corner 1, on any of some property lines.
     class PickCorner
-      def initialize(line, &done)
-        @line = line
+      def initialize(lines, &done)
+        @lines = lines
         @done = done
         @hover = nil
       end
@@ -1332,8 +1071,17 @@ module SiteSurveyTools
         view.invalidate
       end
 
+      # [[place, line, number from 0]]
+      def spots
+        @lines.select(&:valid?).flat_map do |line|
+          JSON.parse(line.get_attribute(Builder::DICT, 'boundary'))['points'].each_with_index.map do |p, i|
+            [Geom::Point3d.new(*p).transform(line.transformation), line, i]
+          end
+        end
+      end
+
       def corners
-        JSON.parse(@line.get_attribute(Builder::DICT, 'boundary'))['points'].map { |p| Geom::Point3d.new(*p).transform(@line.transformation) }
+        spots.map(&:first)
       end
 
       def near(view, x, y)
@@ -1342,17 +1090,18 @@ module SiteSurveyTools
       end
 
       def onMouseMove(_flags, x, y, view)
-        return view.model.select_tool(nil) unless @line.valid?
+        return view.model.select_tool(nil) unless @lines.any?(&:valid?)
         @hover = near(view, x, y)
         view.invalidate
       end
 
       def onLButtonDown(_flags, x, y, view)
-        return view.model.select_tool(nil) unless @line.valid?
+        return view.model.select_tool(nil) unless @lines.any?(&:valid?)
         i = near(view, x, y)
         return UI.beep unless i
+        _, line, number = spots[i]
         view.model.select_tool(nil)
-        @done.call(i)
+        @done.call(line, number)
         Dialog.context_changed
       end
 
@@ -1361,14 +1110,16 @@ module SiteSurveyTools
       end
 
       def getExtents
-        Geom::BoundingBox.new.add(@line.valid? ? corners : [])
+        box = Geom::BoundingBox.new
+        corners.each { |p| box.add(p) }
+        box
       end
 
       def draw(view)
-        return unless @line.valid?
         points = corners
+        return if points.empty?
         view.draw_points(points, 10, 2, 'blue')
-        return unless @hover
+        return unless @hover && points[@hover]
         view.draw_points([points[@hover]], 14, 2, 'orange')
         view.draw_text(view.screen_coords(points[@hover]), '   1', Tools.text_style('red', 14, true))
       end
@@ -1412,76 +1163,6 @@ module SiteSurveyTools
 
       def onCancel(reason, view)
         view.model.select_tool(nil) unless reason == 2
-      end
-    end
-
-    # Click the side of a parcel that faces the road.
-    class PickSide
-      def initialize(parcel, frame = nil)
-        frame ||= Geom::Transformation.new
-        points = parcel['points']
-        @sides = points.each_index.map do |i|
-          curve = SurveyMath.segment_points(points[i], points[(i + 1) % points.size], parcel['bulges'][i] || 0.0)
-          curve.map { |p| Builder.to_model(p[0], p[1], parcel['elevation']).transform(frame) }
-        end
-        @hover = nil
-      end
-
-      def activate
-        Dialog.tool_changed('pick_side')
-        resume(Sketchup.active_model.active_view)
-      end
-
-      def resume(view)
-        Sketchup.status_text = 'Click the side that faces the road. It must be straight. Esc to cancel.'
-        view.invalidate
-      end
-
-      def suspend(view)
-        view.invalidate
-      end
-
-      def deactivate(view)
-        Dialog.tool_changed(nil)
-        view.invalidate
-      end
-
-      def side_under(view, x, y)
-        near = @sides.each_with_index.map do |side, i|
-          ends = side.map { |p| view.screen_coords(p) }.map { |s| [s.x.to_f, s.y.to_f] }
-          [ends.each_cons(2).map { |a, b| TopoEdit.to_segment(x, y, a, b) }.min, i]
-        end
-        distance, side = near.min_by(&:first)
-        distance && distance < PICK_PIXELS ? side : nil
-      end
-
-      def onMouseMove(_flags, x, y, view)
-        @hover = side_under(view, x, y)
-        view.invalidate
-      end
-
-      def onLButtonDown(_flags, x, y, view)
-        side = side_under(view, x, y)
-        return UI.beep if side.nil? || @sides[side].size > 2
-        Dialog.side_picked(side + 1)
-        view.model.select_tool(nil)
-      end
-
-      def onCancel(reason, view)
-        view.model.select_tool(nil) unless reason == 2 # Undo
-      end
-
-      def getExtents
-        box = Geom::BoundingBox.new
-        @sides.each { |side| box.add(side) }
-        box
-      end
-
-      def draw(view)
-        return unless @hover
-        view.line_width = 6
-        view.drawing_color = @sides[@hover].size > 2 ? 'gray' : 'orange'
-        view.draw(GL_LINE_STRIP, @sides[@hover])
       end
     end
   end

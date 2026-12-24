@@ -12,10 +12,11 @@ footings. Rendered outside SketchUp from the shapes the extension creates.*
 
 - **Property Line** draws a boundary from bearings and distances, a CSV or DXF
   file, or edges in the model. It handles curves, checks closure and labels every
-  course. Any corner can be made corner 1, at any time.
-- **Subdivide** divides a parcel into equal lots, lots of a set area, or unequal
-  lots by area, percent, ratio or frontage. A line can be placed with two clicks.
-  Lots can be edited or removed afterwards, and division lines dragged.
+  course. Any corner can be made corner 1, at any time. Choose whether the label
+  shows the name, the area, both or neither.
+- **Subdivide** cuts a parcel with lines, one after the other and in any direction,
+  or divides it into equal lots or lots of a set area. Afterwards, move or remove
+  any line, type the area of a lot, or rename it. All lots stay in one group.
 - **Toposolid** makes solid ground.
   - **Draw** it with lines, arcs, circles, curves or picked edges and faces.
   - **Import** it from CSV, DXF or contour lines.
@@ -25,6 +26,7 @@ footings. Rendered outside SketchUp from the shapes the extension creates.*
     dug, what stays, overcut, backfill and soil to remove.
 - **Coordinates** ties one point of the model to its real position, reads the
   coordinates of any point, and places labels with styles you can change.
+  It also sets true north and project north, and keeps a top view scene for each.
 - **Style** sets colours, line types, tags, fonts and which text shows, for lines,
   lots and contours. Styles have names and are shared between your models.
 
@@ -36,13 +38,16 @@ you have.
 
 Type the courses, load a file, or use edges that are already drawn.
 
-<img src="docs/window-property-line.png" width="420" alt="Property Line tab with a table of bearings and distances">
+<img src="docs/window-property-line.png" width="420" alt="Property Line tab with a table of bearings and distances"> <img src="docs/window-property-label.png" width="420" alt="Label, name and corner settings of the selected property line">
 
 ## Subdividing
 
 ![The same parcel divided into equal lots, lots of a set area, and unequal lots](docs/diagram-subdivide.svg)
 
-<img src="docs/window-subdivide.png" width="420" alt="Subdivide tab with three unequal lots and their areas">
+<img src="docs/window-subdivide.png" width="420" alt="Slicing a parcel, with the names and areas of the lots"> <img src="docs/window-divide.png" width="420" alt="Dividing automatically into equal lots">
+
+An area is exact, with true curves. SketchUp's Entity Info measures the straight
+pieces it draws a curve with, so a lot with a curve shows slightly different there.
 
 ## Drawing and shaping ground
 
@@ -67,11 +72,11 @@ Saving a style updates everything that uses it.
 
 ## Coordinates
 
-<img src="docs/window-labels.png" width="420" alt="Label type settings">
+<img src="docs/window-labels.png" width="420" alt="Label type settings"> <img src="docs/window-north.png" width="420" alt="True north and project north">
 
 ## Install
 
-1. Download `dist/site_survey_tools_2.5.0.rbz`.
+1. Download `dist/site_survey_tools_3.1.0.rbz`. Older versions stay in the same folder.
 2. In SketchUp, open **Extension Manager > Install Extension** and choose the file.
 3. Restart SketchUp and open **Extensions > Site Survey Tools**.
 
@@ -93,7 +98,7 @@ Your models are not affected. Later updates install normally.
   boundaries confirmed by a licensed surveyor.
 - Property lines and subdivision have been used in SketchUp 2020. The code is
   tested outside SketchUp on Ruby 2.5, 3.2 and 3.4, the versions in SketchUp 2020
-  to 2027. Version 2.5.0 itself has not yet been confirmed inside SketchUp.
+  to 2027. Version 3.1.0 itself has not yet been confirmed inside SketchUp.
 - If [Solid Doctor](https://github.com/junaramaro/solid-doctor) is installed, it
   explains why a solid cannot be used for cutting.
 

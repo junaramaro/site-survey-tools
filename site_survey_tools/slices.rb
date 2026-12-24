@@ -1,0 +1,318 @@
+# encoding: UTF-8
+# frozen_string_literal: true
+
+module SiteSurveyTools
+  # Divides a parcel with straight slices, one after the other, in any direction.
+  # Pure geometry in metres.
+  #
+  # A plan is { 'points', 'bulges', 'root', 'slices' }. The parcel starts as one lot
+  # with the number root. Each slice is { 'a', 'b', 'of', 'new' }: the line from a
+  # to b cuts lot number 'of'; what is on its right becomes lot 'new'.
+  module Slices
+    SMALL = 0.01 # shortest slice (m) and smallest lot (sq.m)
+
+    module_function
+
+    # Works out all lots: [{ number => { 'points', 'bulges', 'area' } }, slices]. The
+    # slices come back with their ends on the outline of the lot they cut.
+    def evaluate(plan)
+      points, bulges = counterclockwise(plan['points'], plan['bulges'])
+      lots = { plan['root'] => [points, bulges] }
+      slices = plan['slices'].map do |s|
+        lot = lots[s['of']] || raise(ArgumentError, 'One of the lines no longer has a lot to cut')
+        chord = chord_for(lot, s['a'], s['b']) || raise(ArgumentError, 'That would push another line out of its lot')
+        lots[s['of']], lots[s['new']] = divide(lot, chord)
+        s.merge('a' => chord[0][:at], 'b' => chord[1][:at])
+      end
+      out = lots.map { |id, (q, b)| [id, { 'points' => q, 'bulges' => b, 'area' => SurveyMath.signed_area(q, b) }] }.to_h
+      raise ArgumentError, 'That leaves nothing for one of the lots' if out.values.any? { |l| l['area'] < SMALL }
+      [out, slices]
+    end
+
+    def counterclockwise(points, bulges)
+      return [points, bulges] if SurveyMath.signed_area(points, bulges) >= 0
+      [points.reverse, bulges.reverse.rotate(1).map { |b| -b }]
+    end
+
+    # --- cutting one lot -----------------------------------------------------------
+
+    # Where a line meets the outline: [{ :t along it, :side, :u along that side, :at }].
+    def hits(lot, o, dir)
+      points, bulges = lot
+      found = points.each_index.flat_map do |i|
+        a = points[i]
+        b = points[(i + 1) % points.size]
+        bulge = bulges[i] || 0.0
+        (bulge.abs < 1e-9 ? on_line(a, b, o, dir) : on_arc(a, b, bulge, o, dir)).map do |t, u|
+          side = i
+          if u > 1 - 1e-9 # the end of a side is the start of the next
+            side = (i + 1) % points.size
+            u = 0.0
+          end
+          at = u < 1e-9 ? points[side] : [o[0] + dir[0] * t, o[1] + dir[1] * t]
+          { t: t, side: side, u: u < 1e-9 ? 0.0 : u, at: at }
+        end
+      end
+      found.sort_by { |h| h[:t] }.each_with_object([]) { |h, list| list << h if list.empty? || h[:t] - list.last[:t] > 1e-7 }
+    end
+
+    def on_line(a, b, o, dir)
+      ex = b[0] - a[0]
+      ey = b[1] - a[1]
+      cross = dir[0] * ey - dir[1] * ex
+      return [] if cross.abs < 1e-12 * Math.hypot(ex, ey) || cross.zero?
+      u = (dir[1] * (a[0] - o[0]) - dir[0] * (a[1] - o[1])) / cross
+      length = Math.hypot(ex, ey)
+      slack = 1e-9 / [length, 1e-9].max
+      return [] if u < -slack || u > 1 + slack
+      [[((a[0] - o[0]) * ey - (a[1] - o[1]) * ex) / cross, [[u, 0.0].max, 1.0].min]]
+    end
+
+    def on_arc(a, b, bulge, o, dir)
+      c = Subdivide.center_of(a, b, bulge)
+      r = SurveyMath.distance(c, a)
+      along = (c[0] - o[0]) * dir[0] + (c[1] - o[1]) * dir[1]
+      off2 = (c[0] - o[0])**2 + (c[1] - o[1])**2 - along * along
+      return [] if off2 >= r * r
+      half = Math.sqrt(r * r - off2)
+      from = Math.atan2(a[1] - c[1], a[0] - c[0])
+      sweep = SurveyMath.sweep(bulge)
+      [along - half, along + half].map do |t|
+        p = [o[0] + dir[0] * t, o[1] + dir[1] * t]
+        turn = Math.atan2(p[1] - c[1], p[0] - c[0]) - from
+        turn = sweep > 0 ? turn % (2 * Math::PI) : -(-turn % (2 * Math::PI))
+        u = turn / sweep
+        u = 0.0 if u > 1 && (2 * Math::PI / sweep.abs - u).abs < 1e-9 # just before the start
+        u <= 1 + 1e-9 ? [t, [u, 1.0].min] : nil
+      end.compact
+    end
+
+    # The stretches of the line through a and b that lie inside a lot, as pairs of
+    # hits; t is measured from a.
+    def stretches(lot, a, b)
+      length = SurveyMath.distance(a, b)
+      return [] if length < 1e-9
+      dir = [(b[0] - a[0]) / length, (b[1] - a[1]) / length]
+      ring = SurveyMath.outline(lot[0], lot[1], true, nil)
+      list = hits(lot, a, dir)
+      parts = []
+      list.each_cons(2) do |h, k|
+        middle = (h[:t] + k[:t]) / 2.0
+        next unless Tin.inside?([a[0] + dir[0] * middle, a[1] + dir[1] * middle], ring)
+        # Only touching a corner does not end a stretch.
+        if parts.last && parts.last[1].equal?(h)
+          parts.last[1] = k
+        else
+          parts << [h, k]
+        end
+      end
+      parts.select { |h, k| k[:t] - h[:t] > SMALL }
+    end
+
+    # The stretch a slice covers in its lot: around its middle, or else the longest.
+    def chord_for(lot, a, b)
+      list = stretches(lot, a, b)
+      middle = SurveyMath.distance(a, b) / 2.0
+      list.find { |h, k| middle.between?(h[:t], k[:t]) } || list.max_by { |h, k| k[:t] - h[:t] }
+    end
+
+    # The two parts of a lot: left and right of the chord.
+    def divide(lot, chord)
+      [part(lot, chord[1], chord[0]), part(lot, chord[0], chord[1])]
+    end
+
+    # The outline from one hit on to another, closed by the chord.
+    def part(lot, from, to)
+      points, bulges = lot
+      n = points.size
+      out = []
+      turns = []
+      side = from[:side]
+      u = from[:u]
+      at = from[:at]
+      first = true
+      loop do
+        last = side == to[:side] && (!first || to[:u] > u)
+        upto = last ? to[:u] : 1.0
+        if upto - u > 1e-9
+          out << at
+          turns << piece_of(bulges[side] || 0.0, upto - u)
+        end
+        break if last
+        side = (side + 1) % n
+        at = points[side]
+        u = 0.0
+        first = false
+      end
+      [out + [to[:at]], turns + [0.0]]
+    end
+
+    def piece_of(bulge, share)
+      bulge.abs < 1e-9 ? 0.0 : Math.tan(Math.atan(bulge) * share)
+    end
+
+    # --- changing a plan -------------------------------------------------------------
+
+    def numbers(plan)
+      [plan['root']] + plan['slices'].map { |s| s['new'] }
+    end
+
+    # The number of the lot at a place, or nil.
+    def lot_at(lots, p)
+      found = lots.find { |_, l| Tin.inside?(p, SurveyMath.outline(l['points'], l['bulges'], true)) }
+      found && found[0]
+    end
+
+    # What a line from a to b would cut: [[number, chord]]. all: every lot it
+    # crosses; otherwise the one that it covers most of.
+    def crossed(lots, a, b, all = false)
+      length = SurveyMath.distance(a, b)
+      found = lots.flat_map do |id, l|
+        stretches([l['points'], l['bulges']], a, b).map { |h, k| [id, [h, k], [k[:t], length].min - [h[:t], 0.0].max] }
+      end
+      found = found.select { |_, _, cover| cover > SMALL }
+      found = [found.max_by(&:last)].compact unless all
+      # One line cuts a lot once.
+      found.group_by(&:first).map { |id, list| [id, list.max_by(&:last)[1]] }
+    end
+
+    # Adds a slice. The larger part keeps the number of the lot.
+    def add(plan, a, b, all = false)
+      lots, slices = evaluate(plan)
+      cuts = crossed(lots, a, b, all)
+      raise ArgumentError, 'Draw the line across a lot' if cuts.empty?
+      number = numbers(plan).max
+      made = cuts.map do |id, chord|
+        l = lots[id]
+        left, right = divide([l['points'], l['bulges']], chord).map { |q, w| SurveyMath.signed_area(q, w) }
+        ends = chord.map { |h| h[:at] }
+        ends.reverse! if right > left + 1e-9
+        { 'a' => ends[0], 'b' => ends[1], 'of' => id, 'new' => (number += 1) }
+      end
+      checked(plan.merge('slices' => slices + made))
+    end
+
+    # Takes a slice away. The larger of the two lots keeps its number, and slices
+    # that ended on it go on to the next line.
+    def remove(plan, index)
+      lots, slices = evaluate(plan)
+      gone = slices[index]
+      keep = gone['of']
+      drop = gone['new']
+      keep, drop = drop, keep if lots[drop]['area'] > lots[keep]['area']
+      swap = ->(id) { id == drop ? keep : id }
+      rest = slices.each_with_index.reject { |_, i| i == index }.map { |s, _| s.merge('of' => swap.call(s['of']), 'new' => swap.call(s['new'])) }
+      out = plan.merge('root' => swap.call(plan['root']), 'slices' => [])
+      rest.each do |s|
+        now, done = evaluate(out)
+        middle = [(s['a'][0] + s['b'][0]) / 2.0, (s['a'][1] + s['b'][1]) / 2.0]
+        out = out.merge('slices' => done + [s.merge('of' => lot_at(now, middle) || s['of'])])
+      end
+      checked(out)
+    end
+
+    # Moves a slice sideways, to its left.
+    def slide(plan, index, distance)
+      s = plan['slices'][index]
+      length = SurveyMath.distance(s['a'], s['b'])
+      n = [-(s['b'][1] - s['a'][1]) / length * distance, (s['b'][0] - s['a'][0]) / length * distance]
+      replace(plan, index, *[s['a'], s['b']].map { |p| [p[0] + n[0], p[1] + n[1]] })
+    end
+
+    # Gives a slice other ends.
+    def replace(plan, index, a, b)
+      raise ArgumentError, 'The line is too short' if SurveyMath.distance(a, b) < SMALL
+      slices = plan['slices'].dup
+      slices[index] = slices[index].merge('a' => a, 'b' => b)
+      checked(plan.merge('slices' => slices))
+    end
+
+    # The same plan with the ends of its slices brought up to date.
+    def checked(plan)
+      plan.merge('slices' => evaluate(plan)[1])
+    end
+
+    # The slice that moves when a lot gets another area: the last that cut it.
+    def slice_of(plan, number)
+      plan['slices'].rindex { |s| s['of'] == number || s['new'] == number }
+    end
+
+    # Moves one slice so that a lot gets an exact area.
+    def set_area(plan, number, area, index = nil)
+      index ||= slice_of(plan, number) || raise(ArgumentError, 'Slice the parcel first')
+      raise ArgumentError, 'Enter an area of more than 0' unless area && area >= SMALL
+      size = lambda do |d|
+        begin
+          evaluate(slide(plan, index, d))[0][number]['area']
+        rescue ArgumentError
+          nil
+        end
+      end
+      now = size.call(0.0)
+      return plan if (now - area).abs < 1e-7
+      way = [1e-4, -1e-4].find { |d| (z = size.call(d)) && (z - now) * (area - now) > 0 }
+      raise ArgumentError, 'That line does not change this lot' unless way
+      near, far = bracket(size, now < area, area, way < 0 ? -1.0 : 1.0)
+      70.times do
+        middle = (near + far) / 2.0
+        z = size.call(middle)
+        z && (z < area) == (now < area) ? near = middle : far = middle
+      end
+      out = slide(plan, index, near)
+      return out if (evaluate(out)[0][number]['area'] - area).abs < 0.002
+      raise ArgumentError, 'Moving that line cannot give exactly this area'
+    end
+
+    # Two shifts with the wanted area between them.
+    def bracket(size, growing, area, way)
+      good = 0.0
+      step = 0.5
+      limit = nil # nearest shift that is not possible
+      200.times do
+        try = good + step * way
+        z = size.call(try)
+        if z.nil?
+          limit = try
+          step /= 2.0
+        elsif growing ? z >= area : z <= area
+          return [good, try]
+        else
+          good = try
+          step = limit ? (limit - good).abs / 2.0 : step * 2.0
+        end
+        break if step < 1e-7
+      end
+      raise ArgumentError, 'There is no room for that area: another line or the boundary is in the way'
+    end
+
+    def middle_of(lot)
+      n = lot['points'].size.to_f
+      [0, 1].map { |k| lot['points'].inject(0.0) { |s, p| s + p[k] } / n }
+    end
+
+    # A plan from lots that lie next to each other in order, as Subdivide.split
+    # gives them, each with the line that ends it.
+    def from_lots(points, bulges, pieces)
+      last = pieces.size
+      plan = { 'points' => points, 'bulges' => bulges, 'root' => last, 'slices' => [] }
+      pieces[0...-1].each_with_index do |piece, i|
+        ends = piece['cut']
+        both = [ends, ends.reverse].map do |a, b|
+          tried = plan.merge('slices' => plan['slices'] + [{ 'a' => a, 'b' => b, 'of' => last, 'new' => i + 1 }])
+          begin
+            made = evaluate(tried)[0][i + 1]
+            [tried, (made['area'] - piece['area']).abs, SurveyMath.distance(middle_of(made), middle_of(piece))]
+          rescue ArgumentError
+            nil
+          end
+        end
+        # The side where the lot lies: with equal areas only its place tells.
+        best = both.compact.min_by(&:last)
+        raise ArgumentError, 'This parcel cannot be divided that way. Slice it by hand.' if best.nil? || best[1] > [piece['area'] * 0.01, 0.05].max
+        plan = best[0]
+        plan = set_area(plan, i + 1, piece['area'], i) if best[1] > 1e-7
+      end
+      checked(plan)
+    end
+  end
+end

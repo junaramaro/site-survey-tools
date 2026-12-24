@@ -268,8 +268,8 @@ module SiteSurveyTools
           tr = helper.transformation_at(i)
           case @shape
           when 'pick_line'
-            line = path.find { |e| e.is_a?(Sketchup::Group) && e.get_attribute(Builder::DICT, 'kind') == 'property_line' }
-            return [line, line.transformation] if line
+            at = path.rindex { |e| e.is_a?(Sketchup::Group) && e.get_attribute(Builder::DICT, 'kind') == 'property_line' }
+            return [path[at], path[0..at].map(&:transformation).inject(:*)] if at
           when 'pick_face' then return [path.last, tr] if path.last.is_a?(Sketchup::Face)
           else return [path.last, tr] if path.last.is_a?(Sketchup::Edge)
           end
@@ -289,6 +289,7 @@ module SiteSurveyTools
           mirrored = (tr.xaxis * tr.yaxis) % tr.zaxis < 0
           @sketch.append(corners.map { |p| flat(p) }, mirrored ? data['bulges'].map { |b| -b } : data['bulges'], true)
           @source = [corners]
+          @linked = [entity, @sketch.points.map(&:dup), @sketch.bulges.dup]
         when 'pick_face'
           corners = entity.outer_loop.vertices.map { |v| v.position.transform(tr) }
           raise ArgumentError, 'That face is upright' if entity.normal.z.to_f.abs < 1e-3 && tr.zaxis.z.to_f.abs > 0.999
@@ -302,6 +303,12 @@ module SiteSurveyTools
           @sketch.append(points, [0.0] * (closed ? points.size : points.size - 1), closed)
         end
         tell
+      end
+
+      # The line that was picked, if the outline is still just that.
+      def linked_line
+        return nil unless @linked && @linked[0].valid?
+        @linked[0] if @linked[1] == @sketch.points && @linked[2] == @sketch.bulges
       end
 
       # The run of edges through one edge, up to where edges branch or end.
@@ -544,7 +551,10 @@ module SiteSurveyTools
 
       def apply(view)
         chosen = @chosen && @corners[@chosen]
-        Actions.change_ground(@group, 'Edit Outline') { |data| TopoEdit.reshape(data, @corners, @bulges) }
+        Actions.change_ground(@group, 'Edit Outline') do |data|
+          Follow.release(@group) # it has an outline of its own from now on
+          TopoEdit.reshape(data, @corners, @bulges)
+        end
         read
         @chosen = @corners.index(chosen)
       rescue ArgumentError => e

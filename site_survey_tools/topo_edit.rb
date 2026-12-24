@@ -366,22 +366,104 @@ module SiteSurveyTools
         path = path.reverse
       end
       points = data['points']
-      surface = [points, data['triangles']]
+      ring = rim_loop(data['triangles']).map { |i| points[i] }
+      around = (data['around'] || []).reject { |p| Tin.inside?(p, ring) }
+      height = height_around(points, data['triangles'], ring, around)
+      inside, outside, cuts = cut_creases(line_ends(data) + (data['around_lines'] || []), path)
+      known = points + around
+      crossed = edges_across(data, path, ring, known.size)
       rim = []
       path.each_with_index do |a, i|
         b = path[(i + 1) % path.size]
-        rim << [a[0], a[1]]
-        # Points that were on this side already stay, with their heights.
-        on = points.select { |p| to_segment(p[0], p[1], a, b) < 0.002 && SurveyMath.distance(p, a) > 0.01 && SurveyMath.distance(p, b) > 0.01 }
-        rim.concat(on.sort_by { |p| SurveyMath.distance(p, a) })
+        rim << [a[0], a[1], height.call(a)]
+        # Points that were on this side already stay, with their heights. Where it
+        # cuts a crease or the slopes of the ground it gets a point as well.
+        on = cuts[i] + known.select { |p| to_segment(p[0], p[1], a, b) < 0.002 }
+        on += crossed[i].map { |p| [p[0], p[1], height.call(p)] }
+        placed = []
+        on.each do |p|
+          next if [a, b, *placed].any? { |q| SurveyMath.distance(p, q) < MIN_GAP }
+          placed << p
+        end
+        rim.concat(placed.sort_by { |p| SurveyMath.distance(p, a) })
       end
-      rim = rim.map { |p| p.size > 2 ? p : [p[0], p[1], Tin.elevation_at(p[0], p[1], *surface)] }
       taken = {}
       rim.each { |p| taken[p] = true }
-      inner = points.select do |p|
+      inner = known.select do |p|
         !taken[p] && Tin.inside?(p, path) && path.each_with_index.all? { |c, i| to_segment(p[0], p[1], path[i - 1], c) >= MIN_GAP }
       end
-      rebuild(data, rim, inner).merge('sketch' => { 'points' => corners, 'bulges' => bulges, 'segment' => length })
+      # Ground that falls outside is remembered, so that it can come back.
+      left = known.reject { |p| taken[p] || Tin.inside?(p, path) }
+      rebuild(data, rim, inner, inside).merge('sketch' => { 'points' => corners, 'bulges' => bulges, 'segment' => length },
+                                              'around' => left, 'around_lines' => outside)
+    end
+
+    # Divides creases where they cross a closed path. Returns the pieces inside,
+    # those outside, and the crossings on each side.
+    def cut_creases(creases, path)
+      cuts = Array.new(path.size) { [] }
+      inside = []
+      outside = []
+      creases.each do |p, q|
+        length = SurveyMath.distance(p, q)
+        stops = [[0.0, p], [1.0, q]]
+        path.each_with_index do |a, i|
+          b = path[(i + 1) % path.size]
+          t = crossing(p, q, a, b)
+          next if t.nil? || t * length < MIN_GAP || (1 - t) * length < MIN_GAP
+          x = (0..2).map { |k| p[k] + (q[k] - p[k]) * t }
+          corner = [a, b].find { |c| SurveyMath.distance(c, x) < MIN_GAP }
+          cuts[i] << x unless corner
+          stops << [t, corner || x]
+        end
+        stops.sort_by(&:first).map(&:last).each_cons(2) do |u, v|
+          next if SurveyMath.distance(u, v) < 1e-9
+          middle = [(u[0] + v[0]) / 2.0, (u[1] + v[1]) / 2.0]
+          (Tin.inside?(middle, path) || on_path?(middle, path) ? inside : outside) << [u, v]
+        end
+      end
+      [inside, outside.select { |u, v| u.size > 2 && v.size > 2 }, cuts]
+    end
+
+    def on_path?(p, path)
+      path.each_with_index.any? { |c, i| to_segment(p[0], p[1], path[i - 1], c) < 0.002 }
+    end
+
+    # Where each side of a path needs points to follow the ground: at every edge of
+    # a simple one, at regular steps on a detailed one. Not along sides that stay.
+    def edges_across(data, path, ring, size)
+      edges = data['triangles'].flat_map { |a, b, c| [[a, b], [b, c], [c, a]] }.map(&:sort).uniq
+      step = Math.sqrt(SurveyMath.signed_area(path, [0.0] * path.size).abs / [size, 50].max)
+      path.each_index.map do |i|
+        a = path[i]
+        b = path[(i + 1) % path.size]
+        next [] if on_path?([(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0], ring)
+        if edges.size < 400
+          edges.map do |u, v|
+            t = crossing(a, b, data['points'][u], data['points'][v])
+            t && [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
+          end.compact
+        else
+          n = [(SurveyMath.distance(a, b) / step).ceil, 1].max
+          (1...n).map { |k| [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n] }
+        end
+      end
+    end
+
+    # Finds the height at a place: on the ground itself, or outside it on what is
+    # remembered of the ground around.
+    def height_around(points, triangles, ring, around)
+      wide = nil
+      lambda do |p|
+        near = around.empty? || Tin.inside?(p, ring)
+        next Tin.elevation_at(p[0], p[1], points, triangles) if near
+        wide ||= begin
+          Tin.surface(points + around)
+        rescue ArgumentError
+          [points, triangles]
+        end
+        Tin.elevation_at(p[0], p[1], *wide)
+      end
     end
 
     def check_outline(path)

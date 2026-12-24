@@ -10,6 +10,16 @@ module SiteSurveyTools
     class Watcher < Sketchup::ModelObserver
       def onTransactionCommit(model)
         ContourKeeper.check_soon(model)
+        Dialog.context_changed
+      end
+
+      # The window shows areas and volumes that these change as well.
+      def onTransactionUndo(_model)
+        Dialog.context_changed
+      end
+
+      def onTransactionRedo(_model)
+        Dialog.context_changed
       end
     end
 
@@ -51,15 +61,31 @@ module SiteSurveyTools
     def check(model)
       # Not only where the user is working: toposolids are at the top.
       groups = model.entities.grep(Sketchup::Group) # rubocop:disable SketchupSuggestions/ModelEntities
-      grounds = groups.select { |g| read(g, 'kind') == 'toposolid' && read(g, 'contours_pid') }
-      contours = groups.select { |g| read(g, 'owner_pid') }
+      grounds = groups.select { |g| read(g, 'kind') == 'toposolid' }
+      # Ground first: it may move or change, and its contours with it.
+      apply(model, 'Follow Property Line', grounds.map { |g| Follow.job_for(g) }.compact + twins(groups))
+      contours = model.entities.grep(Sketchup::Group).select { |g| read(g, 'owner_pid') } # rubocop:disable SketchupSuggestions/ModelEntities
       return if contours.empty?
-      jobs = grounds.map { |g| job_for(g, contours) }.compact
-      jobs += orphans(model, contours)
+      jobs = grounds.select { |g| read(g, 'contours_pid') }.map { |g| job_for(g, contours) }.compact
+      apply(model, 'Contours', jobs + orphans(model, contours))
+    end
+
+    # A copied subdivision becomes one of its own.
+    def twins(groups)
+      seen = {}
+      groups.select { |g| Builder.subdivision_box(g) }.map do |box|
+        id = read(box, 'id')
+        next (seen[id] = true) && nil unless seen[id]
+        -> { Builder.own_id(box) }
+      end.compact
+    end
+
+    # Does jobs as part of the step before.
+    def apply(model, name, jobs)
       return if jobs.empty?
       @busy = true
       begin
-        model.start_operation('Contours', true, false, true) # part of the step before
+        model.start_operation(name, true, false, true)
         jobs.each(&:call)
         model.commit_operation
       rescue StandardError
@@ -81,12 +107,21 @@ module SiteSurveyTools
       if read(own, 'owner_pid') != ground.persistent_id
         # A copy. Its contours were either copied along with it, or not.
         along = contours.find { |c| c != own && read(c, 'owner_pid') == read(own, 'owner_pid') && same?(c, ground) }
-        return -> { adopt(ground, along || own.copy) }
+        return -> { adopt(ground, along || copy_of(own)) }
       end
       at = read(own, 'at')
       at = at ? JSON.parse(at) : own.transformation.to_a
       return nil if close?(at, ground.transformation.to_a)
       -> { follow(ground, own, at) }
+    end
+
+    # Group#copy leaves out the name, the tag and the data of a group.
+    def copy_of(contours)
+      made = contours.copy
+      made.name = contours.name
+      made.layer = contours.layer
+      Looks.store(made, Looks.of(contours))
+      made
     end
 
     def adopt(ground, own)
