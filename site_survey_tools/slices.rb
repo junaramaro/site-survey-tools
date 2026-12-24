@@ -291,15 +291,20 @@ module SiteSurveyTools
 
     # Moves the lines, each parallel to itself, until every lot has its area. In the
     # order of cutting: what a line parts off is the sum of the lots that lie there,
-    # and later lines do not change that.
+    # and later lines do not change that. So each line is worked out by itself, in the
+    # lot it cuts.
     def share_out(plan, wanted)
       rest = rest_of(plan)[0]
-      done = []
-      plan['slices'].each_with_index do |s, i|
+      now = { plan['root'] => counterclockwise(plan['points'], plan['bulges']) }
+      done = plan['slices'].each_with_index.map do |s, i|
         later = plan['slices'].drop(i + 1)
         sides = [s['new'], s['of']].map { |id| [id, family(later, id)] }
         id, lots = sides.find { |_, list| !list.include?(rest) }
-        done = part_off(plan.merge('slices' => done + [s]), i, id, lots.inject(0.0) { |sum, n| sum + wanted[n] })['slices']
+        points, bulges = now[s['of']]
+        small = { 'points' => points, 'bulges' => bulges, 'root' => s['of'], 'slices' => [s] }
+        small = part_off(small, 0, id, lots.inject(0.0) { |sum, n| sum + wanted[n] })
+        evaluate(small)[0].each { |n, l| now[n] = [l['points'], l['bulges']] }
+        small['slices'][0]
       end
       out = checked(plan.merge('slices' => done))
       return out if evaluate(out)[0].all? { |n, l| (l['area'] - wanted[n]).abs < 0.002 }

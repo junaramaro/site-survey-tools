@@ -205,9 +205,9 @@ module SiteSurveyTools
         return @mesh if waiting.empty?
         @at = Hash.new { |h, k| h[k] = {} } # point => positions of its triangles
         @tris.each_with_index { |t, i| t.each { |v| @at[v][i] = true } }
-        8.times do
+        8.times do |round|
           changed = false
-          waiting.each { |i| changed = true if @tris[i] && fine?(@tris[i]) && improve(i) }
+          waiting.each { |i| changed = true if @tris[i] && fine?(@tris[i]) && improve(i, round > 1) }
           break unless changed
           waiting = @tris.each_index.select { |i| @tris[i] && fine?(@tris[i]) }
           break if waiting.empty?
@@ -222,12 +222,15 @@ module SiteSurveyTools
         lengths.min < SHORT || size(normal(t)) / lengths.max < LOW
       end
 
-      def improve(i)
+      # settle: two flat triangles can turn into each other for ever; then a corner
+      # moves by no more than the cutters grew.
+      def improve(i, settle = false)
         t = @tris[i]
         a, b = sides(t).min_by { |s| distance(*s) }
-        return merge(a, b) || merge(b, a) if distance(a, b) < SHORT
-        # Last resort: move a corner by no more than the cutters grew.
-        flip(i) || (distance(a, b) < GROW * 4 && (merge(a, b) || merge(b, a)))
+        close = -> { merge(a, b) || merge(b, a) }
+        return close.call if distance(a, b) < SHORT
+        near = distance(a, b) < GROW * 4
+        (settle && near && close.call) || flip(i) || (near && close.call)
       end
 
       # Moves point u onto v.

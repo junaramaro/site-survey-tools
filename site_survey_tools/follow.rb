@@ -11,8 +11,8 @@ module SiteSurveyTools
   #   'line' => place of the line, 'between' => place of the ground seen from it,
   #   'shape' => outline it was last given }
   # Ground that was sliced with its lots also has 'family' (the same for all its
-  # pieces), 'extent' (outline of them together) and 'whole' (it was the ground of
-  # the whole subdivision).
+  # pieces), 'extent' (outline of them together), 'base' (height of the underside,
+  # the same for all) and 'whole' (it was the ground of the whole subdivision).
   module Follow
     module_function
 
@@ -101,24 +101,33 @@ module SiteSurveyTools
     def catch_up(ground, link, line, between, shaped)
       target = line['place'] * between
       ground.transformation = target unless close?(target.to_a, ground.transformation.to_a)
-      reshape(ground, line['shape'], between) if shaped
+      reshape(ground, line['shape'], between, link['base']) if shaped
       write(ground, link.merge('line' => line['place'].to_a, 'between' => between.to_a, 'shape' => line['shape']))
     end
 
-    def reshape(ground, shape, between)
-      Builder.render_topo(ground, shaped_data(Builder.topo_data(ground), shape, between))
+    def reshape(ground, shape, between, base = nil)
+      Builder.render_topo(ground, shaped_data(Builder.topo_data(ground), shape, between, base))
     rescue ArgumentError => e # an outline the ground cannot take: leave it as it is
       Sketchup.status_text = "#{ground.name} could not follow: #{e.message}"
     end
 
-    def shaped_data(data, shape, between)
+    def shaped_data(data, shape, between, base = nil)
       outline = JSON.parse(shape)
       back = between.inverse
       corners = outline['points'].map do |p|
         q = Geom::Point3d.new(*p).transform(back)
         [q.x.to_f / Builder::M, q.y.to_f / Builder::M]
       end
-      TopoEdit.reshape(data, corners, outline['bulges'])
+      out = TopoEdit.reshape(data, corners, outline['bulges'])
+      return out unless base
+      # A slice leaves the underside where it was.
+      depth = out['points'].map { |p| p[2] }.min - base
+      depth > 0.05 ? out.merge('thickness' => depth) : out
+    end
+
+    # Height of the underside, before any cutting.
+    def base_of(data)
+      data['points'].map { |p| p[2] }.min - data['thickness']
     end
 
     # --- ground under lots that are sliced
@@ -163,7 +172,8 @@ module SiteSurveyTools
       need = lots.reject { |id, lot| taken.include?(id) || on.none? { |shape| covers?(shape, lot) } }
       return if need.empty? && (here.empty? || spare.empty?)
       sources = members.map { |g, l| [l['shape'], Builder.topo_data(g), g] }
-      more = { 'family' => family, 'extent' => extent, 'whole' => whole }
+      base = members.map { |_, l| l['base'] }.compact.first || base_of(sources[0][1])
+      more = { 'family' => family, 'extent' => extent, 'base' => base, 'whole' => whole }
       need.each do |id, lot|
         source = sources.find { |shape, _, _| shape && covers?(shape, lot) } || sources[0]
         ground, old = spare.shift
@@ -171,7 +181,7 @@ module SiteSurveyTools
           link(ground, lot)
           again(ground)
         else
-          ground = piece(source[2], source[1], lot)
+          ground = piece(source[2], source[1], lot, base)
           next unless ground
         end
         here << [ground, old]
@@ -182,9 +192,9 @@ module SiteSurveyTools
     end
 
     # A copy of ground with the outline of a lot, or nil if it cannot have that.
-    def piece(ground, data, lot)
+    def piece(ground, data, lot, base)
       between = Builder.world_of(lot).inverse * ground.transformation
-      shaped = shaped_data(data, lot.get_attribute(Builder::DICT, 'boundary'), between)
+      shaped = shaped_data(data, lot.get_attribute(Builder::DICT, 'boundary'), between, base)
       made = Builder.model.entities.add_group
       made.transformation = ground.transformation
       made.name = ground.name
@@ -208,12 +218,12 @@ module SiteSurveyTools
         next if only_whole && !whole
         if old['family']
           members.drop(1).each { |g, _| erase(g) }
-          reshape(ground, old['extent'], Geom::Transformation.new(old['between']))
+          reshape(ground, old['extent'], Geom::Transformation.new(old['between']), old['base'])
         end
         if line || (whole && !only_whole)
           link(ground, line || box)
         elsif old['family']
-          write(ground, old.merge('shape' => old['extent']).reject { |k, _| %w[family extent whole].include?(k) })
+          write(ground, old.merge('shape' => old['extent']).reject { |k, _| %w[family extent base whole].include?(k) })
         end
       end
     end

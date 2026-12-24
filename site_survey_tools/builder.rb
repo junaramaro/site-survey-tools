@@ -507,7 +507,7 @@ module SiteSurveyTools
         mesh.add_polygon(u[a], u[c], u[b])
       end
       rim.each { |a, b| mesh.add_polygon(t[a], u[a], u[b], t[b]) }
-      ents.add_faces_from_mesh(mesh, 0)
+      add_mesh(ents, mesh)
 
       grass = material('Survey Grass', [128, 160, 90])
       soil = material('Survey Soil', [140, 110, 80])
@@ -531,6 +531,12 @@ module SiteSurveyTools
       replace_contours(group, data)
     end
 
+    # Into empty entities. fill_from_mesh is some 20 times faster on big sites.
+    def add_mesh(ents, mesh)
+      made = ents.fill_from_mesh(mesh, true, 0)
+      ents.add_faces_from_mesh(mesh, 0) unless made && ents.size > 0
+    end
+
     # The same for a toposolid with voids: the ground, less what they cut.
     def render_cut_topo(group, data)
       data, mesh = Voids.cut(group, data)
@@ -545,7 +551,7 @@ module SiteSurveyTools
         kind[t.map { |v| place.call(*points[v].map { |c| c * M }) }.sort] = mesh['tags'][i]
       end
       ents = empty(group)
-      ents.add_faces_from_mesh(sheet, 0)
+      add_mesh(ents, sheet)
 
       grass = material('Survey Grass', [128, 160, 90])
       soil = material('Survey Soil', [140, 110, 80])
@@ -612,9 +618,7 @@ module SiteSurveyTools
         is_major = (level / interval).round % every == 0
         sub = contours.entities.add_group
         sub.name = "Contour #{format('%.2f', level)}"
-        segments.each do |a, b|
-          sub.entities.add_line(at.call(a), at.call(b))
-        end
+        Tin.chains(segments).each { |chain| sub.entities.add_edges(chain.map { |p| at.call(p) }) }
         sub.entities.add_text(format('%.2f', level), at.call(segments[segments.size / 2][0])) if is_major
         Looks.paint_contour(sub, look, is_major)
       end

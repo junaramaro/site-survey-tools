@@ -378,5 +378,30 @@ module SiteSurveyTools
       end
       result.keys.sort.each_with_object({}) { |k, h| h[k * interval] = result[k] }
     end
+
+    # Joins loose segments into long lines, which SketchUp draws much faster.
+    def chains(segments)
+      key = ->(p) { [(p[0] * 1e5).round, (p[1] * 1e5).round] }
+      ends = Hash.new { |h, k| h[k] = [] }
+      kept = segments.reject { |a, b| key.call(a) == key.call(b) }
+      kept.each_with_index { |s, i| s.each { |p| ends[key.call(p)] << i } }
+      used = {}
+      go_on = lambda do |chain|
+        loop do
+          at = key.call(chain.last)
+          i = ends[at].find { |k| !used[k] }
+          break unless i && ends[at].size == 2
+          used[i] = true
+          a, b = kept[i]
+          chain << (key.call(a) == at ? b : a)
+        end
+        chain
+      end
+      kept.each_with_index.map do |s, i|
+        next if used[i]
+        used[i] = true
+        go_on.call(go_on.call(s.dup).reverse)
+      end.compact
+    end
   end
 end
