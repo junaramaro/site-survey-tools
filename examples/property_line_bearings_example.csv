@@ -1,0 +1,6 @@
+Type,Bearing,Distance,Radius,Side,Measure
+Line,N 8 30 00 E,42.000,,,
+Line,S 81 30 00 E,25.000,,,
+Curve,S 36 30 00 E,14.142,10,R,Chord
+Line,S 8 30 00 W,30.500,,,
+Line,N 83 57 15 W,35.032,,,

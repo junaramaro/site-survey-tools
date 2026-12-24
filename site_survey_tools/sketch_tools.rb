@@ -1,0 +1,714 @@
+# encoding: UTF-8
+# frozen_string_literal: true
+
+# Viewport tools for drawing and shaping toposolids.
+module SiteSurveyTools
+  module Tools
+    # Draws an outline or a line, shape by shape. purpose:
+    #   'new'      the outline of a new toposolid
+    #   'split'    a crease in the ground
+    #   'contour'  a crease at one elevation
+    # The dialog can change the shape at any time; finishing is up to it too.
+    class SketchTool
+      PICKS = %w[pick_edges pick_line pick_face].freeze
+
+      class << self
+        attr_accessor :active
+      end
+
+      attr_reader :sketch, :purpose, :shape, :source, :group
+
+      def initialize(purpose, shape, settings, group = nil)
+        @purpose = purpose
+        @group = group
+        @sketch = Sketch.new('line', settings)
+        @source = nil # a picked face or property line, for its heights
+        @ip = Sketchup::InputPoint.new
+        @mouse = nil
+        change_shape(shape, settings)
+      end
+
+      def change_shape(shape, settings)
+        @shape = shape
+        @sketch.settings = settings
+        @sketch.shape = shape unless PICKS.include?(shape)
+        update_status
+      end
+
+      def activate
+        SketchTool.active = self
+        Dialog.tool_changed('sketch', @purpose)
+        resume(Sketchup.active_model.active_view)
+        tell
+      end
+
+      def resume(view)
+        update_status
+        view.invalidate
+      end
+
+      def suspend(view)
+        view.invalidate
+      end
+
+      def deactivate(view)
+        SketchTool.active = nil if SketchTool.active == self
+        Dialog.tool_changed(nil)
+        view.invalidate
+      end
+
+      def enableVCB?
+        true
+      end
+
+      HINTS = {
+        'line' => 'Click corner after corner, or type a length, or a length and bearing like 12.5; N 45 E.',
+        'rectangle' => 'Click two opposite corners, or type the size like 20,15 after the first.',
+        'turned' => 'Click the two ends of one side, then click for the depth.',
+        'polygon' => 'Click the centre, then click or type the radius.',
+        'circle' => 'Click the centre, then click or type the radius.',
+        'ellipse' => 'Click the centre, then the end of each axis.',
+        'arc' => 'Click the start, the end and then a point on the arc, or type its radius.',
+        'centre_arc' => 'Click the centre, the start and then the direction of the end.',
+        'tangent' => 'Click the end of the arc. It continues smoothly from the last side.',
+        'fillet' => 'Click near a corner to round it.',
+        'curve' => 'Click points along the curve. Double-click or press Enter to end it.',
+        'pick_edges' => 'Click an edge. Edges connected to it come along.',
+        'pick_line' => 'Click a property line or lot.',
+        'pick_face' => 'Click a face.'
+      }.freeze
+
+      def update_status
+        Sketchup.status_text = "#{HINTS[@shape]} Backspace: undo. Enter: finish. Esc: cancel."
+        Sketchup.vcb_label = { 'line' => 'Length (m)', 'rectangle' => 'Size (m)', 'turned' => 'Length (m)' }[@shape] || 'Radius (m)'
+        Sketchup.vcb_value = ''
+      end
+
+      # What the dialog shows about the sketch.
+      def tell
+        Dialog.sketch_changed(@sketch.info.merge('crosses' => !@sketch.crossings.empty?))
+      end
+
+      # --- places ------------------------------------------------------------------
+
+      # Sketch metres to model position. New ground is drawn in survey coordinates
+      # around the origin; on existing ground, in its own.
+      def world(p)
+        return Geom::Point3d.new(p[0] * Builder::M, p[1] * Builder::M, @height || 0.0) unless @group
+        z = @surface ? height_at(p) : 0.0
+        Geom::Point3d.new(p[0] * Builder::M, p[1] * Builder::M, (z + 0.02) * Builder::M).transform(@group.transformation)
+      end
+
+      attr_writer :height # of the drawing plane of new ground, model inches
+
+      # Ground heights are looked up often while drawing, so they are kept.
+      def height_at(p)
+        @heights ||= {}
+        @heights = {} if @heights.size > 5000
+        @heights[[p[0].round(2), p[1].round(2)]] ||= Tin.elevation_at(p[0], p[1], *@surface)
+      end
+
+      def ground
+        return unless @group
+        text = @group.get_attribute(Builder::DICT, 'topo')
+        return if text == @text
+        @text = text
+        data = Builder.topo_data(@group)
+        @surface = [data['points'], data['triangles']]
+        @heights = {}
+      end
+
+      def flat(point)
+        q = @group ? point.transform(@group.transformation.inverse) : point
+        [Tools.metres(q.x), Tools.metres(q.y)]
+      end
+
+      def place(view, x, y)
+        # A click near the first corner closes the outline.
+        first = @sketch.points.first
+        if first && !@sketch.closed && @sketch.points.size > 2
+          s = view.screen_coords(world(first))
+          return first.dup if Math.hypot(s.x - x, s.y - y) < PICK_PIXELS
+        end
+        @ip.pick(view, x, y)
+        return flat(@ip.position) if @group || (@ip.valid? && @ip.degrees_of_freedom < 2)
+        eye, dir = view.pickray(x, y)
+        return nil if dir.z.to_f.abs < 1e-6
+        t = ((@height || 0.0) - eye.z.to_f) / dir.z.to_f
+        flat(Geom::Point3d.new(eye.x.to_f + dir.x.to_f * t, eye.y.to_f + dir.y.to_f * t, 0))
+      end
+
+      # --- events --------------------------------------------------------------------
+
+      def attempt(view)
+        return view.model.select_tool(nil) if @group && !@group.valid?
+        ground
+        yield
+      rescue ArgumentError => e
+        @sketch.clicks.pop unless PICKS.include?(@shape)
+        Dialog.tell(e.message)
+      ensure
+        view.invalidate
+      end
+
+      def onMouseMove(_flags, x, y, view)
+        ground
+        if PICKS.include?(@shape)
+          @hover = under(view, x, y)
+        else
+          @mouse = place(view, x, y)
+          view.tooltip = @ip.tooltip
+          show_length
+        end
+        view.invalidate
+      end
+
+      def show_length
+        last = @sketch.clicks.last || @sketch.points.last
+        Sketchup.vcb_value = format('%.3f', SurveyMath.distance(last, @mouse)) if last && @mouse && @shape != 'fillet'
+      end
+
+      def onLButtonDown(_flags, x, y, view)
+        attempt(view) do
+          if PICKS.include?(@shape)
+            take(under(view, x, y))
+          else
+            p = place(view, x, y)
+            add(p) if p
+          end
+        end
+      end
+
+      def onLButtonDoubleClick(_flags, _x, _y, view)
+        attempt(view) do
+          @sketch.clicks.pop if @sketch.clicks.size > 1 && SurveyMath.distance(*@sketch.clicks.last(2)) < 1e-6
+          @sketch.finish_curve
+          tell
+        end
+      end
+
+      def add(p)
+        first = @sketch.points.first
+        if first && !@sketch.closed && @sketch.points.size > 2 && @sketch.clicks.empty? &&
+           @shape == 'line' && SurveyMath.distance(first, p) < 1e-6
+          @sketch.close
+        else
+          @sketch.click(p)
+        end
+        tell
+      end
+
+      def onReturn(view)
+        attempt(view) do
+          next tell if @sketch.finish_curve
+          Dialog.sketch_done
+        end
+      end
+
+      def onKeyDown(key, _repeat, _flags, view)
+        return false unless key == 8 # Backspace
+        @sketch.undo
+        tell
+        view.invalidate
+        true
+      end
+
+      def onCancel(reason, view)
+        return if reason == 2 # Undo
+        return view.model.select_tool(nil) if @sketch.empty? && @sketch.clicks.empty?
+        @sketch.clicks.empty? ? @sketch.clear : @sketch.clicks.clear
+        tell
+        view.invalidate
+      end
+
+      # Typed sizes.
+      def onUserText(text, view)
+        attempt(view) { add(typed(text.to_s.strip)) }
+      end
+
+      def typed(text)
+        from = @sketch.clicks.last || @sketch.points.last
+        raise ArgumentError, 'Click a point first' unless from
+        toward = @mouse || [from[0] + 1, from[1]]
+        parts = text.split(/\s*;\s*|\s*<\s*/)
+        if @shape == 'rectangle'
+          w, d = text.split(/\s*[;x]\s*|,\s*/i).map { |t| SurveyMath.number(t) }
+          raise ArgumentError, 'Type the size like 20,15' unless w && d && w > 0 && d > 0
+          return [from[0] + (toward[0] < from[0] ? -w : w), from[1] + (toward[1] < from[1] ? -d : d)]
+        end
+        size = SurveyMath.number(parts[0])
+        raise ArgumentError, "Not a length: #{text}" unless size && size > 0
+        return SurveyMath.offset(from, SurveyMath.parse_bearing(parts[1]), size) if parts[1]
+        return arc_point(size, toward) if @shape == 'arc' && @sketch.needed - @sketch.clicks.size == 1
+        far = SurveyMath.distance(from, toward)
+        raise ArgumentError, 'Point the mouse in a direction first' if far < 1e-6
+        [from[0] + (toward[0] - from[0]) / far * size, from[1] + (toward[1] - from[1]) / far * size]
+      end
+
+      # The middle of the arc with this radius, on the side of the mouse.
+      def arc_point(radius, toward)
+        a, b = [@sketch.points.last, *@sketch.clicks].compact.last(2)
+        half = SurveyMath.distance(a, b) / 2.0
+        raise ArgumentError, format('The radius must be at least %.3f m', half) if radius < half
+        rise = radius - Math.sqrt(radius * radius - half * half)
+        n = [-(b[1] - a[1]) / (2 * half), (b[0] - a[0]) / (2 * half)]
+        side = (toward[0] - a[0]) * n[0] + (toward[1] - a[1]) * n[1] < 0 ? -1 : 1
+        [(a[0] + b[0]) / 2.0 + n[0] * rise * side, (a[1] + b[1]) / 2.0 + n[1] * rise * side]
+      end
+
+      # --- picking from the model ------------------------------------------------------
+
+      # What the mouse is on: [entity, transformation] or nil.
+      def under(view, x, y)
+        helper = view.pick_helper
+        helper.do_pick(x, y, PICK_PIXELS)
+        (0...helper.count).each do |i|
+          path = helper.path_at(i)
+          tr = helper.transformation_at(i)
+          case @shape
+          when 'pick_line'
+            line = path.find { |e| e.is_a?(Sketchup::Group) && e.get_attribute(Builder::DICT, 'kind') == 'property_line' }
+            return [line, line.transformation] if line
+          when 'pick_face' then return [path.last, tr] if path.last.is_a?(Sketchup::Face)
+          else return [path.last, tr] if path.last.is_a?(Sketchup::Edge)
+          end
+        end
+        nil
+      end
+
+      def take(found)
+        return UI.beep unless found
+        entity, tr = found
+        case @shape
+        when 'pick_line'
+          raise ArgumentError, 'That property line does not close' unless entity.get_attribute(Builder::DICT, 'closed')
+          data = JSON.parse(entity.get_attribute(Builder::DICT, 'boundary'))
+          corners = data['points'].map { |p| Geom::Point3d.new(*p).transform(tr) }
+          mirrored = (tr.xaxis * tr.yaxis) % tr.zaxis < 0
+          @sketch.append(corners.map { |p| flat(p) }, mirrored ? data['bulges'].map { |b| -b } : data['bulges'], true)
+          @source = [corners]
+        when 'pick_face'
+          corners = entity.outer_loop.vertices.map { |v| v.position.transform(tr) }
+          raise ArgumentError, 'That face is upright' if entity.normal.z.to_f.abs < 1e-3 && tr.zaxis.z.to_f.abs > 0.999
+          @sketch.append(corners.map { |p| flat(p) }, [0.0] * corners.size, true)
+          @source = [corners]
+        else
+          points, closed = chain(entity)
+          points = points.map { |v| flat(v.position.transform(tr)) }
+          points = points.each_with_index.reject { |p, i| i > 0 && SurveyMath.distance(p, points[i - 1]) < 1e-4 }.map(&:first)
+          raise ArgumentError, 'That edge is upright' if points.size < 2
+          @sketch.append(points, [0.0] * (closed ? points.size : points.size - 1), closed)
+        end
+        tell
+      end
+
+      # The run of edges through one edge, up to where edges branch or end.
+      def chain(edge)
+        path = [edge.start, edge.end]
+        used = { edge => true }
+        2.times do
+          loop do
+            v = path.last
+            more = v.edges.reject { |e| used[e] }
+            break unless v.edges.size == 2 && more.size == 1
+            used[more[0]] = true
+            nxt = more[0].other_vertex(v)
+            return [path, true] if nxt == path.first
+            path << nxt
+          end
+          path.reverse!
+        end
+        [path, false]
+      end
+
+      # --- drawing -----------------------------------------------------------------------
+
+      def getExtents
+        box = Geom::BoundingBox.new
+        box.add(@group.bounds) if @group && @group.valid?
+        @sketch.points.each { |p| box.add(world(p)) }
+        box.add(world(@mouse)) if @mouse
+        box
+      end
+
+      def draw(view)
+        return if @group && !@group.valid?
+        view.line_width = 3
+        points = @sketch.points
+        if points.size > 1
+          line = SurveyMath.outline(points, @sketch.bulges, @sketch.closed).map { |p| world(p) }
+          line << line[0] if @sketch.closed
+          view.drawing_color = 'blue'
+          view.draw(GL_LINE_STRIP, line)
+        end
+        view.draw_points(points.map { |p| world(p) }, 7, 2, 'blue') unless points.empty?
+        draw_trial(view)
+        bad = @sketch.crossings
+        view.draw_points(bad.map { |p| world(p) }, 14, 4, 'red') unless bad.empty?
+        draw_hover(view) if @hover && @hover[0].valid?
+        @ip.draw(view) if @ip.valid? && !PICKS.include?(@shape)
+      end
+
+      def draw_trial(view)
+        return if @mouse.nil? || PICKS.include?(@shape) || @sketch.closed || @shape == 'fillet'
+        part = begin
+          @sketch.trial(@mouse)
+        rescue ArgumentError
+          nil
+        end
+        return unless part && part['points'].size > 1
+        line = SurveyMath.outline(part['points'], part['bulges'], part['closed']).map { |p| world(p) }
+        line << line[0] if part['closed']
+        view.drawing_color = 'orange'
+        view.draw(GL_LINE_STRIP, line)
+      end
+
+      def draw_hover(view)
+        entity, tr = @hover
+        points = case entity
+                 when Sketchup::Edge then [entity.start, entity.end].map { |v| v.position.transform(tr) }
+                 when Sketchup::Face
+                   loop = entity.outer_loop.vertices.map { |v| v.position.transform(tr) }
+                   loop + [loop[0]]
+                 else
+                   line = JSON.parse(entity.get_attribute(Builder::DICT, 'outline')).map { |p| Geom::Point3d.new(*p).transform(tr) }
+                   line + [line[0]]
+                 end
+        view.line_width = 5
+        view.drawing_color = 'orange'
+        view.draw(GL_LINE_STRIP, points)
+      end
+    end
+
+    # Moves, adds and removes corners of the outline of a toposolid.
+    class EditOutline
+      attr_reader :corners, :bulges, :chosen
+
+      def initialize(group)
+        @group = group
+        read
+      end
+
+      def read
+        @text = @group.get_attribute(Builder::DICT, 'topo')
+        @data = Builder.topo_data(@group)
+        @heights = {}
+        sketch = TopoEdit.sketch_of(@data)
+        @corners = sketch['points'].map { |p| p.map(&:to_f) }
+        @bulges = sketch['bulges'].map(&:to_f)
+        @hover = @chosen = @drag = nil
+      end
+
+      def activate
+        Dialog.tool_changed('edit_outline')
+        resume(Sketchup.active_model.active_view)
+      end
+
+      def resume(view)
+        Sketchup.status_text = 'Drag a corner. Click the middle of a side to add one. Click a corner and press Delete to take it away. Esc to finish.'
+        Sketchup.vcb_label = 'Move by E,N (m)'
+        view.invalidate
+      end
+
+      def suspend(view)
+        view.invalidate
+      end
+
+      def deactivate(view)
+        Dialog.tool_changed(nil)
+        view.invalidate
+      end
+
+      def enableVCB?
+        true
+      end
+
+      # Looked up for every corner while the mouse moves, so they are kept.
+      def height(p)
+        @heights = {} if @heights.size > 5000
+        @heights[[p[0].round(2), p[1].round(2)]] ||= Tin.elevation_at(p[0], p[1], @data['points'], @data['triangles'])
+      end
+
+      def world(p)
+        Geom::Point3d.new(p[0] * Builder::M, p[1] * Builder::M, (height(p) + 0.02) * Builder::M).transform(@group.transformation)
+      end
+
+      def middle(i)
+        line = SurveyMath.segment_points(@corners[i], @corners[(i + 1) % @corners.size], @bulges[i])
+        return line[line.size / 2] if line.size > 2
+        [(line[0][0] + line[1][0]) / 2.0, (line[0][1] + line[1][1]) / 2.0]
+      end
+
+      # [:corner, i], [:side, i] or nil
+      def under(view, x, y)
+        near = ->(p) { s = view.screen_coords(world(p)); Math.hypot(s.x - x, s.y - y) }
+        i = @corners.each_index.min_by { |k| near.call(@corners[k]) }
+        return [:corner, i] if near.call(@corners[i]) < PICK_PIXELS
+        i = @corners.each_index.min_by { |k| near.call(middle(k)) }
+        near.call(middle(i)) < PICK_PIXELS ? [:side, i] : nil
+      end
+
+      # Position on the level plane through a corner.
+      def on_plane(view, x, y, corner)
+        eye, dir = view.pickray(x, y)
+        back = @group.transformation.inverse
+        a = eye.transform(back)
+        b = eye.offset(dir, 1000.0).transform(back)
+        drop = b.z.to_f - a.z.to_f
+        return nil if drop.abs < 1e-6
+        t = (height(corner) * Builder::M - a.z.to_f) / drop
+        [Tools.metres(a.x.to_f + (b.x.to_f - a.x.to_f) * t), Tools.metres(a.y.to_f + (b.y.to_f - a.y.to_f) * t)]
+      end
+
+      def onMouseMove(_flags, x, y, view)
+        return view.model.select_tool(nil) unless @group.valid?
+        read if @group.get_attribute(Builder::DICT, 'topo') != @text # after Undo
+        if @drag
+          p = on_plane(view, x, y, @start)
+          @corners[@drag] = p if p
+        else
+          @hover = under(view, x, y)
+        end
+        view.invalidate
+      end
+
+      def onLButtonDown(_flags, x, y, view)
+        kind, i = under(view, x, y)
+        return @chosen = nil unless kind
+        if kind == :side
+          raise_line = @bulges[i]
+          if raise_line.abs > 1e-9 # dividing an arc gives two arcs of the same circle
+            half = Math.tan(Math.atan(raise_line) / 2.0)
+            @corners.insert(i + 1, middle(i))
+            @bulges[i, 1] = [half, half]
+          else
+            @corners.insert(i + 1, middle(i))
+            @bulges.insert(i, 0.0)
+          end
+          i += 1
+        end
+        @chosen = @drag = i
+        @start = @corners[i].dup
+        view.invalidate
+      end
+
+      def onLButtonUp(_flags, _x, _y, view)
+        moved = @drag && SurveyMath.distance(@start, @corners[@drag]) > 1e-4
+        @drag = nil
+        apply(view) if moved
+      end
+
+      def onUserText(text, view)
+        e, n = text.to_s.split(/\s*;\s*|,\s*/).map { |t| SurveyMath.number(t) }
+        return Dialog.tell('Click a corner first') unless @chosen
+        return Dialog.tell('Type the move like 2.5,-1') unless e && n
+        @corners[@chosen] = [@corners[@chosen][0] + e, @corners[@chosen][1] + n]
+        apply(view)
+      end
+
+      def onKeyDown(key, _repeat, _flags, view)
+        return false unless [46, 8].include?(key) && @chosen # Delete, Backspace
+        if @corners.size < 4
+          Dialog.tell('The outline needs at least 3 corners')
+        else
+          # The sides on both sides of the corner become one straight side.
+          i = @chosen
+          @corners.delete_at(i)
+          @bulges[i - 1] = 0.0
+          @bulges.delete_at(i)
+          @chosen = nil
+          apply(view)
+        end
+        true
+      end
+
+      def apply(view)
+        chosen = @chosen && @corners[@chosen]
+        Actions.change_ground(@group, 'Edit Outline') { |data| TopoEdit.reshape(data, @corners, @bulges) }
+        read
+        @chosen = @corners.index(chosen)
+      rescue ArgumentError => e
+        read
+        Dialog.tell(e.message)
+      ensure
+        view.invalidate
+      end
+
+      def onCancel(reason, view)
+        return if reason == 2 # Undo
+        return view.model.select_tool(nil) unless @drag
+        @corners[@drag] = @start
+        @drag = nil
+        view.invalidate
+      end
+
+      def getExtents
+        box = Geom::BoundingBox.new
+        return box unless @group.valid?
+        box.add(@group.bounds)
+        @corners.each { |p| box.add(world(p)) }
+        box
+      end
+
+      def draw(view)
+        return unless @group.valid?
+        line = SurveyMath.outline(@corners, @bulges, true).map { |p| world(p) }
+        view.line_width = 3
+        view.drawing_color = 'blue'
+        view.draw(GL_LINE_STRIP, line + [line[0]])
+        view.draw_points(@corners.each_index.map { |i| world(middle(i)) }, 6, 1, 'gray')
+        view.draw_points(@corners.map { |p| world(p) }, 10, 2, 'blue')
+        view.draw_points([world(@corners[@chosen])], 13, 2, 'red') if @chosen
+        return unless @hover
+        spot = @hover[0] == :corner ? @corners[@hover[1]] : middle(@hover[1])
+        view.draw_points([world(spot)], 13, 2, 'orange') if spot
+      end
+    end
+
+    # Click the two ends of a slope arrow on the ground.
+    class SlopeArrow
+      def initialize(group, &done)
+        @group = group
+        @done = done
+        @ip = Sketchup::InputPoint.new
+      end
+
+      def activate
+        Dialog.tool_changed('slope')
+        resume(Sketchup.active_model.active_view)
+      end
+
+      def resume(view)
+        Sketchup.status_text = @first ? 'Click where the slope ends.' : 'Click where the slope starts.'
+        view.invalidate
+      end
+
+      def suspend(view)
+        view.invalidate
+      end
+
+      def deactivate(view)
+        Dialog.tool_changed(nil)
+        view.invalidate
+      end
+
+      def onMouseMove(_flags, x, y, view)
+        @ip.pick(view, x, y)
+        view.tooltip = @ip.tooltip
+        view.invalidate
+      end
+
+      def onLButtonDown(_flags, x, y, view)
+        return view.model.select_tool(nil) unless @group.valid?
+        @ip.pick(view, x, y)
+        unless @first
+          @first = @ip.position
+          return resume(view)
+        end
+        ends = [@first, @ip.position].map do |p|
+          q = p.transform(@group.transformation.inverse)
+          [Tools.metres(q.x), Tools.metres(q.y)]
+        end
+        @done.call(*ends)
+        view.model.select_tool(nil)
+      rescue ArgumentError => e
+        @first = nil
+        resume(view)
+        Dialog.tell(e.message)
+      end
+
+      def onCancel(reason, view)
+        return if reason == 2 # Undo
+        return view.model.select_tool(nil) unless @first
+        @first = nil
+        resume(view)
+      end
+
+      def getExtents
+        box = Geom::BoundingBox.new
+        box.add(@group.bounds) if @group.valid?
+        box
+      end
+
+      def draw(view)
+        @ip.draw(view) if @ip.valid?
+        return unless @first && @ip.valid?
+        view.line_width = 4
+        view.drawing_color = 'orange'
+        view.draw(GL_LINES, [@first, @ip.position])
+      end
+    end
+
+    # Click edges or faces, such as those of a slab, that the ground must meet.
+    class PickSupport < SketchTool
+      def initialize(group, &done)
+        @done = done
+        super('support', 'pick_face', {}, group)
+      end
+
+      def change_shape(*) end
+
+      def activate
+        Dialog.tool_changed('support')
+        resume(Sketchup.active_model.active_view)
+      end
+
+      def resume(view)
+        Sketchup.status_text = 'Click a face or an edge, such as the underside of a slab. The ground follows it. Esc to finish.'
+        view.invalidate
+      end
+
+      def deactivate(view)
+        Dialog.tool_changed(nil)
+        view.invalidate
+      end
+
+      def under(view, x, y)
+        helper = view.pick_helper
+        helper.do_pick(x, y, PICK_PIXELS)
+        (0...helper.count).each do |i|
+          path = helper.path_at(i)
+          next if path.include?(@group)
+          return [path.last, helper.transformation_at(i)] if path.last.is_a?(Sketchup::Face) || path.last.is_a?(Sketchup::Edge)
+        end
+        nil
+      end
+
+      def onMouseMove(_flags, x, y, view)
+        @hover = under(view, x, y)
+        view.invalidate
+      end
+
+      def onLButtonDown(_flags, x, y, view)
+        attempt(view) do
+          found = under(view, x, y)
+          next UI.beep unless found
+          entity, tr = found
+          points = (entity.is_a?(Sketchup::Face) ? entity.outer_loop.vertices : [entity.start, entity.end]).map do |v|
+            p = v.position.transform(tr).transform(@group.transformation.inverse)
+            [Tools.metres(p.x), Tools.metres(p.y), Tools.metres(p.z)]
+          end
+          @done.call(points, entity.is_a?(Sketchup::Face))
+        end
+      end
+
+      def onReturn(view)
+        view.model.select_tool(nil)
+      end
+
+      def onCancel(reason, view)
+        view.model.select_tool(nil) unless reason == 2
+      end
+
+      def getExtents
+        box = Geom::BoundingBox.new
+        box.add(@group.bounds) if @group.valid?
+        box
+      end
+
+      def draw(view)
+        draw_hover(view) if @hover && @hover[0].valid?
+      end
+    end
+  end
+end

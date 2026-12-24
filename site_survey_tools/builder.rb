@@ -1,0 +1,722 @@
+# encoding: UTF-8
+# frozen_string_literal: true
+
+# Creates SketchUp geometry. Survey coordinates are metres; SketchUp uses inches.
+require 'json'
+
+module SiteSurveyTools
+  module Builder
+    DICT = 'SiteSurveyTools'.freeze
+    M = 1.0 / 0.0254 # inches per metre
+
+    module_function
+
+    def model
+      Sketchup.active_model
+    end
+
+    # --- survey origin -------------------------------------------------------
+
+    def origin
+      e = model.get_attribute(DICT, 'origin_e')
+      n = model.get_attribute(DICT, 'origin_n')
+      e && n ? [e, n] : nil
+    end
+
+    # Elevation (metres) of height 0 in the model.
+    def origin_z
+      model.get_attribute(DICT, 'origin_z') || 0.0
+    end
+
+    # Without z, the elevation stays as it is.
+    def set_origin(e, n, z = nil)
+      model.set_attribute(DICT, 'origin_z', z.to_f) if z
+      model.set_attribute(DICT, 'origin_e', e.to_f)
+      model.set_attribute(DICT, 'origin_n', n.to_f)
+    end
+
+    def clear_origin
+      dict = model.attribute_dictionary(DICT)
+      return unless dict
+      dict.delete_key('origin_e')
+      dict.delete_key('origin_n')
+      dict.delete_key('origin_z')
+      dict.delete_key('reference')
+    end
+
+    # Gives a point of the model (inches) its real-world easting, northing and,
+    # if given, elevation.
+    # The model stays where it is; the point is remembered.
+    def set_coordinates_at(point, e, n, z = nil)
+      set_origin(e - point.x.to_f / M, n - point.y.to_f / M, z && z - point.z.to_f / M)
+      model.set_attribute(DICT, 'reference', JSON.generate([point.x.to_f, point.y.to_f, point.z.to_f]))
+    end
+
+    # The remembered point, or nil.
+    def reference_point
+      text = model.get_attribute(DICT, 'reference')
+      text ? Geom::Point3d.new(*JSON.parse(text)) : nil
+    end
+
+    FAR = 10_000.0 # metres; SketchUp's display starts to clip and flicker beyond
+
+    # A warning if the entity is far from the SketchUp origin, or nil.
+    def far_note(entity)
+      c = entity.bounds.center
+      distance = Math.hypot(c.x.to_f, c.y.to_f) / M
+      return nil if distance < FAR
+      format('Warning: this is %.0f km from the SketchUp origin, which can cause clipping. ' \
+             'On the Coordinates tab, give a point near the SketchUp origin coordinates close to your site, then create it again.',
+             distance / 1000.0)
+    end
+
+    # The first large coordinate imported becomes the origin. Small, local
+    # coordinates are drawn where they are. So is anything read from the model
+    # itself (in_place), however far away: it must stay on top of its source.
+    def ensure_origin(point, in_place = false)
+      return origin if origin
+      far = !in_place && (point[0].abs > 1000 || point[1].abs > 1000)
+      set_origin(far ? point[0].floor : 0.0, far ? point[1].floor : 0.0)
+      origin
+    end
+
+    def to_model(e, n, z = origin_z)
+      o = origin || [0.0, 0.0]
+      Geom::Point3d.new((e - o[0]) * M, (n - o[1]) * M, (z - origin_z) * M)
+    end
+
+    def to_survey(pt)
+      o = origin || [0.0, 0.0]
+      [pt.x.to_f / M + o[0], pt.y.to_f / M + o[1], pt.z.to_f / M + origin_z]
+    end
+
+    # Model height in inches <=> elevation in metres.
+    def height_of(elevation)
+      (elevation - origin_z) * M
+    end
+
+    def elevation_of(height)
+      height.to_f / M + origin_z
+    end
+
+    def operation(name)
+      model.start_operation(name, true)
+      result = yield
+      model.commit_operation
+      result
+    rescue StandardError
+      model.abort_operation
+      raise
+    end
+
+    def tag(name, rgb)
+      existing = model.layers[name]
+      return existing if existing
+      layer = model.layers.add(name)
+      layer.color = Sketchup::Color.new(*rgb) if layer.respond_to?(:color=)
+      layer
+    end
+
+    def material(name, rgb)
+      existing = model.materials[name]
+      return existing if existing
+      mat = model.materials.add(name)
+      mat.color = Sketchup::Color.new(*rgb)
+      mat
+    end
+
+    # --- property lines ------------------------------------------------------
+
+    # boundary: { 'points' => [[e, n]], 'bulges' => [], 'closed' => bool, 'tie' => [[e, n]] }
+    #           'in_place' => true when it was read from the model
+    # options:  'labels', 'text_height' (m), 'elevation' (m), 'name'
+    #           'group' => redraw inside this group, 'entities' => where to add it
+    def property_line(boundary, options = {})
+      points = boundary['points']
+      bulges = boundary['bulges']
+      closed = boundary['closed']
+      raise ArgumentError, 'Need at least 2 corners' if points.size < 2
+
+      z = SurveyMath.field(options['elevation'], 'Elevation', origin_z) # blank: height 0 in the model
+      perimeter = SurveyMath.perimeter(points, bulges, closed)
+      area = closed ? SurveyMath.signed_area(points, bulges).abs : nil
+      height = SurveyMath.field(options['text_height'], 'Text height', 0.0)
+      height = [[perimeter / 180.0, 0.15].max, 5.0].min if height <= 0
+
+      ensure_origin(points.first, boundary['in_place'])
+      group = options['group']
+      if group
+        group.entities.clear!
+      else
+        group = (options['entities'] || model.active_entities).add_group
+        group.layer = tag('Survey - Property Line', [200, 30, 30])
+      end
+      group.name = options['name'].to_s.empty? ? 'Property Line' : options['name']
+      ents = group.entities
+      red = material('Survey Property Red', [200, 30, 30])
+
+      count = closed ? points.size : points.size - 1
+      count.times do |i|
+        a = points[i]
+        b = points[(i + 1) % points.size]
+        pts = SurveyMath.segment_points(a, b, bulges[i] || 0.0).map { |p| to_model(p[0], p[1], z) }
+        edges = pts.size == 2 ? [ents.add_line(pts[0], pts[1])] : ents.add_curve(pts)
+        edges.compact.each { |edge| edge.material = red }
+      end
+
+      tie = boundary['tie'] || []
+      tie.each_cons(2) do |a, b|
+        line = ents.add_cline(to_model(a[0], a[1], z), to_model(b[0], b[1], z))
+        line.stipple = '-.-' if line
+      end
+      points.each { |p| ents.add_cpoint(to_model(p[0], p[1], z)) }
+
+      add_labels(ents, points, bulges, closed, height, z, options) unless options['labels'] == false
+
+      outline = SurveyMath.outline(points, bulges, closed).map do |p|
+        q = to_model(p[0], p[1], z)
+        [q.x.to_f, q.y.to_f, q.z.to_f]
+      end
+      group.set_attribute(DICT, 'kind', 'property_line')
+      group.set_attribute(DICT, 'closed', closed)
+      group.set_attribute(DICT, 'outline', JSON.generate(outline))
+      corners = points.map do |p|
+        q = to_model(p[0], p[1], z)
+        [q.x.to_f, q.y.to_f, q.z.to_f]
+      end
+      group.set_attribute(DICT, 'boundary', JSON.generate({ 'points' => corners, 'bulges' => bulges }))
+      group.set_attribute(DICT, 'area_m2', area) if area
+      group.set_attribute(DICT, 'perimeter_m', perimeter)
+      group
+    end
+
+    # options: 'labels_inside' puts side labels inside the lot (so neighbouring
+    # lots do not overlap) and omits corner numbers; 'title' prefixes the area.
+    def add_labels(ents, points, bulges, closed, height, z, options = {})
+      inside = options['labels_inside']
+      ccw = SurveyMath.signed_area(points, bulges) >= 0
+      ccw = !ccw if inside
+      count = closed ? points.size : points.size - 1
+      count.times do |i|
+        a = points[i]
+        b = points[(i + 1) % points.size]
+        bulge = bulges[i] || 0.0
+        chord = SurveyMath.distance(a, b)
+        next if chord < 1e-6
+        az = SurveyMath.azimuth(a, b)
+        curved = bulge.abs >= 1e-9
+        lines = ["#{SurveyMath.format_bearing(az)}   #{format('%.2f', chord)} m"]
+        mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0]
+        if curved
+          radius = SurveyMath.arc_radius(a, b, bulge)
+          lines = [format('R=%.2f  L=%.2f', radius, SurveyMath.segment_length(a, b, bulge)), "CH #{lines[0]}"]
+          seg = SurveyMath.segment_points(a, b, bulge, SurveyMath.sweep(bulge).abs * 45.0 / Math::PI)
+          mid = seg[seg.size / 2]
+        end
+        # Shrink labels that are longer than their side.
+        longest = lines.map(&:length).max
+        h = [height, [chord / (longest * 0.65), height * 0.4].max].min
+        gap = height * 1.3
+        # Inside a curve, its ends bend towards the text: move in by as much.
+        if curved && ccw != (bulge > 0)
+          half = [longest * 0.65 * h / 2.0 + h, radius].min
+          gap += radius - Math.sqrt(radius * radius - half * half)
+        end
+        angle = (90.0 - az) % 360.0
+        angle -= 180.0 if angle > 90.0 && angle <= 270.0
+        lines.each_with_index do |line, k|
+          # Outward is to the right of travel on a counter-clockwise boundary.
+          out = SurveyMath.offset(mid, az + (ccw ? 90.0 : -90.0), gap + k * h * 1.6)
+          add_label(ents, line, to_model(out[0], out[1], z), h, angle)
+        end
+      end
+
+      middle = centroid(points)
+      points.each_with_index do |p, i|
+        break if inside
+        d = SurveyMath.distance(middle, p)
+        at = d > 1e-6 ? SurveyMath.offset(p, SurveyMath.azimuth(middle, p), height * 2.2) : p
+        add_label(ents, (i + 1).to_s, to_model(at[0], at[1], z), height, 0.0)
+      end
+
+      return unless closed
+      area = SurveyMath.signed_area(points, bulges).abs
+      text = "AREA = #{format('%.2f', area)} sq.m"
+      text += "  (#{format('%.4f', area / 10_000.0)} ha)" if area >= 10_000
+      size = height * 1.4
+      if options['title']
+        above = [middle[0], middle[1] + size * 1.8]
+        add_label(ents, options['title'], to_model(above[0], above[1], z), size, 0.0)
+      end
+      add_label(ents, text, to_model(middle[0], middle[1], z), size, 0.0)
+    end
+
+    def centroid(points)
+      [points.inject(0.0) { |s, p| s + p[0] } / points.size,
+       points.inject(0.0) { |s, p| s + p[1] } / points.size]
+    end
+
+    # Flat 3D text centred on position, rotated by angle degrees.
+    def add_label(ents, text, position, height_m, angle)
+      g = ents.add_group
+      g.entities.add_3d_text(text, TextAlignLeft, 'Arial', false, false, height_m * M, 0.0, 0.0, true, 0.0)
+      if g.entities.size.zero?
+        g.erase!
+        return
+      end
+      black = material('Survey Label', [30, 30, 30])
+      g.material = black
+      c = g.bounds.center
+      move = Geom::Transformation.translation(Geom::Vector3d.new(position.x - c.x, position.y - c.y, position.z - c.z))
+      turn = Geom::Transformation.rotation(position, Z_AXIS, angle * Math::PI / 180.0)
+      g.transform!(turn * move)
+      g.layer = tag('Survey - Labels', [30, 30, 30])
+    end
+
+    # --- toposolid -----------------------------------------------------------
+
+    # points: [[e, n, z]] metres. boundary: optional [[e, n]].
+    # options: 'thickness' (m), 'contour_interval' (m), 'major_every', 'name',
+    #          'in_place' (true when the points were read from the model)
+    def toposolid(points, boundary = nil, options = {})
+      raise ArgumentError, 'Too many points (over 30000). Thin the data first.' if points.size > 30_000
+      thickness = SurveyMath.field(options['thickness'], 'Thickness', 1.0)
+      thickness = 1.0 if thickness <= 0
+
+      interval = SurveyMath.field(options['contour_interval'], 'Contour interval', 0.0)
+      major = SurveyMath.field(options['major_every'], 'Major every', 5).to_i
+
+      o = ensure_origin(points.first, options['in_place'])
+      pts, tris = Tin.compact(*Tin.surface(points, boundary))
+      local = pts.map { |e, n, z| [e - o[0], n - o[1], z - origin_z] }
+      data = { 'points' => local, 'triangles' => tris, 'thickness' => thickness,
+               'contour_interval' => interval, 'major_every' => major,
+               'original' => { 'points' => local, 'triangles' => tris } }
+
+      group = model.active_entities.add_group
+      group.name = options['name'].to_s.empty? ? 'Toposolid' : options['name']
+      group.layer = tag('Survey - Topo', [90, 140, 60])
+      contour_group = render_topo(group, data)
+
+      zs = pts.map { |p| p[2] }
+      { 'group' => group, 'contours' => contour_group, 'points' => local.size,
+        'triangles' => tris.size, 'min_z' => zs.min, 'max_z' => zs.max }
+    end
+
+    # A toposolid from a drawn outline. corners: [[x, y]] in metres from the
+    # SketchUp origin. The block gives the height (metres in the model) at a place.
+    def drawn_toposolid(corners, bulges, options = {}, &height)
+      thickness = SurveyMath.field(options['thickness'], 'Thickness', 1.0)
+      raise ArgumentError, 'Thickness must be more than 0' unless thickness > 0
+      length = SurveyMath.field(options['segment'], 'Curve segment length')
+      made = TopoEdit.flat(corners, bulges, length && length > 0 ? length : nil, &height)
+      data = made.merge('thickness' => thickness,
+                        'contour_interval' => SurveyMath.field(options['contour_interval'], 'Contour interval', 0.0),
+                        'major_every' => SurveyMath.field(options['major_every'], 'Major every', 5).to_i, 'original' => made)
+      group = model.active_entities.add_group
+      group.name = options['name'].to_s.empty? ? 'Toposolid' : options['name']
+      group.layer = tag('Survey - Topo', [90, 140, 60])
+      render_topo(group, data)
+      group
+    end
+
+    # Replaces the geometry of a toposolid group with the shape in data
+    # (points in metres, in the group's own coordinates). Returns the contour group.
+    def render_topo(group, data)
+      return render_cut_topo(group, data) unless (data['voids'] || []).empty?
+      pts = data['points']
+      tris = data['triangles']
+      base = pts.map { |p| p[2] }.min - data['thickness']
+      top = pts.map { |p| Geom::Point3d.new(p[0] * M, p[1] * M, p[2] * M) }
+      bottom = pts.map { |p| Geom::Point3d.new(p[0] * M, p[1] * M, base * M) }
+
+      ents = group.entities
+      ents.clear!
+      rim = Tin.rim_edges(tris)
+      mesh = Geom::PolygonMesh.new(pts.size * 2, tris.size * 2 + rim.size)
+      # Adding each point once and using its number is much faster on big sites.
+      t = top.map { |p| mesh.add_point(p) }
+      u = bottom.map { |p| mesh.add_point(p) }
+      tris.each do |a, b, c|
+        mesh.add_polygon(t[a], t[b], t[c])
+        mesh.add_polygon(u[a], u[c], u[b])
+      end
+      rim.each { |a, b| mesh.add_polygon(t[a], u[a], u[b], t[b]) }
+      ents.add_faces_from_mesh(mesh, 0)
+
+      grass = material('Survey Grass', [128, 160, 90])
+      soil = material('Survey Soil', [140, 110, 80])
+      ents.grep(Sketchup::Face).each do |face|
+        face.material = face.normal.z > 0.001 ? grass : soil
+      end
+      ents.grep(Sketchup::Edge).each do |edge|
+        faces = edge.faces
+        next unless faces.size == 2
+        a = faces[0].normal.z
+        b = faces[1].normal.z
+        if (a > 0.001 && b > 0.001) || (a < -0.999 && b < -0.999)
+          edge.soft = true
+          edge.smooth = true
+        end
+      end
+
+      group.set_attribute(DICT, 'kind', 'toposolid')
+      group.set_attribute(DICT, 'thickness_m', data['thickness'])
+      group.set_attribute(DICT, 'topo', JSON.generate(data))
+      replace_contours(group, data)
+    end
+
+    # The same for a toposolid with voids: the ground, less what they cut.
+    def render_cut_topo(group, data)
+      data, mesh = Voids.cut(group, data)
+      points = mesh['points']
+      sheet = Geom::PolygonMesh.new(points.size, mesh['triangles'].size)
+      number = points.map { |p| sheet.add_point(Geom::Point3d.new(p[0] * M, p[1] * M, p[2] * M)) }
+      kind = {}
+      place = ->(x, y, z) { [(x * 50).round, (y * 50).round, (z * 50).round] }
+      mesh['triangles'].each_with_index do |t, i|
+        next if t.map { |v| number[v] }.uniq.size < 3
+        sheet.add_polygon(t.map { |v| number[v] })
+        kind[t.map { |v| place.call(*points[v].map { |c| c * M }) }.sort] = mesh['tags'][i]
+      end
+      ents = group.entities
+      ents.clear!
+      ents.add_faces_from_mesh(sheet, 0)
+
+      grass = material('Survey Grass', [128, 160, 90])
+      soil = material('Survey Soil', [140, 110, 80])
+      dug = material('Survey Excavation', [166, 132, 96])
+      tags = {}
+      ents.grep(Sketchup::Face).each do |face|
+        corners = face.vertices.map(&:position).map { |p| place.call(p.x.to_f, p.y.to_f, p.z.to_f) }
+        tag = kind.fetch(corners.sort) { face.normal.z > 0.001 ? :top : :side }
+        tags[face.entityID] = tag
+        face.material = { top: grass, side: soil }[tag] || dug
+      end
+      ents.grep(Sketchup::Edge).each do |edge|
+        faces = edge.faces
+        next unless faces.size == 2 && tags[faces[0].entityID] == tags[faces[1].entityID]
+        m = faces[0].normal
+        n = faces[1].normal
+        next unless tags[faces[0].entityID] == :top || m.x * n.x + m.y * n.y + m.z * n.z > 0.99995
+        edge.soft = true
+        edge.smooth = true
+      end
+
+      group.set_attribute(DICT, 'kind', 'toposolid')
+      group.set_attribute(DICT, 'thickness_m', data['thickness'])
+      group.set_attribute(DICT, 'topo', JSON.generate(data))
+      top = mesh['triangles'].each_with_index.select { |_, i| mesh['tags'][i] == :top }.map(&:first)
+      replace_contours(group, data, points, top)
+    end
+
+    # Group#manifold? is deprecated since SketchUp 2026.2.
+    def solid?(group)
+      definition = group.definition
+      definition.respond_to?(:manifold?) ? definition.manifold? : group.manifold?
+    end
+
+    def contours_of(group)
+      pid = group.get_attribute(DICT, 'contours_pid')
+      found = pid && model.find_entity_by_persistent_id(pid)
+      # A copied toposolid still points at the original's contours; leave those.
+      mine = found && found.valid? && found.get_attribute(DICT, 'owner_pid') == group.persistent_id
+      mine ? found : nil
+    end
+
+    # points and triangles: the surface left by the voids, if there are any.
+    def replace_contours(group, data, points = data['points'], triangles = data['triangles'])
+      old = contours_of(group)
+      old.erase! if old
+      interval = data['contour_interval'].to_f
+      return nil if interval <= 0
+      # Contours fall on round elevations, not round heights in the model.
+      base = elevation_of(ORIGIN.transform(group.transformation).z)
+      lines = Tin.contours(points.map { |x, y, z| [x, y, z + base] }, triangles, interval)
+      return nil if lines.empty?
+      every = data['major_every'].to_i
+      every = 5 if every <= 0
+
+      contours = group.parent.entities.add_group
+      contours.name = 'Contours'
+      contours.layer = tag('Survey - Contours', [120, 80, 30])
+      minor = material('Survey Contour', [120, 90, 50])
+      major = material('Survey Contour Major', [60, 35, 10])
+      lift = 0.01 # metres, keeps lines visible above the surface
+      at = ->(p) { Geom::Point3d.new(p[0] * M, p[1] * M, (p[2] - base + lift) * M) }
+      lines.each do |level, segments|
+        is_major = (level / interval).round % every == 0
+        sub = contours.entities.add_group
+        sub.name = "Contour #{format('%.2f', level)}"
+        segments.each do |a, b|
+          edge = sub.entities.add_line(at.call(a), at.call(b))
+          edge.material = is_major ? major : minor if edge
+        end
+        next unless is_major
+        sub.entities.add_text(format('%.2f', level), at.call(segments[segments.size / 2][0]))
+      end
+      contours.transform!(group.transformation)
+      contours.set_attribute(DICT, 'owner_pid', group.persistent_id)
+      group.set_attribute(DICT, 'contours_pid', contours.persistent_id)
+      contours
+    end
+
+    # Redraws the contours of every toposolid, after elevations changed.
+    def refresh_contours
+      model.entities.grep(Sketchup::Group).each do |group|
+        next unless group.get_attribute(DICT, 'kind') == 'toposolid' && group.get_attribute(DICT, 'topo')
+        data = topo_data(group)
+        (data['voids'] || []).empty? ? replace_contours(group, data) : render_topo(group, data)
+      end
+    end
+
+    def topo_data(group)
+      text = group.get_attribute(DICT, 'topo')
+      raise ArgumentError, 'This toposolid has no editable points. Create it again.' unless text
+      JSON.parse(text)
+    end
+
+    def selected_toposolid
+      model.selection.find do |e|
+        e.is_a?(Sketchup::Group) && e.get_attribute(DICT, 'kind') == 'toposolid'
+      end
+    end
+
+    # --- reading the current selection --------------------------------------
+
+    # All vertices and guide points in the selection (e.g. an imported DWG),
+    # as survey [e, n, z].
+    # With guides_only, just the guide points (at any height, including 0).
+    def points_from_selection(skip_flat = false, guides_only = false)
+      found = []
+      # A property line selected for clipping is not ground.
+      ground = model.selection.reject { |e| e.get_attribute(DICT, 'kind') == 'property_line' }
+      walk(ground) do |entity, tr|
+        next if guides_only && !entity.is_a?(Sketchup::ConstructionPoint)
+        case entity
+        when Sketchup::ComponentInstance # an empty block marking a point
+          p = ORIGIN.transform(tr)
+          found << p unless skip_flat && p.z.to_f.abs < 0.001
+        when Sketchup::Edge
+          ends = entity.vertices.map { |v| v.position.transform(tr) }
+          next if skip_flat && ends.all? { |q| q.z.to_f.abs < 0.001 }
+          found.concat(ends)
+        when Sketchup::ConstructionPoint
+          p = entity.position.transform(tr)
+          found << p unless skip_flat && p.z.to_f.abs < 0.001
+        end
+      end
+      if found.empty?
+        what = guides_only ? 'guide points' : 'CAD points or contour lines'
+        raise ArgumentError, "Select the #{what} first"
+      end
+      found.map { |p| to_survey(p) }
+    end
+
+    # Visits every entity, including those nested in groups and components.
+    def walk(entities, tr = Geom::Transformation.new, &block)
+      entities.each do |e|
+        case e
+        when Sketchup::Group
+          walk(e.entities.to_a, tr * e.transformation, &block)
+        when Sketchup::ComponentInstance
+          inner = e.definition.entities.to_a
+          if inner.any? { |i| i.is_a?(Sketchup::Edge) || i.is_a?(Sketchup::ConstructionPoint) ||
+                              i.is_a?(Sketchup::Group) || i.is_a?(Sketchup::ComponentInstance) }
+            walk(inner, tr * e.transformation, &block)
+          else
+            block.call(e, tr * e.transformation)
+          end
+        else
+          block.call(e, tr)
+        end
+      end
+    end
+
+    # Boundary polygon [[e, n]] from a selected property line or face.
+    def boundary_from_selection
+      model.selection.each do |e|
+        if e.is_a?(Sketchup::Group) && e.get_attribute(DICT, 'kind') == 'property_line'
+          raise ArgumentError, 'The selected property line is not closed' unless e.get_attribute(DICT, 'closed')
+          outline = JSON.parse(e.get_attribute(DICT, 'outline'))
+          return outline.map { |p| to_survey(Geom::Point3d.new(*p).transform(e.transformation))[0, 2] }
+        end
+        if e.is_a?(Sketchup::Face)
+          return e.outer_loop.vertices.map { |v| to_survey(v.position)[0, 2] }
+        end
+      end
+      nil
+    end
+
+    # The selected closed property line (or face) with its corners and curves,
+    # as { 'points', 'bulges', 'elevation', 'entity' }.
+    def parcel_from_selection
+      model.selection.each do |e|
+        if e.is_a?(Sketchup::Group) && e.get_attribute(DICT, 'kind') == 'property_line'
+          raise ArgumentError, 'The selected property line is not closed' unless e.get_attribute(DICT, 'closed')
+          data = JSON.parse(e.get_attribute(DICT, 'boundary'))
+          tr = e.transformation
+          corners = data['points'].map { |p| to_survey(Geom::Point3d.new(*p).transform(tr)) }
+          mirrored = (tr.xaxis * tr.yaxis) % tr.zaxis < 0
+          bulges = mirrored ? data['bulges'].map { |b| -b } : data['bulges']
+          return { 'points' => corners.map { |p| p[0, 2] }, 'bulges' => bulges,
+                   'elevation' => corners.first[2], 'entity' => e }
+        end
+        next unless e.is_a?(Sketchup::Face)
+        corners = e.outer_loop.vertices.map { |v| to_survey(v.position) }
+        return { 'points' => corners.map { |p| p[0, 2] }, 'bulges' => Array.new(corners.size, 0.0),
+                 'elevation' => corners.first[2], 'entity' => nil }
+      end
+      raise ArgumentError, 'Select a closed property line (or a face) to subdivide'
+    end
+
+    # --- subdivisions --------------------------------------------------------
+    #
+    # Every lot remembers the whole subdivision in its 'subdivision' attribute:
+    # { 'id', 'index', 'parcel' => { 'points' (model inches), 'bulges' },
+    #   'options' (the form), 'areas' (set once a line is moved), 'original' (pid) }
+    # Coordinates are those of the lot's own group, so lots that were moved or
+    # rotated together can still be edited.
+
+    def lot_data(entity)
+      text = entity.is_a?(Sketchup::Group) && entity.get_attribute(DICT, 'subdivision')
+      text ? JSON.parse(text) : nil
+    end
+
+    def same_place?(a, b)
+      a.to_a.zip(b.to_a).all? { |x, y| (x - y).abs < 1e-4 }
+    end
+
+    # The subdivision a lot belongs to, or nil. With an id, looks for that one
+    # and prefers a selected lot.
+    def subdivision(id = nil)
+      pick = ->(list) { list.find { |e| (d = lot_data(e)) && (id.nil? || d['id'] == id) } }
+      lot = pick.call(model.selection.to_a)
+      lot ||= pick.call(model.active_entities.to_a) if id
+      lot && subdivision_of(lot)
+    end
+
+    def subdivision_of(lot)
+      tr = lot.transformation
+      base = ORIGIN.transform(tr)
+      axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map { |a| Geom::Point3d.new(*a).transform(tr) }
+      if axes.any? { |p| (Math.sqrt((p.x - base.x)**2 + (p.y - base.y)**2 + (p.z - base.z)**2) - 1.0).abs > 1e-6 }
+        raise ArgumentError, 'These lots have been scaled, so their areas no longer match. Subdivide again.'
+      end
+      data = lot_data(lot)
+      entities = lot.parent.entities
+      family = entities.to_a.select { |e| (d = lot_data(e)) && d['id'] == data['id'] }
+      lots = family.select { |e| same_place?(e.transformation, tr) }.sort_by { |e| lot_data(e)['index'] }
+      corners = data['parcel']['points'].map { |p| to_survey(Geom::Point3d.new(*p)) }
+      { 'data' => data, 'lots' => lots, 'strays' => family.size - lots.size,
+        'entities' => entities, 'transformation' => tr,
+        'parcel' => { 'points' => corners.map { |p| p[0, 2] }, 'bulges' => data['parcel']['bulges'],
+                      'elevation' => corners.first[2] } }
+    end
+
+    # Lots that were themselves subdivided cannot change underneath their parts.
+    def check_not_divided(sub, lots)
+      pids = sub['entities'].to_a.map { |e| (d = lot_data(e)) && d['original'] }.compact
+      lot = lots.find { |l| pids.include?(l.persistent_id) }
+      return unless lot
+      raise ArgumentError, "#{lot.name} has been subdivided further. Delete its lots first, or edit those instead."
+    end
+
+    # Draws lots (from Subdivide.split) and stores data on them. Reuses the
+    # groups in old, so their tag and any other information on them survive.
+    # only: positions of the lots to redraw; the others just get the new data.
+    def draw_lots(lots, data, names, parcel, old = [], place = {}, only = nil)
+      options = data['options']
+      groups = lots.each_with_index.map do |lot, i|
+        group = old[i]
+        unless group && only && !only.include?(i)
+          fresh = group.nil?
+          group = property_line(
+            { 'points' => lot['points'], 'bulges' => lot['bulges'], 'closed' => true, 'tie' => [],
+              'in_place' => true },
+            { 'name' => names[i], 'title' => names[i].upcase, 'labels' => options['labels'] != false,
+              'labels_inside' => true, 'text_height' => options['text_height'],
+              'elevation' => parcel['elevation'], 'group' => group, 'entities' => place['entities'] }
+          )
+          group.transform!(place['transformation']) if fresh && place['transformation']
+        end
+        group.set_attribute(DICT, 'subdivision', JSON.generate(data.merge('index' => i)))
+        group
+      end
+      (old.drop(lots.size)).each(&:erase!)
+      groups
+    end
+
+    # Orders the selected edges into one boundary, keeping arcs as arcs.
+    def boundary_from_edges
+      edges = model.selection.grep(Sketchup::Edge)
+      raise ArgumentError, 'Select the boundary edges first (not a group)' if edges.empty?
+      links = Hash.new { |h, k| h[k] = [] }
+      edges.each { |e| e.vertices.each { |v| links[v] << e } }
+      if links.values.any? { |l| l.size > 2 }
+        raise ArgumentError, 'The selected edges branch. Select a single path or loop.'
+      end
+
+      ends = links.keys.select { |v| links[v].size == 1 }
+      vertex = ends.first || edges.first.start
+      path = [vertex]
+      used = []
+      loop do
+        edge = links[vertex].find { |e| !used.include?(e.entityID) }
+        break unless edge
+        used << edge.entityID
+        vertex = edge.other_vertex(vertex)
+        path << vertex
+      end
+      raise ArgumentError, 'The selected edges are not all connected' if used.size != edges.size
+
+      closed = ends.empty?
+      steps = path.each_cons(2).map { |a, b| [a, b, a.common_edge(b)] }
+      arc_of = lambda do |edge|
+        c = edge.curve
+        c.is_a?(Sketchup::ArcCurve) && (c.end_angle - c.start_angle).abs < 2 * Math::PI - 0.01 ? c : nil
+      end
+      # Start a closed loop at a corner so no arc is split in two.
+      if closed
+        at = (0...steps.size).find do |i|
+          prev = arc_of.call(steps[i - 1][2])
+          prev.nil? || prev != arc_of.call(steps[i][2])
+        end
+        steps = steps.rotate(at) if at
+      end
+
+      points = []
+      bulges = []
+      i = 0
+      while i < steps.size
+        curve = arc_of.call(steps[i][2])
+        j = i
+        j += 1 while curve && j + 1 < steps.size && arc_of.call(steps[j + 1][2]) == curve
+        a = to_survey(steps[i][0].position)[0, 2]
+        b = to_survey(steps[j][1].position)[0, 2]
+        bulge = 0.0
+        if curve && j > i
+          mid = to_survey(steps[(i + j + 1) / 2][0].position)[0, 2]
+          bulge = bulge_through(a, mid, b)
+        end
+        points << a
+        bulges << bulge
+        i = j + 1
+      end
+      points << to_survey(steps.last[1].position)[0, 2] unless closed
+      { 'points' => points, 'bulges' => bulges, 'closed' => closed, 'tie' => [], 'in_place' => true }
+    end
+
+    # Bulge of the arc from a to b passing through m (inscribed angle theorem).
+    def bulge_through(a, m, b)
+      v1 = [a[0] - m[0], a[1] - m[1]]
+      v2 = [b[0] - m[0], b[1] - m[1]]
+      cross = v1[0] * v2[1] - v1[1] * v2[0]
+      dot = v1[0] * v2[0] + v1[1] * v2[1]
+      inscribed = Math.atan2(cross.abs, dot)
+      sweep = 2.0 * (Math::PI - inscribed)
+      # A left-turning path has m on the right of the chord, giving cross < 0.
+      (cross < 0 ? 1.0 : -1.0) * Math.tan(sweep / 4.0)
+    end
+  end
+end

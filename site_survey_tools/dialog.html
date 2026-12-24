@@ -1,0 +1,1397 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Site Survey Tools</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { font: 13px/1.4 "Segoe UI", -apple-system, sans-serif; margin: 0; color: #24302a; background: #f7f8f6; display: flex; flex-direction: column; }
+  /* Margins instead of flex gap: SketchUp 2020 and older do not support it. */
+  nav { display: flex; flex: none; background: #26403a; padding: 0 6px; }
+  nav button { flex: 1; border: 0; border-bottom: 3px solid transparent; background: none; color: #b9cdc3; padding: 9px 4px 7px; cursor: pointer; font: inherit; }
+  nav button:hover { color: #fff; }
+  nav button.on { color: #fff; font-weight: 600; border-bottom-color: #8fce9f; }
+  nav svg { display: block; width: 20px; height: 20px; margin: 0 auto 2px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+  main { flex: 1; overflow-y: auto; padding: 14px 14px 18px; }
+  footer { flex: none; display: flex; justify-content: flex-end; padding: 10px 14px; border-top: 1px solid #dde1dc; background: #fff; }
+  footer:empty { display: none; }
+  footer button { margin-left: 8px; }
+  label { display: block; margin: 11px 0 4px; font-weight: 600; font-size: 12px; color: #42514a; }
+  label.check { font-weight: normal; font-size: 13px; color: inherit; margin: 8px 0; }
+  input, select { font: inherit; color: inherit; height: 30px; padding: 4px 8px; border: 1px solid #c3cac4; border-radius: 5px; width: 100%; background: #fff; }
+  input:hover, select:hover { border-color: #93a298; }
+  input:focus, select:focus { outline: 0; border-color: #3c7a5a; box-shadow: 0 0 0 2px rgba(60, 122, 90, .22); }
+  button:focus { outline: 0; }
+  button:focus-visible { box-shadow: 0 0 0 2px rgba(60, 122, 90, .45); }
+  input[type=checkbox] { width: 15px; height: 15px; margin: 0 6px 0 0; vertical-align: -2px; accent-color: #2f6b4c; }
+  input[type=range] { height: auto; }
+  .row { display: flex; margin-right: -10px; }
+  .row > div { flex: 1; min-width: 0; margin-right: 10px; }
+  .file { display: flex; }
+  .file > * + * { margin-left: 6px; }
+  .file input { min-width: 0; }
+  table { width: 100%; border-collapse: collapse; margin-top: 6px; table-layout: fixed; }
+  th { text-align: left; font-size: 11px; font-weight: 600; color: #6a776f; padding: 2px; }
+  td { padding: 2px 5px 2px 0; }
+  td input, td select { padding: 3px 6px; height: 28px; }
+  button.act { font: inherit; color: inherit; height: 30px; padding: 0 13px; border: 1px solid #b4bdb6; border-radius: 5px; background: #fff; cursor: pointer; white-space: nowrap; }
+  button.act:hover { background: #eef3ef; border-color: #93a298; }
+  button.primary { background: #2f6b4c; border-color: #2f6b4c; color: #fff; font-weight: 600; }
+  button.primary:hover { background: #38805b; border-color: #38805b; }
+  button.small { height: 26px; padding: 0 9px; }
+  /* The commands of a tab, and other choices of one out of a few. */
+  .seg { display: flex; margin-bottom: 4px; padding: 3px; background: #e6eae5; border-radius: 7px; }
+  .seg button { flex: 1; font: inherit; color: #47564e; padding: 5px 6px; border: 0; border-radius: 5px; background: none; cursor: pointer; white-space: nowrap; }
+  .seg button:hover { color: #000; }
+  .seg button.on { background: #fff; color: #1f4d36; font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .18); }
+  .bar { display: flex; flex-wrap: wrap; margin-top: 9px; }
+  .bar > * { margin: 0 8px 6px 0; }
+  .hint { color: #68756d; font-size: 12px; margin: 5px 0; }
+  .status { margin: 11px 0 4px; padding: 8px 11px; border-radius: 6px; background: #e1efe6; color: #1f4d36; }
+  .status.todo { background: #eceeea; color: #55635b; }
+  .status.old { background: #fdf0d5; color: #6b4a05; }
+  .status button { margin-left: 8px; }
+  #out { flex: none; position: relative; max-height: 45%; overflow-y: auto; margin: 0 14px 12px; padding: 9px 30px 9px 11px; background: #fff; border: 1px solid #a9c4b3; border-left: 4px solid #4c9a6d; border-radius: 6px; white-space: pre-wrap; }
+  #out.bad { border-color: #e0a69c; border-left-color: #c0392b; color: #8f2a1c; }
+  #out.warn { border-color: #e6cf9b; border-left-color: #d69a1c; color: #6b4a05; }
+  #out button { position: absolute; top: 5px; right: 5px; border: 0; background: none; font-size: 16px; line-height: 1; color: #6a776f; cursor: pointer; }
+  details { margin-top: 14px; }
+  summary { cursor: pointer; color: #42514a; }
+  .bad { color: #a02818; }
+  .off { visibility: hidden; }
+  #courses_table:not(.curves) .cv { display: none; }
+  #l_swatch { width: 100%; height: 30px; border: 1px solid #c3cac4; border-radius: 5px; cursor: pointer; }
+  #l_colors { margin-top: 8px; padding: 10px; background: #fff; border: 1px solid #d3d9d3; border-radius: 6px; }
+  #l_palette button { width: 26px; height: 26px; margin: 0 4px 4px 0; padding: 0; border: 1px solid #aaa; border-radius: 4px; cursor: pointer; }
+  #l_palette button.on { outline: 2px solid #2f6b4c; outline-offset: 1px; }
+  .mix { display: flex; align-items: center; margin-top: 4px; }
+  .mix span { width: 48px; }
+  .mix input { flex: 1; padding: 0; border: 0; }
+  .checks { display: flex; flex-wrap: wrap; margin-top: 8px; }
+  .checks label { margin-right: 18px; }
+  #inspected { margin: 8px 0 0; padding: 9px 11px; background: #fff; border: 1px solid #d3d9d3; border-radius: 6px; font: inherit; user-select: text; }
+  /* Voids */
+  .void { margin-top: 6px; background: #fff; border: 1px solid #d3d9d3; border-radius: 6px; }
+  .void.open { border-color: #3c7a5a; }
+  .void .head { display: flex; align-items: center; width: 100%; padding: 8px 10px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+  .void .head b { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .void .head span { margin-left: 12px; color: #55635b; white-space: nowrap; }
+  .void .head span.v { min-width: 84px; text-align: right; color: inherit; }
+  .void .body { padding: 0 10px 10px; border-top: 1px solid #e6eae5; }
+  .tag { margin-left: 8px; padding: 1px 7px; border-radius: 9px; font-size: 11px; background: #fdf0d5; color: #6b4a05; }
+  .tag.err { background: #f8dfda; color: #8f2a1c; }
+  .tag.soft { background: #e6eae5; color: #47564e; }
+  #sums { margin-top: 12px; padding: 4px 12px; background: #fff; border: 1px solid #d3d9d3; border-radius: 6px; }
+  #sums div { display: flex; align-items: center; padding: 5px 0; }
+  #sums div + div { border-top: 1px solid #eef0ec; }
+  #sums span { flex: 1; }
+  #sums b { font-weight: 600; white-space: nowrap; }
+  #sums .less { color: #55635b; }
+  #sums .less b { font-weight: normal; }
+  #sums .main { color: #1f4d36; font-weight: 600; }
+  #sums input { width: 56px; height: 26px; margin: 0 4px; }
+  /* Drawing shapes and ways to shape the ground */
+  .icons { display: flex; flex-wrap: wrap; margin: 0 -5px 4px 0; }
+  .icons button { width: 80px; height: 54px; margin: 0 5px 5px 0; padding: 4px 1px 2px; border: 1px solid #c9d0ca; border-radius: 6px; background: #fff; color: #37463e; font: 11px/1.2 "Segoe UI", -apple-system, sans-serif; cursor: pointer; }
+  .icons button:hover { border-color: #93a298; background: #eef3ef; }
+  .icons button.on { border-color: #2f6b4c; background: #e1efe6; color: #1f4d36; font-weight: 600; }
+  .icons svg { display: block; width: 24px; height: 24px; margin: 0 auto 2px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+  .icons .dot { fill: currentColor; stroke: none; }
+  #version { align-self: center; padding: 0 6px; color: #93ab9f; font-size: 11px; cursor: pointer; white-space: nowrap; }
+  #version:hover { color: #fff; }
+  .hide { display: none !important; }
+</style>
+</head>
+<body>
+<nav>
+  <button data-tab="property"><svg viewBox="0 0 24 24"><path d="M4 19L6 6l12-2 3 13z" stroke-dasharray="4 2.500"/></svg>Property Line</button>
+  <button data-tab="subdivide"><svg viewBox="0 0 24 24"><path d="M3 20L5 5l14-2 2 15zM10 4.300L9.500 19"/></svg>Subdivide</button>
+  <button data-tab="topo"><svg viewBox="0 0 24 24"><path d="M2 14l6-7 5 4 5-5 4 4v10H2z"/></svg>Toposolid</button>
+  <button data-tab="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v20M2 12h20"/></svg>Coordinates</button>
+  <span id="version" title="About Site Survey Tools" onclick="run('about', {})"></span>
+</nav>
+
+<main>
+<!-- Shown alone while something is being picked in the model. -->
+<div id="picking" class="status todo hide"></div>
+
+<div id="forms">
+<!-- data-if names a condition in shown(), below. Parts whose condition is false are hidden. -->
+<div class="seg" id="commands"></div>
+<div id="status" class="status hide"></div>
+
+<section id="property">
+  <div data-if="p_table">
+    <table id="courses_table">
+      <thead><tr><th style="width:17%">Type</th><th>Bearing</th><th class="cv" style="width:16%">Curve by</th><th style="width:16%">Length</th><th class="cv" style="width:14%">Radius</th><th class="cv" style="width:11%">Turn</th><th style="width:32px"></th></tr></thead>
+      <tbody id="courses"></tbody>
+    </table>
+    <div class="bar">
+      <button class="act" onclick="addRow()">Add course</button>
+      <button class="act" onclick="loadCsv()">Load CSV into table</button>
+      <button class="act" onclick="clearRows()">Clear</button>
+    </div>
+    <p class="hint" data-if="no_curves">Bearing: N 45 30 15 E, S45-30W, or azimuth 123.5. Choose Tie for a line from a monument to corner 1.</p>
+    <p class="hint" data-if="has_curves">For a curve, give the radius, which way it turns, and its chord, arc length or central angle (90 30 00). The bearing is that of the chord; leave it blank if the curve is tangent to the course before it.</p>
+  </div>
+  <div data-if="p_file"><label>CSV or DXF file</label>
+    <div class="file"><input id="p_file" readonly><button class="act" onclick="browse('p')">Browse…</button></div>
+    <p class="hint" data-if="p_nofile">CSV with bearings (Type, Bearing, Distance, Radius, Side, Measure) or corners (Point, Northing, Easting), or a DXF from CAD.</p>
+  </div>
+  <div class="row" data-if="p_units">
+    <div><label>Units</label><select id="p_units"><option value="m">Metres</option><option value="ft">Feet</option><option value="usft">US survey feet</option><option value="mm">Millimetres</option></select></div>
+    <div data-if="p_dxf"><label>Layer name contains</label><input id="p_layer" placeholder="all layers"></div>
+  </div>
+  <details><summary>More options</summary>
+    <div class="row" data-if="p_start">
+      <div><label>Start Easting</label><input id="start_e" placeholder="model origin"></div>
+      <div><label>Start Northing</label><input id="start_n" placeholder="model origin"></div>
+    </div>
+    <div class="row">
+      <div><label>Name</label><input id="p_name" value="Property Line"></div>
+      <div><label>Elevation (m)</label><input id="elevation" placeholder="model height 0"></div>
+      <div data-if="p_labels"><label>Text height (m)</label><input id="text_height" placeholder="auto"></div>
+    </div>
+    <label class="check"><input type="checkbox" id="labels" checked>Label bearings, distances, corners and area</label>
+    <label class="check" data-if="p_start"><input type="checkbox" id="adjust" checked>Distribute closure error (compass rule)</label>
+  </details>
+</section>
+
+<section id="subdivide">
+  <div data-if="lot_form">
+    <label>Divide into</label>
+    <div class="seg" id="modes">
+      <button data-value="equal">Equal lots</button><button data-value="area">Set area</button><button data-value="unequal">Unequal lots</button>
+    </div>
+    <div class="row" data-if="s_counted">
+      <div data-if="s_area"><label>Area per lot (sq.m)</label><input id="s_area"></div>
+      <div><label id="s_count_label">Number of lots</label><input id="s_count" value="2"></div>
+    </div>
+    <div data-if="s_unequal">
+      <div class="row">
+        <div><label>Size lots by</label><select id="s_by">
+          <option value="area">Area (sq.m)</option><option value="percent">Percent of the parcel</option>
+          <option value="ratio">Ratio (parts)</option><option value="frontage">Frontage along the road (m)</option></select></div>
+        <div data-if="s_frontage"><label>Road side</label>
+          <div class="file"><input id="s_side" placeholder="side number"><button class="act" onclick="run('pick_side', { editing: editId })">Pick</button></div></div>
+      </div>
+      <p class="hint" data-if="s_frontage" id="s_side_note"></p>
+      <table>
+        <thead><tr><th>Name</th><th id="s_size_head" style="width:27%">Size</th><th style="width:29%">Area</th><th style="width:32px"></th></tr></thead>
+        <tbody id="lots"></tbody>
+      </table>
+      <p id="s_total" class="hint"></p>
+      <div class="bar"><button class="act" onclick="addLot()">Add lot</button><button class="act" onclick="makeEqual()">Make equal</button></div>
+    </div>
+    <div data-if="s_parallel"><label>Direction of the division lines</label>
+      <input id="s_direction">
+      <div class="bar">
+        <button class="act" onclick="pickDirection('line')">Follow a line</button>
+        <button class="act" onclick="pickDirection('points')">Click 2 points</button>
+      </div>
+    </div>
+    <div data-if="s_fan"><label>Lines start from corner number</label><input id="s_corner" value="1"></div>
+    <details><summary>More options</summary>
+      <div data-if="s_not_frontage"><label>Division lines</label>
+        <select id="s_method"><option value="parallel">Parallel to a direction</option><option value="fan">Fan out from a corner</option></select></div>
+      <label class="check"><input type="checkbox" id="s_reverse">Start from the other end (Lot 1 is normally on the west or south)</label>
+      <label class="check"><input type="checkbox" id="s_labels" checked>Label each lot</label>
+      <label class="check"><input type="checkbox" id="s_hide" checked>Hide the original property line</label>
+    </details>
+  </div>
+  <div data-if="moving">
+    <p class="hint">Drag a division line in the model, or click a lot and type its exact area.</p>
+    <label id="lot_title"></label><input id="lot_area">
+    <p class="hint" id="lot_hint"></p>
+  </div>
+</section>
+
+<section id="topo">
+  <div data-if="t_create">
+    <label>Points from</label>
+    <select id="t_source">
+      <option value="file">CSV or DXF file</option>
+      <option value="selection">Selected geometry (imported DWG)</option>
+      <option value="points">Selected guide points</option>
+      <option value="draw">Clicking in the model</option>
+    </select>
+    <div data-if="t_file"><label>File</label>
+      <div class="file"><input id="t_file" readonly><button class="act" onclick="browse('t')">Browse…</button></div>
+      <div class="row">
+        <div><label>Units</label><select id="t_units"><option value="m">Metres</option><option value="ft">Feet</option><option value="usft">US survey feet</option><option value="mm">Millimetres</option></select></div>
+        <div data-if="t_dxf"><label>Layer name contains</label><input id="t_layer" placeholder="all layers"></div>
+        <div data-if="t_csv"><label>Column order</label>
+          <select id="format"><option value="auto">Auto detect</option><option value="XYZ">X, Y, Z</option><option value="NEZ">Northing, Easting, Z</option><option value="PXYZ">Point, X, Y, Z</option><option value="PNEZ">Point, Northing, Easting, Z</option></select></div>
+      </div>
+    </div>
+    <p class="hint" data-if="t_selection">Select imported contour lines, points or groups. Their height in the model is used as elevation.</p>
+    <p class="hint" data-if="t_points">Select guide points placed at their real heights with the Tape Measure tool.</p>
+    <div class="row">
+      <div><label>Contour interval (m)</label><input id="contour_interval" value="0.5" title="0 for no contours"></div>
+      <div><label>Thickness below lowest point (m)</label><input id="thickness" value="1.0"></div>
+    </div>
+    <label class="check" data-if="t_clip"><input type="checkbox" id="clip">Clip to the selected property line or face</label>
+    <details><summary>More options</summary>
+      <div class="row">
+        <div><label>Name</label><input id="t_name" value="Toposolid"></div>
+        <div><label>Major contour every</label><input id="major_every" value="5"></div>
+      </div>
+      <label class="check" data-if="t_flat"><input type="checkbox" id="skip_flat" checked>Ignore geometry at elevation 0 (flat linework)</label>
+      <p class="hint" data-if="t_noclip">To clip the ground to a boundary, also select a closed property line or a face.</p>
+    </details>
+  </div>
+  <div data-if="t_edit">
+    <div class="icons" id="edit_modes"></div>
+    <div data-if="t_editing">
+      <p class="hint" id="edit_hint"></p>
+      <div data-if="t_values">
+        <label id="sel_title">No point selected</label>
+        <div class="row">
+          <div><label class="check">Elevation (m)</label><input id="pt_z" placeholder="12.500 or +0.050"></div>
+          <div><label class="check">Easting</label><input id="pt_e"></div>
+          <div><label class="check">Northing</label><input id="pt_n"></div>
+        </div>
+      </div>
+      <details><summary>More options</summary>
+        <div class="row">
+          <div><label>Drag snap step (m)</label><input id="step" value="0.05"></div>
+          <div><label>Soft radius (m)</label><input id="radius" value="0"></div>
+        </div>
+        <label class="check"><input type="checkbox" id="show_elev" checked>Show elevations on points</label>
+      </details>
+    </div>
+    <div data-if="w_slope">
+      <div class="row">
+        <div><label>Start elevation (m)</label><input id="w_start"></div>
+        <div><label>End elevation (m)</label><input id="w_end" placeholder="or use the slope"></div>
+        <div><label>or slope (%)</label><input id="w_percent" placeholder="2, or -2 for down"></div>
+      </div>
+      <label class="check"><input type="checkbox" id="w_tilt">Keep the present bumps on top of the slope</label>
+      <p class="hint">Then click where the slope starts and where it ends.</p>
+    </div>
+    <div data-if="w_support">
+      <label>Distance below the face or edge (m)</label><input id="w_below" value="0">
+      <p class="hint">Click a face, such as the underside of a slab, or an edge. The ground is brought up or down to it.</p>
+    </div>
+    <p class="hint" data-if="w_outline">Drag a corner. Click the middle of a side to add a corner. To take one away, click it and press Delete. For an exact move, click a corner and type the distance east and north, like 2.5,-1.</p>
+  </div>
+  <div data-if="k_shapes">
+    <div data-if="t_draw"><label>Outline</label></div>
+    <div data-if="t_edit"><label>Draw the line with</label></div>
+    <div class="icons" id="shapes"></div>
+    <p class="hint" id="shape_hint"></p>
+    <div class="row" data-if="k_polygon">
+      <div><label>Sides</label><input id="k_sides" value="6"></div>
+      <div><label>Radius goes to</label><select id="k_across"><option value="corner">A corner</option><option value="side">The middle of a side</option></select></div>
+    </div>
+    <div data-if="k_fillet"><label>Corner radius (m)</label><input id="k_radius" value="1.00"></div>
+    <div id="sketch_state" class="status hide"></div>
+  </div>
+  <div data-if="t_draw">
+    <div class="row">
+      <div><label>Elevation (m)</label><input id="k_elevation" placeholder="as picked, or height 0"></div>
+      <div><label>Thickness (m)</label><input id="k_thickness" value="1.0"></div>
+    </div>
+    <details><summary>More options</summary>
+      <div class="row">
+        <div><label>Name</label><input id="k_name" value="Toposolid"></div>
+        <div><label>Contour interval (m)</label><input id="k_interval" value="0.5" title="0 for no contours"></div>
+        <div><label>Major contour every</label><input id="k_major" value="5"></div>
+      </div>
+      <label>Longest straight piece in curves (m)</label><input id="k_segment" placeholder="automatic">
+    </details>
+  </div>
+  <div data-if="w_split" class="row">
+    <div><label>Height of the line</label><select id="w_by"><option value="offset">Above or below the ground</option><option value="level">At an elevation</option></select></div>
+    <div data-if="w_offset"><label>Offset (m)</label><input id="w_offset" value="0" title="0 for a line that only divides the ground"></div>
+    <div data-if="w_level"><label>Elevation (m)</label><input id="w_level"></div>
+  </div>
+  <div data-if="w_contour"><label>Elevation of the line (m)</label><input id="w_contour"></div>
+  <label class="check" data-if="w_inside"><input type="checkbox" id="w_inside">Set the ground inside the shape as well</label>
+  <div class="bar" data-if="t_reset"><button class="act" onclick="run('reset_topo', {})">Reset to original shape</button></div>
+  <div data-if="t_cut">
+    <div id="cut_old" class="status old hide">Some solids have changed since the last cut.</div>
+    <div class="bar">
+      <button class="act primary" id="cut_add" onclick="cutRun('cut_add', {})">Add selected</button>
+      <button class="act" onclick="cutRun('cut_pick', {})">Pick solids in the model</button>
+      <button class="act" id="cut_draw" onclick="drawing = !drawing; refresh()">Draw a void</button>
+    </div>
+    <div data-if="v_draw">
+      <div class="seg" id="v_shapes"><button data-value="rectangle">Rectangle</button><button data-value="circle">Circle</button><button data-value="polygon">Polygon</button></div>
+      <div class="row">
+        <div data-if="v_polygon"><label>Sides</label><input id="v_sides" value="6"></div>
+        <div><label>Depth (m)</label><input id="v_depth" value="1.00"></div>
+        <div><label>or bottom level (m)</label><input id="v_level"></div>
+        <div style="align-self: flex-end"><button class="act primary" onclick="startDrawing()">Start</button></div>
+      </div>
+      <p class="hint">Click the shape on the ground. You can still change the depth with the mouse, or type it, before it is made.</p>
+    </div>
+    <p class="hint" data-if="v_none">Nothing cuts this ground yet. Use footings, slabs, basements or any other closed solid. The solid itself is not changed.</p>
+    <div id="voids"></div>
+    <div data-if="v_some">
+      <div id="sums"></div>
+      <label>Show the ground</label>
+      <div class="seg" id="v_show"><button data-value="dug">With open holes</button><button data-value="filled">After backfilling</button></div>
+    </div>
+    <p class="hint" id="v_shape"></p>
+  </div>
+</section>
+
+<section id="settings">
+  <div data-if="c_inspect">
+    <p class="hint">Move over the model to read northing, easting and elevation. Click to keep a reading.</p>
+    <pre id="inspected" class="hide"></pre>
+  </div>
+  <div data-if="c_set">
+    <p class="hint">Keep the model near the SketchUp origin and tell it where one point really is. It is saved with the model. <span id="ref_now"></span></p>
+    <button class="act" id="ref_pick" onclick="run('pick_reference', {})">Pick a point</button>
+    <div data-if="c_picked" class="row">
+      <div><label>Easting (m)</label><input id="ref_e"></div>
+      <div><label>Northing (m)</label><input id="ref_n"></div>
+      <div><label>Elevation (m)</label><input id="ref_z"></div>
+    </div>
+    <details><summary>SketchUp origin (advanced)</summary>
+      <p class="hint">The real-world coordinate of the SketchUp origin. Your first import sets it if you have not. Changing it does not move geometry already drawn.</p>
+      <div class="row">
+        <div><label>Easting (m)</label><input id="o_e"></div>
+        <div><label>Northing (m)</label><input id="o_n"></div>
+        <div><label>Elevation (m)</label><input id="o_z"></div>
+      </div>
+      <div class="bar">
+        <button class="act" onclick="run('save_origin', {e: val('o_e'), n: val('o_n'), z: val('o_z')})">Set origin</button>
+        <button class="act" onclick="run('reset_origin', {})">Reset</button>
+      </div>
+    </details>
+  </div>
+  <div data-if="c_labels">
+    <label>Label type</label>
+    <div class="file"><select id="l_type"></select><button class="act" onclick="editType(!typeOpen)" id="l_edit">Edit type</button></div>
+    <div data-if="c_type">
+    <div class="row">
+        <div><label>Style</label><select id="l_style"><option value="flat">Flat text</option><option value="screen">Faces the screen</option></select></div>
+        <div><label>Order</label><select id="l_order"><option value="NE">Northing, Easting</option><option value="EN">Easting, Northing</option></select></div>
+        <div><label>Marker</label><select id="l_marker"><option value="cross">Cross</option><option value="dot">Dot</option><option value="arrow">Arrow</option><option value="none">None</option></select></div>
+      </div>
+      <div class="row">
+        <div><label>Northing prefix</label><input id="l_north_prefix"></div>
+        <div><label>Easting prefix</label><input id="l_east_prefix"></div>
+        <div><label>Elevation prefix</label><input id="l_elev_prefix"></div>
+        <div><label>Suffix</label><input id="l_suffix"></div>
+      </div>
+      <div class="row">
+        <div><label>Units</label><select id="l_units"><option value="m">Metres</option><option value="mm">Millimetres</option><option value="ft">Feet</option><option value="usft">US survey feet</option></select></div>
+        <div><label>Decimals</label><input id="l_decimals"></div>
+        <div data-flat><label>Text height (m)</label><input id="l_height"></div>
+        <div data-flat><label>Font</label><input id="l_font" list="fonts"></div>
+        <div><label>Colour</label><button id="l_swatch" title="Choose a colour" onclick="$('l_colors').classList.toggle('hide')"></button></div>
+      </div>
+      <div id="l_colors" class="hide">
+        <div id="l_palette"></div>
+        <div class="mix"><span>Red</span><input type="range" min="0" max="255" id="l_red"></div>
+        <div class="mix"><span>Green</span><input type="range" min="0" max="255" id="l_green"></div>
+        <div class="mix"><span>Blue</span><input type="range" min="0" max="255" id="l_blue"></div>
+        <div class="mix"><span>Code</span><input id="l_color" style="padding: 4px 6px; border: 1px solid #bbb"></div>
+      </div>
+      <datalist id="fonts"><option>Arial</option><option>Arial Narrow</option><option>Calibri</option><option>Courier New</option><option>Tahoma</option><option>Times New Roman</option><option>Verdana</option></datalist>
+      <div class="checks">
+        <label class="check"><input type="checkbox" id="l_coordinates">Northing and easting</label>
+        <label class="check"><input type="checkbox" id="l_elevation">Elevation</label>
+        <label class="check"><input type="checkbox" id="l_stacked">One value per line</label>
+        <label class="check"><input type="checkbox" id="l_grouping">Digit grouping (1,234,567)</label>
+        <label class="check"><input type="checkbox" id="l_leader">Leader line</label>
+        <label class="check" data-flat><input type="checkbox" id="l_bold">Bold</label>
+      </div>
+      <label>Save these settings as a new type</label>
+      <div class="file"><input id="l_new" placeholder="new type name"><button class="act" onclick="labelRun('new_label_type', val('l_new'))">Duplicate</button></div>
+    </div>
+    <p class="hint" data-if="c_plain">If you moved a label to another point, press Update all to refresh its values.</p>
+  </div>
+</section>
+</div>
+</main>
+<div id="out" class="hide"><span id="message"></span><button title="Close" onclick="clearMessage()">×</button></div>
+<footer id="foot"></footer>
+
+<script>
+  function $(id) { return document.getElementById(id); }
+  function val(id) { return $(id).value; }
+  function all(sel) { return Array.prototype.slice.call(document.querySelectorAll(sel)); }
+
+  // ---- state -----------------------------------------------------------------
+  var COMMANDS = {
+    property: [['table', 'From table'], ['file', 'From file'], ['edges', 'From edges']],
+    subdivide: [['new', 'New'], ['edit', 'Edit lots'], ['move', 'Move lines']],
+    topo: [['draw', 'Draw'], ['create', 'Import'], ['edit', 'Shape'], ['cut', 'Cut']],
+    settings: [['inspect', 'Inspect'], ['set', 'Set point'], ['labels', 'Labels']]
+  };
+  var tab = 'property';
+  var cmds = { property: 'table', subdivide: 'new', topo: 'create', settings: 'inspect' };
+  var dirty = {};       // tabs with values typed since the last result
+  var ctx = { kind: null, edges: 0, labels: 0, clip: false }; // the selection in the model
+  var tool = null;      // the tool running in the model
+  var toolMode = null;
+  var holdUntil = 0;    // results change the selection too: do not follow those
+  var editId = '';      // subdivision being edited
+  var form = null;      // what SketchUp last said about it
+  var mode = 'equal';
+  var lots = [];        // unequal lots: { name, size }
+  var areas = null;     // their areas, when SketchUp worked them out
+  var areasError = '';
+  var refPoint = null;
+  var typeOpen = false;
+  var fileTarget = 'p';
+  var cut = null;       // the toposolid being cut and its voids
+  var openVoid = 0;     // the void whose settings are shown
+  var drawing = false;
+  var moreOpen = false;  // whether "Overcut and depth" is unfolded
+  var shape = 'rectangle';
+  var work = 'move';     // the way of shaping the ground
+  var sketch = null;     // what is being drawn: sides, closed, length, area, crosses
+  var pen = 'line';      // the drawing shape
+
+  // [name, title, icon, what to do]
+  var PENS = [
+    ['line', 'Line', '<path d="M4 19L10 6l10 8"/>', 'Click corner after corner; click the first one again to close. Type a length, or a length and bearing like 12.5; N 45 E.'],
+    ['rectangle', 'Rectangle', '<path d="M4 6h16v12H4z"/>', 'Click two opposite corners. After the first you can type the size, like 20,15.'],
+    ['turned', 'Turned rect.', '<path d="M3 13L15 4l6 8-12 9z"/>', 'Click the two ends of one side, then click for the depth.'],
+    ['polygon', 'Polygon', '<path d="M12 3l8 5v8l-8 5-8-5V8z"/>', 'Click the centre, then click or type the radius.'],
+    ['circle', 'Circle', '<circle cx="12" cy="12" r="8"/>', 'Click the centre, then click or type the radius.'],
+    ['ellipse', 'Ellipse', '<ellipse cx="12" cy="12" rx="9" ry="5.500"/>', 'Click the centre, then the end of each axis.'],
+    ['arc', 'Arc', '<path d="M4 18C5 7 15 3 20 9"/><circle class="dot" cx="4" cy="18" r="1.700"/><circle class="dot" cx="20" cy="9" r="1.700"/>', 'Click the start and the end, then a point on the arc, or type its radius.'],
+    ['centre_arc', 'Arc by centre', '<path d="M4 17A13 13 0 0 1 17 4"/><circle class="dot" cx="17" cy="17" r="1.700"/>', 'Click the centre, the start, and then the direction of the end.'],
+    ['tangent', 'Tangent arc', '<path d="M3 19h7c7 0 9-6 9-13"/><circle class="dot" cx="10" cy="19" r="1.700"/>', 'Continues smoothly from the last side: click where the arc ends.'],
+    ['fillet', 'Round corner', '<path d="M4 20v-7a8 8 0 0 1 8-8h8"/>', 'Enter the radius, then click near a corner between two straight sides.'],
+    ['curve', 'Smooth curve', '<path d="M3 16c4-14 7-8 9-3s5 8 9-5"/>', 'Click points along the curve. Press Enter to end it.'],
+    ['pick_edges', 'Pick edges', '<path d="M4 18L17 5"/><path d="M12 13l8 3-4 1-1 4z"/>', 'Click an edge in the model. The edges that continue from it come along.'],
+    ['pick_line', 'Pick property', '<path d="M4 17L6 6l11-2 2 7" stroke-dasharray="3 2"/><path d="M12 13l8 3-4 1-1 4z"/>', 'Click a property line or a lot.'],
+    ['pick_face', 'Pick face', '<path d="M3 15l5-9h12l-3 6"/><path d="M12 13l8 3-4 1-1 4z"/>', 'Click a face. The ground gets its outline and, if no elevation is given, its height.']
+  ];
+  var WORKS = [
+    ['move', 'Move points', '<path d="M12 3v18M3 12h18M12 3l-2.500 3M12 3l2.500 3M12 21l-2.500-3M12 21l2.500-3"/>'],
+    ['add', 'Add points', '<circle cx="9" cy="14" r="3"/><path d="M18 4v7M14.500 7.500h7"/>'],
+    ['delete', 'Delete points', '<circle cx="9" cy="14" r="3"/><path d="M14.500 7.500h7"/>'],
+    ['split', 'Split line', '<path d="M3 6l9-2 9 3v11l-9 2-9-3z"/><path d="M3 17L21 7" stroke-dasharray="3 2"/>'],
+    ['contour', 'Contour line', '<path d="M3 8c5-6 12 3 18-3M3 14c5-6 12 3 18-3M3 20c5-6 12 3 18-3"/>'],
+    ['slope', 'Slope', '<path d="M3 19h18L21 7z"/><path d="M5 12l8-5M13 7l-3.500.300M13 7l-1.500 3"/>'],
+    ['support', 'Meet slab', '<path d="M3 5h18v4H3z"/><path d="M3 20c3-1 4-9 8-9h2c4 0 5 8 8 9"/>'],
+    ['outline', 'Edit outline', '<path d="M5 18L7 6l12 2-2 11z"/><path d="M5.500 4.500h3v3h-3zM17.500 6.500h3v3h-3z"/>']
+  ];
+  function creasing() { return work === 'split' || work === 'contour'; }
+  function shaping() { return tool === 'edit_points' || tool === 'edit_outline' || tool === 'slope' || tool === 'support' || (tool === 'sketch' && toolMode !== 'new'); }
+
+  // ---- what is shown ---------------------------------------------------------
+  function isDxf(id) { return /\.dxf$/i.test(val(id)); }
+  function hasParcel() { return ctx.kind === 'parcel' || ctx.kind === 'lot'; }
+  function hasCurves() { return all('.c_type').some(function (s) { return s.value === 'curve'; }); }
+  function parcel() { return cmds.subdivide === 'edit' ? form : hasParcel() ? ctx : null; }
+
+  function shown() {
+    var c = cmds[tab], p = tab === 'property', s = tab === 'subdivide', t = tab === 'topo', k = tab === 'settings';
+    var source = val('t_source'), by = val('s_by');
+    var frontage = mode === 'unequal' && by === 'frontage';
+    var fan = val('s_method') === 'fan' && !frontage;
+    var draw = t && c === 'draw', edit = t && c === 'edit' && (ctx.kind === 'toposolid' || shaping()), crease = edit && creasing();
+    return {
+      p_table: p && c === 'table', no_curves: !hasCurves(), has_curves: hasCurves(),
+      p_file: p && c === 'file', p_nofile: !val('p_file'), p_units: p && c !== 'edges', p_dxf: c === 'file' && isDxf('p_file'),
+      p_start: c === 'table' || (c === 'file' && !isDxf('p_file')), p_labels: $('labels').checked,
+      lot_form: s && ((c === 'new' && hasParcel()) || (c === 'edit' && !!editId)),
+      s_counted: mode !== 'unequal', s_area: mode === 'area', s_unequal: mode === 'unequal',
+      s_frontage: frontage, s_not_frontage: !frontage, s_parallel: !fan, s_fan: fan,
+      moving: s && c === 'move' && tool === 'move_lines',
+      t_create: t && c === 'create', t_file: source === 'file', t_dxf: isDxf('t_file'), t_csv: !!val('t_file') && !isDxf('t_file'),
+      t_selection: source === 'selection', t_points: source === 'points', t_clip: ctx.clip && source !== 'draw',
+      t_noclip: !ctx.clip && source !== 'draw', t_flat: source === 'selection' || (source === 'file' && isDxf('t_file')),
+      t_draw: draw, t_edit: edit, t_reset: edit,
+      k_shapes: draw || crease, k_polygon: pen === 'polygon', k_fillet: pen === 'fillet',
+      w_split: crease && work === 'split', w_offset: val('w_by') === 'offset', w_level: val('w_by') === 'level',
+      w_contour: crease && work === 'contour', w_inside: crease && !!sketch && sketch.closed,
+      w_slope: work === 'slope', w_support: work === 'support', w_outline: work === 'outline',
+      t_cut: t && c === 'cut' && !!cut, v_draw: drawing, v_polygon: shape === 'polygon',
+      v_none: cut && !cut.voids.length, v_some: cut && cut.voids.length > 0,
+      t_editing: tool === 'edit_points', t_values: toolMode !== 'delete',
+      c_inspect: k && c === 'inspect', c_set: k && c === 'set', c_picked: !!refPoint,
+      c_labels: k && c === 'labels', c_type: typeOpen, c_plain: !typeOpen
+    };
+  }
+
+  function area(n) { return Number(n).toFixed(2) + ' sq.m'; }
+
+  // [text, ready?, button] for the line that says what is or must be selected.
+  function statusLine() {
+    var c = tab + '/' + cmds[tab];
+    var about = ctx.name + ', ' + area(ctx.total || 0);
+    if (c === 'property/edges') {
+      return ctx.edges ? [ctx.edges + ' edges selected', true] :
+        ['Select the boundary edges in the model. For an imported DWG, open its group first.', false];
+    }
+    if (c === 'subdivide/new') {
+      if (ctx.kind === 'lot') return [about + '. This lot will be divided further.', true];
+      if (ctx.kind === 'parcel') return [about, true];
+      if (ctx.kind === 'open_line') return ['That property line does not close, so it cannot be divided.', false];
+      return ['Select a closed property line in the model', false];
+    }
+    if (c === 'subdivide/edit') {
+      if (editId && ctx.kind === 'lot' && ctx.id !== editId) return ['Other lots are selected', false, ['Edit those', loadLots]];
+      if (editId) return ['Editing ' + form.lots.length + ' lots, ' + area(form.total) + ' in all', true];
+      return ['Select any lot in the model', false];
+    }
+    if (c === 'subdivide/move' && tool !== 'move_lines') {
+      return ctx.kind === 'lot' ? [about, true] : ['Select any lot in the model', false];
+    }
+    if (c === 'topo/edit' && !shaping()) {
+      return ctx.kind === 'toposolid' ? [ctx.name + ' selected', true] : ['Select a toposolid in the model', false];
+    }
+    if (c === 'topo/cut') {
+      return cut ? ['Cutting ' + cut.name, true] : ['Select the toposolid to cut in the model', false];
+    }
+    return null;
+  }
+
+  // Buttons at the bottom: [title, action, main?]
+  function actions() {
+    var done = ['Done', finish];
+    var picking = pickingText();
+    if (picking) return [[picking[1], finish]];
+    var on = shown();
+    switch (tab + '/' + cmds[tab]) {
+      case 'property/table': case 'property/file': return boundaryButtons();
+      case 'property/edges': return ctx.edges ? boundaryButtons() : [];
+      case 'subdivide/new':
+        return on.lot_form ? [previewButton(), ['Subdivide', function () { run('create_subdivide', lotValues()); }, true]] : [];
+      case 'subdivide/edit':
+        return on.lot_form ? [previewButton(), ['Update lots', function () { run('update_subdivide', lotValues()); }, true]] : [];
+      case 'subdivide/move':
+        if (on.moving) return [done, ['Apply', applyLot, true]];
+        return ctx.kind === 'lot' ? [['Start moving lines', startMoving, true]] : [];
+      case 'topo/create':
+        return [[val('t_source') === 'draw' ? 'Start clicking points' : 'Create toposolid',
+                 function () { run('create_topo', topoValues()); }, true]];
+      case 'topo/draw': return sketchButtons('Create toposolid');
+      case 'topo/edit':
+        if (!on.t_edit) return [];
+        if (creasing()) return sketchButtons(work === 'split' ? 'Add split line' : 'Add contour line');
+        if (work === 'slope') return tool === 'slope' ? [['Cancel', finish]] : [['Draw slope arrow', startSlope, true]];
+        if (work === 'support') return tool === 'support' ? [done] : [['Pick faces or edges', startSupport, true]];
+        if (work === 'outline') return tool === 'edit_outline' ? [done] : [['Edit outline', startOutline, true]];
+        if (!on.t_editing) return [];
+        if (toolMode === 'delete') return [done];
+        if (toolMode === 'add') return [done, ['Add at coordinates', function () { run('add_point', pointValues()); }, true]];
+        return [done, ['Apply', applyPoint, true]];
+      case 'topo/cut':
+        return cut && cut.voids.length ? [['Update cuts', function () { cutRun('cut_update', {}); }, isOld()]] : [];
+      case 'settings/inspect':
+        return tool === 'inspect' ? [done] : [['Start inspecting', function () { run('inspect_points', {}); }, true]];
+      case 'settings/set': return refPoint ? [['Set coordinates', setPoint, true]] : [];
+      default:
+        if (typeOpen) {
+          return [['Delete type', function () { labelRun('delete_label_type'); }], ['Close', function () { editType(false); }],
+                  ['Save type', function () { labelRun('save_label_type'); }, true]];
+        }
+        return [ctx.labels ? ['Apply type to selected', function () { labelRun('assign_label_type'); }] :
+                             ['Update all', function () { run('update_labels', {}); }],
+                ['Place labels', function () { labelRun('place_labels'); }, true]];
+    }
+  }
+  function boundaryButtons() {
+    return [['Check closure', function () { run('check_boundary', boundaryValues()); }],
+            ['Create property line', function () { run('create_boundary', boundaryValues()); }, true]];
+  }
+  function previewButton() {
+    return tool === 'preview' ? ['Close preview', finish] : ['Preview in model', preview];
+  }
+
+  // While these tools run, the form gives way to one instruction.
+  function pickingText() {
+    switch (tool) {
+      case 'pick_direction': return [toolMode === 'points' ? 'Click two points in the model for the direction.' : 'Click a line in the model to follow its direction.', 'Cancel'];
+      case 'pick_side': return ['Click the straight side that faces the road.', 'Cancel'];
+      case 'pick_reference': return refPoint ? null : ['Click the point in the model whose coordinates you know.', 'Cancel'];
+      case 'place_points': return ['Click in the model to place points. Type a height in metres after a click; new points reuse it. Press Enter to create the toposolid.', 'Cancel'];
+      case 'pick_solids': return ['Click footings, slabs or other solids in the model to cut with. Click one again to take it away.', 'Done'];
+      case 'draw_void': return ['Click the shape on the ground, then click for the depth or type it in SketchUp\u2019s Measurements box. Type =9.5 for a bottom level.', 'Done'];
+      case 'place_labels': return ['Click a point in the model, then click where its text goes. Carry on for more labels.', 'Done'];
+    }
+    return null;
+  }
+
+  function button(spec) {
+    var b = document.createElement('button');
+    b.className = 'act' + (spec[2] ? ' primary' : '');
+    b.textContent = spec[0];
+    b.onclick = spec[1];
+    return b;
+  }
+
+  // Replaces buttons only when they differ: leaving a field refreshes the page,
+  // and a button replaced between mouse down and up would miss its click.
+  function rebuild(box, specs) {
+    var key = tab + cmds[tab] + JSON.stringify(specs.map(function (s) { return [s[0], !!s[2]]; }));
+    if (box.id === 'commands') key = tab;
+    if (box.getAttribute('data-key') === key) return;
+    box.setAttribute('data-key', key);
+    box.innerHTML = '';
+    specs.forEach(function (s) { box.appendChild(button(s)); });
+  }
+
+  function refresh() {
+    all('section').forEach(function (s) { s.classList.toggle('hide', s.id !== tab); });
+    all('nav button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-tab') === tab); });
+    var on = shown();
+    all('[data-if]').forEach(function (el) { el.classList.toggle('hide', !on[el.getAttribute('data-if')]); });
+
+    rebuild($('commands'), COMMANDS[tab].map(function (c) { return [c[1], function () { choose(c[0]); }, false]; }));
+    COMMANDS[tab].forEach(function (c, i) { $('commands').children[i].className = c[0] === cmds[tab] ? 'on' : ''; });
+
+    var line = statusLine();
+    $('status').classList.toggle('hide', !line);
+    if (line) {
+      $('status').textContent = line[0];
+      $('status').classList.toggle('todo', !line[1]);
+      if (line[2]) {
+        var extra = button(line[2]);
+        extra.className += ' small';
+        $('status').appendChild(extra);
+      }
+    }
+
+    all('#modes button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-value') === mode); });
+    all('#edit_modes button').forEach(function (b) {
+      b.classList.toggle('on', b.getAttribute('data-value') === work);
+    });
+    showSketch();
+    $('edit_hint').textContent = {
+      move: 'Click a point (Ctrl+click for several), then drag it or type exact values. Up and Down arrows nudge it.',
+      add: 'Click on the surface to add a point, or type its coordinates.',
+      'delete': 'Click an inside point to delete it.'
+    }[toolMode] || '';
+    $('courses_table').classList.toggle('curves', hasCurves());
+    $('s_count_label').textContent = mode === 'area' ? 'How many (the rest is the remainder)' : 'Number of lots';
+    $('s_direction').placeholder = on.s_frontage ? 'blank = square to the road' : 'N 0 E   or   side 1';
+    $('ref_pick').textContent = refPoint ? 'Pick another point' : 'Pick a point';
+    $('l_edit').classList.toggle('hide', typeOpen);
+    showAreas();
+    if (on.t_cut) showCut();
+
+    var picking = pickingText();
+    if (picking) clearMessage();
+    $('picking').classList.toggle('hide', !picking);
+    $('picking').textContent = picking ? picking[0] : '';
+    $('forms').classList.toggle('hide', !!picking);
+    rebuild($('foot'), actions());
+  }
+
+  // ---- moving between commands ----------------------------------------------
+  function showTab(name) {
+    if (tab !== name) {
+      if (tool) finish();
+      clearMessage();
+    }
+    tab = name;
+    if (tab === 'settings') run('get_coordinates', {});
+    follow();
+    refresh();
+  }
+  all('nav button').forEach(function (b) { b.onclick = function () { showTab(b.getAttribute('data-tab')); }; });
+
+  // The person chose a command: start its tool if the selection fits.
+  function choose(name) {
+    var before = tool;
+    cmds[tab] = name;
+    clearMessage();
+    if (tab === 'subdivide' && name === 'new') { editId = ''; form = null; areas = null; }
+    if (tab === 'subdivide' && name === 'edit' && ctx.kind === 'lot') loadLots();
+    if (tab === 'subdivide' && name === 'move' && ctx.kind === 'lot') startMoving();
+    else if (tab === 'topo' && name === 'edit' && ctx.kind === 'toposolid') startWork('move');
+    else if (tab === 'topo' && name === 'cut') cutRun('cut_info', {});
+    else if (tab === 'settings' && name === 'inspect') run('inspect_points', {});
+    else if (before) finish();
+    typeOpen = false;
+    refresh();
+  }
+
+  // Offers the command that fits the selection, unless that would interrupt.
+  function follow() {
+    if (tool || dirty[tab] || Date.now() < holdUntil) return;
+    if (tab === 'subdivide') {
+      if (ctx.kind === 'parcel') { cmds.subdivide = 'new'; editId = ''; form = null; }
+      if (ctx.kind === 'lot' && cmds.subdivide !== 'move') {
+        cmds.subdivide = 'edit';
+        if (ctx.id !== editId) loadLots();
+      }
+    }
+    if (tab === 'topo' && cmds.topo === 'cut') return cutRun('cut_info', {});
+    if (tab === 'topo' && ctx.kind === 'toposolid') cmds.topo = 'edit';
+  }
+
+  // Called by SketchUp when the selection changes.
+  function setContext(c) {
+    ctx = c;
+    if (cut && c.pid && cut.voids.some(function (v) { return v.pid === c.pid; })) openVoid = c.pid;
+    if (!c.clip) $('clip').checked = false;
+    follow();
+    refresh();
+  }
+  // Called by SketchUp when one of our tools starts or ends.
+  function setTool(t) {
+    var home = { edit_points: ['topo', 'edit'], move_lines: ['subdivide', 'move'], inspect: ['settings', 'inspect'],
+                 pick_solids: ['topo', 'cut'], draw_void: ['topo', 'cut'], edit_outline: ['topo', 'edit'],
+                 slope: ['topo', 'edit'], support: ['topo', 'edit'],
+                 sketch: ['topo', t.mode === 'new' ? 'draw' : 'edit'] }[t.name];
+    tool = t.name;
+    toolMode = t.mode;
+    if (tool === 'edit_points' || (tool === 'sketch' && toolMode !== 'new')) work = toolMode;
+    if (tool === 'edit_outline') work = 'outline';
+    if (tool !== 'sketch') sketch = null;
+    if (home) { tab = home[0]; cmds[tab] = home[1]; }
+    refresh();
+  }
+  function finish() { run('finish_tool', {}); }
+
+  ['input', 'change'].forEach(function (type) {
+    $('forms').addEventListener(type, function (ev) {
+      if (ev.target.id !== 'l_type' && cmds.topo !== 'cut') dirty[tab] = true;
+      clearMessage(); // it described the values before this change
+      if (tab === 'subdivide') sizesChanged();
+      if (type === 'change') refresh();
+    });
+  });
+
+  // ---- property line -----------------------------------------------------------
+  function addRow(c) {
+    c = c || {};
+    var tr = document.createElement('tr');
+    tr.innerHTML =
+      '<td><select class="c_type"><option value="line">Line</option><option value="curve">Curve</option><option value="tie">Tie</option></select></td>' +
+      '<td><input class="c_bearing"></td>' +
+      '<td class="cv"><select class="c_measure"><option value="chord">Chord</option><option value="arc">Arc</option><option value="angle">Angle</option></select></td>' +
+      '<td><input class="c_distance"></td>' +
+      '<td class="cv"><input class="c_radius"></td>' +
+      '<td class="cv"><select class="c_side"><option>R</option><option>L</option></select></td>' +
+      '<td><button class="act small" title="Remove">×</button></td>';
+    function part(name) { return tr.querySelector(name); }
+    part('.c_type').value = c.type || 'line';
+    part('.c_bearing').value = c.bearing || '';
+    part('.c_distance').value = c.distance || '';
+    part('.c_radius').value = c.radius || '';
+    part('.c_side').value = c.side === 'L' ? 'L' : 'R';
+    part('.c_measure').value = c.measure || 'chord';
+    part('.c_type').onchange = part('.c_measure').onchange = function () {
+      var curve = part('.c_type').value === 'curve';
+      ['.c_measure', '.c_radius', '.c_side'].forEach(function (n) { part(n).classList.toggle('off', !curve); });
+      part('.c_bearing').placeholder = curve ? 'blank = tangent' : 'N 45 30 00 E';
+      part('.c_distance').placeholder = curve && part('.c_measure').value === 'angle' ? 'd m s' : '';
+    };
+    part('.c_type').onchange();
+    part('button').onclick = function () { tr.parentNode.removeChild(tr); refresh(); };
+    $('courses').appendChild(tr);
+  }
+  function clearRows() { $('courses').innerHTML = ''; addRow(); addRow(); addRow(); addRow(); refresh(); }
+  function courses() {
+    return all('#courses tr').map(function (tr) {
+      function v(c) { return tr.querySelector(c).value; }
+      return { type: v('.c_type'), bearing: v('.c_bearing'), measure: v('.c_measure'), distance: v('.c_distance'), radius: v('.c_radius'), side: v('.c_side') };
+    });
+  }
+  function boundaryValues() {
+    var c = cmds.property;
+    return {
+      source: c === 'table' ? 'table' : c === 'edges' ? 'selection' : isDxf('p_file') ? 'dxf' : 'csv',
+      units: val('p_units'), file: val('p_file'), layer: val('p_layer'),
+      start_e: val('start_e'), start_n: val('start_n'), courses: courses(), name: val('p_name'),
+      text_height: val('text_height'), elevation: val('elevation'),
+      labels: $('labels').checked, adjust: $('adjust').checked
+    };
+  }
+
+  // ---- subdivide -----------------------------------------------------------------
+  all('#modes button').forEach(function (b) {
+    b.onclick = function () {
+      mode = b.getAttribute('data-value');
+      if (mode === 'unequal' && !lots.length) { lots = [{ name: 'Lot 1' }, { name: 'Lot 2' }]; makeEqual(); }
+      dirty.subdivide = true;
+      sizesChanged();
+      refresh();
+    };
+  });
+
+  function total() { return parcel() ? parcel().total : 0; }
+  function roadLength() {
+    var s = parcel() && parcel().sides[Number(val('s_side')) - 1];
+    return s && !s.curved ? s.length : 0;
+  }
+  // The last lot takes what is left, except with a ratio.
+  function lastIsRest() { return val('s_by') !== 'ratio'; }
+
+  // Areas of the unequal lots, or an error to show. Frontage needs SketchUp.
+  function lotAreas() {
+    var by = val('s_by'), all = total(), bad = -1, sum = 0;
+    if (by === 'frontage') return { areas: areas, error: areasError };
+    var list = lots.map(function (l, i) {
+      var size = Number(String(l.size).trim().replace(/^(\d+),(\d{1,2})$/, '$1.$2').replace(/,/g, ''));
+      if (i === lots.length - 1 && lastIsRest()) return 0;
+      if (!(size > 0) && bad < 0) bad = i;
+      sum += size;
+      return size;
+    });
+    if (bad >= 0) return { error: 'Enter a size for ' + (lots[bad].name || 'Lot ' + (bad + 1)) };
+    if (by === 'ratio') return { areas: list.map(function (s) { return all * s / sum; }) };
+    if (by === 'percent') { list = list.map(function (s) { return all * s / 100; }); sum = all * sum / 100; }
+    list[list.length - 1] = all - sum;
+    return all - sum >= 0.01 ? { areas: list } : { error: 'Too big by ' + area(sum - all) + ': nothing is left for the last lot' };
+  }
+
+  function drawLots() {
+    var body = $('lots');
+    body.innerHTML = '';
+    lots.forEach(function (l, i) {
+      var tr = document.createElement('tr');
+      var rest = i === lots.length - 1 && lastIsRest();
+      tr.innerHTML = '<td><input class="n"></td><td>' + (rest ? '<span class="hint">Remainder</span>' : '<input class="z">') +
+        '</td><td class="a"></td><td><button class="act small" title="Remove">×</button></td>';
+      tr.querySelector('.n').value = l.name;
+      tr.querySelector('.n').oninput = function () { l.name = this.value; };
+      if (!rest) {
+        tr.querySelector('.z').value = l.size === undefined ? '' : l.size;
+        tr.querySelector('.z').oninput = function () { l.size = this.value; };
+        tr.querySelector('.z').onkeydown = function (ev) { if (ev.keyCode === 13) preview(); };
+      }
+      tr.querySelector('button').onclick = function () {
+        if (lots.length < 3) return show('At least 2 lots are needed', false);
+        lots.splice(i, 1);
+        dirty.subdivide = true;
+        drawLots();
+        sizesChanged();
+      };
+      body.appendChild(tr);
+    });
+    showAreas();
+  }
+  function showAreas() {
+    if (mode !== 'unequal' || !parcel()) return;
+    var r = lotAreas();
+    all('#lots .a').forEach(function (td, i) { td.textContent = r.areas && r.areas[i] !== undefined && !r.error ? area(r.areas[i]) : '–'; });
+    $('s_total').textContent = r.error || 'Total ' + area(total());
+    $('s_total').classList.toggle('bad', !!r.error);
+    $('s_size_head').textContent = { area: 'Size (sq.m)', percent: 'Percent', ratio: 'Parts', frontage: 'Width (m)' }[val('s_by')];
+    var side = parcel().sides[Number(val('s_side')) - 1];
+    $('s_side_note').textContent = !side ? 'Pick the side that faces the road, or type its number (side 1 runs from corner 1 to corner 2).' :
+      side.curved ? 'That side is a curve. Choose a straight one.' : 'Side ' + val('s_side') + ' is ' + side.length.toFixed(2) + ' m long.';
+  }
+
+  function newName() {
+    for (var n = lots.length + 1; ; n++) {
+      if (!lots.some(function (l) { return l.name === 'Lot ' + n; })) return 'Lot ' + n;
+    }
+  }
+  function whole() { return { area: total(), percent: 100, frontage: roadLength() }[val('s_by')]; }
+  // A new last lot shares what was left with the lot before it.
+  function addLot() {
+    var last = lots[lots.length - 1];
+    if (lastIsRest()) {
+      var used = lots.slice(0, -1).reduce(function (s, l) { return s + (Number(l.size) || 0); }, 0);
+      last.size = whole() > used ? ((whole() - used) / 2).toFixed(2) : '';
+    }
+    lots.push({ name: newName(), size: '1' });
+    dirty.subdivide = true;
+    drawLots();
+    sizesChanged();
+  }
+  function makeEqual() {
+    lots.forEach(function (l) { l.size = val('s_by') === 'ratio' ? '1' : whole() ? (whole() / lots.length).toFixed(2) : ''; });
+    dirty.subdivide = true;
+    drawLots();
+    sizesChanged();
+  }
+  // Another kind of size: carry the present areas over where that makes sense.
+  var lastBy = 'area';
+  $('s_by').onchange = function () {
+    var by = val('s_by');
+    var to = by;
+    $('s_by').value = lastBy;
+    var now = lotAreas();
+    $('s_by').value = to;
+    lastBy = by;
+    areas = null;
+    areasError = '';
+    if (by === 'frontage' || now.error || !now.areas) return makeEqual();
+    var small = Math.min.apply(null, now.areas);
+    lots.forEach(function (l, i) {
+      l.size = by === 'area' ? now.areas[i].toFixed(2) : by === 'percent' ? (now.areas[i] / total() * 100).toFixed(2) :
+        String(Number((now.areas[i] / small).toFixed(3)));
+    });
+    drawLots();
+  };
+  $('s_side').onchange = function () { if (lots.every(function (l) { return !l.size; })) makeEqual(); };
+
+  // Works out frontage areas, and keeps an open preview up to date.
+  var waiting = null;
+  function sizesChanged() {
+    showAreas();
+    if (tool !== 'preview' && !(mode === 'unequal' && val('s_by') === 'frontage')) return;
+    clearTimeout(waiting);
+    waiting = setTimeout(function () { if (parcel()) run('lot_areas', lotValues()); }, 350);
+  }
+  function preview() { run('check_subdivide', lotValues()); }
+
+  function lotValues() {
+    var frontage = mode === 'unequal' && val('s_by') === 'frontage';
+    return {
+      editing: cmds.subdivide === 'edit' ? editId : '',
+      mode: mode, count: val('s_count'), area: val('s_area'), by: val('s_by'), side: val('s_side'),
+      lots: lots.map(function (l) { return { name: l.name, size: l.size === undefined ? '' : String(l.size) }; }),
+      method: frontage ? 'parallel' : val('s_method'),
+      direction: val('s_direction'), corner: val('s_corner'), reverse: $('s_reverse').checked,
+      labels: $('s_labels').checked, hide_original: $('s_hide').checked
+    };
+  }
+  function loadLots() { run('load_subdivision', {}); }
+  // Fills the form with a subdivision that is already in the model.
+  function editing(s) {
+    form = s;
+    editId = s.id;
+    cmds.subdivide = 'edit';
+    mode = s.mode;
+    ['count', 'area', 'by', 'side', 'method', 'direction', 'corner'].forEach(function (k) {
+      if (s[k] !== undefined && s[k] !== null) $('s_' + k).value = s[k];
+    });
+    lastBy = val('s_by');
+    lots = s.lots;
+    areas = s.areas;
+    areasError = '';
+    $('s_reverse').checked = !!s.reverse;
+    $('s_labels').checked = s.labels !== false;
+    $('s_hide').checked = s.hide_original !== false;
+    drawLots();
+  }
+  function pickDirection(how) { run('pick_direction', { pick: how, editing: cmds.subdivide === 'edit' ? editId : '' }); }
+  // Called by SketchUp when a direction, or the road side, is picked.
+  function setDirection(text) { $('s_direction').value = text; dirty.subdivide = true; sizesChanged(); refresh(); }
+  function setSide(number) {
+    $('s_side').value = number;
+    dirty.subdivide = true;
+    if (lots.every(function (l) { return !l.size; })) makeEqual();
+    sizesChanged();
+    refresh();
+  }
+
+  function startMoving() { run('move_lines', {}); }
+  function applyLot() { run('apply_lot', { area: val('lot_area') }); }
+  // Called by SketchUp when a lot is picked in the model.
+  function setLot(l) {
+    if (!l) return;
+    $('lot_title').textContent = l.name + ': area (sq.m)';
+    $('lot_area').value = l.area;
+    $('lot_hint').textContent = l.neighbour + ' takes up the difference.';
+  }
+  $('lot_area').onkeydown = function (ev) { if (ev.keyCode === 13) applyLot(); };
+
+  // ---- toposolid -------------------------------------------------------------------
+  function topoValues() {
+    var source = val('t_source');
+    return {
+      source: source === 'file' ? (isDxf('t_file') ? 'dxf' : 'csv') : source,
+      units: val('t_units'), file: val('t_file'), layer: val('t_layer'),
+      format: val('format'), skip_flat: $('skip_flat').checked, thickness: val('thickness'),
+      contour_interval: val('contour_interval'), major_every: val('major_every'),
+      name: val('t_name'), clip: $('clip').checked && ctx.clip && source !== 'draw'
+    };
+  }
+  function toolValues(extra) {
+    extra.radius = val('radius');
+    extra.step = val('step');
+    extra.labels = $('show_elev').checked;
+    return extra;
+  }
+  function editTopo(what) { run('edit_topo', toolValues({ mode: what })); }
+
+  // ---- drawing and shaping ------------------------------------------------------------
+  function icons(box, list, action) {
+    list.forEach(function (i) {
+      var b = document.createElement('button');
+      b.setAttribute('data-value', i[0]);
+      b.innerHTML = '<svg viewBox="0 0 24 24">' + i[2] + '</svg>';
+      b.appendChild(document.createTextNode(i[1]));
+      b.onclick = function () { action(i[0]); };
+      $(box).appendChild(b);
+    });
+  }
+  icons('shapes', PENS, function (name) { pen = name; clearMessage(); startPen(); refresh(); });
+  icons('edit_modes', WORKS, startWork);
+
+  function startWork(name) {
+    work = name;
+    clearMessage();
+    if (name === 'split' || name === 'contour') { pen = 'line'; startPen(); }
+    else if (name === 'outline') startOutline();
+    else if (name === 'slope' || name === 'support') { if (tool) finish(); }
+    else editTopo(name);
+    refresh();
+  }
+  function startOutline() { run('edit_outline', {}); }
+  function startSlope() {
+    run('slope_ground', { start: val('w_start'), end: val('w_end'), percent: val('w_percent'), tilt: $('w_tilt').checked });
+  }
+  function startSupport() { run('support_ground', { offset: val('w_below') }); }
+
+  function sketchValues() {
+    var fresh = cmds.topo === 'draw';
+    return {
+      purpose: fresh ? 'new' : work, shape: pen, sides: val('k_sides'), across: val('k_across'),
+      radius: pen === 'fillet' ? val('k_radius') : '',
+      elevation: val('k_elevation'), thickness: val('k_thickness'), name: val('k_name'), segment: val('k_segment'),
+      contour_interval: val('k_interval'), major_every: val('k_major'),
+      by: val('w_by'), offset: val('w_offset'), level: work === 'contour' ? val('w_contour') : val('w_level'),
+      inside: $('w_inside').checked
+    };
+  }
+  function startPen() { run('sketch_shape', sketchValues()); }
+  ['k_sides', 'k_across', 'k_radius', 'k_elevation'].forEach(function (id) {
+    $(id).onchange = function () { if (tool === 'sketch') startPen(); };
+  });
+  // Also called by SketchUp when Enter is pressed in the model.
+  function finishSketch() { run('sketch_finish', sketchValues()); }
+  function sketchButtons(title) {
+    if (tool !== 'sketch' || !sketch || !sketch.sides) return tool === 'sketch' ? [['Stop drawing', finish]] : [];
+    return [['Clear', function () { run('sketch_edit', { 'do': 'clear' }); }],
+            ['Undo', function () { run('sketch_edit', { 'do': 'undo' }); }],
+            [title, finishSketch, true]];
+  }
+  // Called by SketchUp after every step of a drawing.
+  function setSketch(info) { sketch = info; clearMessage(); refresh(); }
+  function showSketch() {
+    var active = tool === 'sketch';
+    all('#shapes button').forEach(function (b) { b.classList.toggle('on', active && b.getAttribute('data-value') === pen); });
+    $('shape_hint').textContent = active ? PENS.filter(function (p) { return p[0] === pen; })[0][3] :
+      'Choose how to draw, then draw in the model. You can mix lines and curves.';
+    var box = $('sketch_state');
+    box.classList.toggle('hide', !active || !sketch || !sketch.sides);
+    if (!sketch) return;
+    box.classList.toggle('old', sketch.crosses);
+    box.classList.toggle('todo', !sketch.closed && !sketch.crosses);
+    box.textContent = sketch.crosses ? 'The line crosses itself where it is marked red' :
+      sketch.sides + (sketch.sides === 1 ? ' side, ' : ' sides, ') + sketch.length.toFixed(2) + ' m long' +
+      (sketch.closed ? ', closed, ' + area(sketch.area) :
+       toolMode === 'new' && sketch.sides > 1 ? '. The last side is closed for you.' : '');
+  }
+  function setVersion(v) { $('version').textContent = 'v' + v; }
+
+  ['step', 'radius', 'show_elev'].forEach(function (id) { $(id).onchange = function () { run('tool_options', toolValues({})); }; });
+  function pointValues() { return { z: val('pt_z'), e: val('pt_e'), n: val('pt_n') }; }
+  function applyPoint() { run('apply_point', pointValues()); }
+  // Called by SketchUp when points are picked in the model.
+  function setSelection(s) {
+    $('sel_title').textContent = s.count === 0 ? 'No point selected' :
+      s.count === 1 ? 'Selected point' : s.count + ' points selected';
+    $('pt_z').value = s.z || '';
+    $('pt_e').value = s.e || '';
+    $('pt_n').value = s.n || '';
+    $('pt_e').disabled = $('pt_n').disabled = s.count > 1;
+  }
+  ['pt_z', 'pt_e', 'pt_n'].forEach(function (id) {
+    $(id).onkeydown = function (ev) { if (ev.keyCode === 13) run(toolMode === 'add' ? 'add_point' : 'apply_point', pointValues()); };
+  });
+
+  // ---- cutting the toposolid -----------------------------------------------------------
+  function cutRun(name, values) {
+    values.target = cut ? cut.target : 0;
+    run(name, values);
+  }
+  function isOld() { return cut.voids.some(function (v) { return v.changed; }); }
+  function volume(n) { return Number(n).toFixed(2) + ' m³'; }
+  function startDrawing() {
+    var level = val('v_level').trim();
+    cutRun('cut_draw', { shape: shape, sides: val('v_sides'), depth: level ? '' : val('v_depth'), level: level });
+  }
+  all('#v_shapes button').forEach(function (b) { b.onclick = function () { shape = b.getAttribute('data-value'); refresh(); }; });
+
+  var STATES = { leaks: 'not solid', outside: 'does not reach the ground', failed: 'could not be cut', missing: 'missing' };
+
+  function showCut() {
+    all('#v_shapes button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-value') === shape); });
+    $('cut_draw').textContent = drawing ? 'Close drawing' : 'Draw a void';
+    var listed = ctx.solids === 1 && cut.voids.some(function (v) { return v.pid === ctx.pid; });
+    $('cut_add').classList.toggle('hide', !ctx.solids || listed);
+    $('cut_add').textContent = ctx.solids > 1 ? 'Add ' + ctx.solids + ' selected solids' : 'Add selected solid';
+    $('cut_old').classList.toggle('hide', !isOld());
+    all('#v_show button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-value') === cut.show); });
+    $('v_shape').textContent = cut.shape_cut === undefined ? '' :
+      'Reshaping the ground itself: cut ' + volume(cut.shape_cut) + ', fill ' + volume(cut.shape_fill) + ', compared with the original points.';
+    // Rebuilt only when something changed, so that typing is not disturbed.
+    var key = JSON.stringify([cut, openVoid]);
+    if ($('voids').getAttribute('data-key') === key) return;
+    $('voids').setAttribute('data-key', key);
+    $('voids').innerHTML = '';
+    showSums();
+    cut.voids.forEach(function (v) { $('voids').appendChild(voidCard(v)); });
+  }
+
+  all('#v_show button').forEach(function (b) {
+    b.onclick = function () { cutRun('cut_show', { show: b.getAttribute('data-value') }); };
+  });
+
+  // The sum from what is dug down to what has to leave the site.
+  function showSums() {
+    var t = cut.totals;
+    $('sums').innerHTML = '';
+    function line(title, value, kind) {
+      var d = document.createElement('div');
+      d.className = kind || '';
+      d.innerHTML = '<span></span><b></b>';
+      d.firstChild.textContent = title;
+      d.lastChild.textContent = value;
+      $('sums').appendChild(d);
+      return d;
+    }
+    if (!t) return line('Press Update cuts to work out the totals', '');
+    line('Dug', volume(t.dug));
+    line('− Stays in the ground', volume(t.stays), 'less');
+    [['concrete', 'Overcut filled with concrete'], ['lean', 'Overcut filled with lean concrete'],
+     ['gravel', 'Overcut filled with gravel'], ['empty', 'Kept empty']].forEach(function (k) {
+      if (t[k[0]] > 0.0005) line('− ' + k[1], volume(t[k[0]]), 'less');
+    });
+    line('= Backfill', volume(t.backfill), 'main');
+    var away = t.dug - t.backfill;
+    line('Soil to remove (dug − backfill)', volume(away), 'main');
+    var swell = line('Loose in trucks, with swell of', volume(away * (1 + cut.swell / 100)), 'less');
+    var input = document.createElement('input');
+    input.id = 'v_swell';
+    input.value = cut.swell;
+    input.onchange = function () { cutRun('cut_swell', { swell: this.value }); };
+    swell.firstChild.appendChild(input);
+    swell.firstChild.appendChild(document.createTextNode('%'));
+  }
+
+  function voidCard(v) {
+    var card = document.createElement('div');
+    var opened = v.pid === openVoid;
+    card.className = 'void' + (opened ? ' open' : '');
+    card.innerHTML = '<button class="head"><b></b><span class="d"></span><span class="v"></span></button>';
+    card.querySelector('b').textContent = v.name || 'Void';
+    var flag = v.state !== 'ok' ? STATES[v.state] : v.changed ? 'changed' : '';
+    if (flag) {
+      var tag = document.createElement('i');
+      tag.className = 'tag' + (v.state !== 'ok' ? ' err' : '');
+      tag.style.fontStyle = 'normal';
+      tag.textContent = flag;
+      card.querySelector('b').appendChild(tag);
+    }
+    if (v.role !== 'stays') {
+      var role = document.createElement('i');
+      role.className = 'tag soft';
+      role.style.fontStyle = 'normal';
+      role.textContent = v.role === 'empty' ? 'kept empty' : 'backfilled';
+      card.querySelector('b').appendChild(role);
+    }
+    card.querySelector('.d').textContent = v.state === 'ok' ? v.depth.toFixed(2) + ' m deep' : '';
+    card.querySelector('.v').textContent = v.state === 'ok' ? volume(v.dug) : '';
+    card.querySelector('.head').onclick = function () {
+      openVoid = opened ? 0 : v.pid;
+      if (!opened) cutRun('cut_select', { pid: v.pid });
+      refresh();
+    };
+    if (opened) card.appendChild(voidSettings(v));
+    return card;
+  }
+
+  function voidSettings(v) {
+    var body = document.createElement('div');
+    body.className = 'body';
+    body.innerHTML =
+      '<label>After construction</label><select class="r"><option value="stays">Stays in the ground (deducted from backfill)</option>' +
+      '<option value="removed">Overcut or temporary (backfilled, not deducted)</option>' +
+      '<option value="empty">Kept empty, like a basement room or tank (deducted)</option></select>' +
+      '<label class="check"><input type="checkbox" class="o">Open to the surface (dig away the ground above it)</label>' +
+      '<div class="row dig"><div><label>Working space (m)</label><input class="w"></div>' +
+      '<div><label>Side slope (1 up : x out)</label><input class="s"></div></div>' +
+      '<details class="more"><summary>Overcut and depth</summary>' +
+      '<div class="row"><div><label>Extra at sides (m)</label><input class="a"></div><div><label>Extra underneath (m)</label><input class="u"></div>' +
+      '<div><label>Filled with</label><select class="f"><option value="soil">Soil</option><option value="concrete">Concrete</option>' +
+      '<option value="lean">Lean concrete</option><option value="gravel">Gravel</option></select></div></div>' +
+      '<div class="row"><div class="deep"><label>Depth (m)</label><input class="p"></div>' +
+      '<div class="keep"><label>Stays up to level (m)</label><input class="l" placeholder="all of it"></div></div>' +
+      '<label class="check"><input type="checkbox" class="m">Void only (see-through, not part of the design)</label></details>' +
+      '<p class="hint net"></p><div class="bar"></div>';
+    function part(c) { return body.querySelector(c); }
+    function send(values) { values.pid = v.pid; cutRun('cut_set', values); }
+    function field(c, key, value) {
+      part(c).value = value;
+      part(c).onchange = function () { var x = {}; x[key] = this.value; send(x); };
+    }
+    part('.o').checked = v.open;
+    part('.o').onchange = function () { send({ open: this.checked }); };
+    part('.r').value = v.role;
+    part('.r').onchange = function () { send({ role: this.value }); };
+    part('.f').value = v.over_fill;
+    part('.f').onchange = function () { send({ over_fill: this.value }); };
+    part('.more').open = moreOpen;
+    part('.more').ontoggle = function () { moreOpen = this.open; };
+    part('.m').checked = v.marked;
+    part('.m').onchange = function () { cutRun('cut_mark', { pid: v.pid, marked: this.checked }); };
+    field('.w', 'working', v.working);
+    field('.s', 'slope', v.slope);
+    field('.a', 'over_side', v.over_side);
+    field('.u', 'over_under', v.over_under);
+    field('.l', 'keep_to', v.keep_to === null ? '' : v.keep_to);
+    part('.keep').classList.toggle('hide', v.role !== 'stays');
+    field('.p', 'depth', v.depth.toFixed(2));
+    Array.prototype.forEach.call(body.querySelectorAll('.dig'), function (el) { el.classList.toggle('hide', !v.open); });
+    part('.deep').classList.toggle('hide', v.state !== 'ok');
+    part('.net').textContent = v.state !== 'ok' ? '' : 'Dug ' + volume(v.dug) +
+      (v.role === 'removed' ? ', all of it backfilled.' : ', of which this takes up ' + volume(v.stays) + '.') +
+      (v.overcut > 0.0005 ? ' Overcut: ' + volume(v.overcut) + '.' : '');
+    function add(title, action) {
+      var b = button([title, action]);
+      b.className += ' small';
+      part('.bar').appendChild(b);
+    }
+    add('Remove', function () { cutRun('cut_remove', { pid: v.pid }); });
+    if (v.state !== 'missing') add('Add all copies', function () { cutRun('cut_copies', { pid: v.pid }); });
+    if (cut.voids.length > 1) add('Use these settings for all', function () { send({ all: true }); });
+    if (v.state === 'leaks' && cut.doctor) add('Open in Solid Doctor', function () { cutRun('open_doctor', { pid: v.pid }); });
+    return body;
+  }
+
+  // ---- coordinates ---------------------------------------------------------------------
+  function setReference(r) {
+    refPoint = r.point;
+    $('ref_e').value = r.e;
+    $('ref_n').value = r.n;
+    $('ref_z').value = r.z;
+    refresh();
+    $('ref_e').focus();
+    $('ref_e').select();
+  }
+  function setPoint() { run('set_reference', { point: refPoint, e: val('ref_e'), n: val('ref_n'), z: val('ref_z') }); }
+  ['ref_e', 'ref_n', 'ref_z'].forEach(function (id) {
+    $(id).onkeydown = function (ev) { if (ev.keyCode === 13) setPoint(); };
+  });
+  function setInspected(text) {
+    $('inspected').textContent = text;
+    $('inspected').classList.remove('hide');
+  }
+  function editType(open) { typeOpen = open; if (!open) fillLabelType(); refresh(); }
+
+  // Colour picker. The browser's own one does not open inside older SketchUp.
+  var PALETTE = ['#1e1e1e', '#555555', '#888888', '#bbbbbb', '#ffffff', '#c81e1e', '#e8590c', '#f2b705',
+                 '#6b4a2b', '#2f4b3c', '#2e8b3d', '#7cb342', '#1c7ed6', '#1a3c8c', '#7b2cbf', '#d6336c'];
+  var MIX = ['l_red', 'l_green', 'l_blue'];
+  function cleanColor(text) {
+    var hex = text.trim().replace(/^#/, '').toLowerCase();
+    if (/^[0-9a-f]{3}$/.test(hex)) hex = hex.replace(/(.)/g, '$1$1');
+    return /^[0-9a-f]{6}$/.test(hex) ? '#' + hex : null;
+  }
+  // Shows a colour everywhere; keepText leaves the code alone while it is typed.
+  function setColor(text, keepText) {
+    var color = cleanColor(text);
+    if (!color) return;
+    if (!keepText) $('l_color').value = color;
+    $('l_swatch').style.background = color;
+    MIX.forEach(function (id, i) { $(id).value = parseInt(color.substr(1 + i * 2, 2), 16); });
+    all('#l_palette button').forEach(function (b) { b.classList.toggle('on', b.title === color); });
+  }
+  PALETTE.forEach(function (color) {
+    var b = document.createElement('button');
+    b.title = color;
+    b.style.background = color;
+    b.onclick = function () { setColor(color); };
+    $('l_palette').appendChild(b);
+  });
+  MIX.forEach(function (id) {
+    $(id).oninput = $(id).onchange = function () {
+      setColor(MIX.map(function (m) { return ('0' + Number(val(m)).toString(16)).slice(-2); }).join(''));
+    };
+  });
+  $('l_color').oninput = function () { setColor(val('l_color'), true); };
+
+  var labelTypes = {};
+  var LABEL_TEXT = ['style', 'order', 'marker', 'north_prefix', 'east_prefix', 'elev_prefix', 'suffix', 'units', 'decimals', 'height', 'font', 'color'];
+  var LABEL_CHECK = ['coordinates', 'elevation', 'stacked', 'grouping', 'leader', 'bold'];
+  function flatOnly() {
+    all('[data-flat]').forEach(function (el) { el.classList.toggle('hide', val('l_style') !== 'flat'); });
+  }
+  function fillLabelType() {
+    var t = labelTypes[val('l_type')];
+    if (!t) return;
+    LABEL_TEXT.forEach(function (k) { $('l_' + k).value = t[k]; });
+    LABEL_CHECK.forEach(function (k) { $('l_' + k).checked = t[k]; });
+    setColor(t.color);
+    flatOnly();
+  }
+  $('l_type').onchange = fillLabelType;
+  $('l_style').onchange = flatOnly;
+  function setLabelTypes(types, current) {
+    labelTypes = types;
+    $('l_type').innerHTML = '';
+    Object.keys(types).forEach(function (name) {
+      var option = document.createElement('option');
+      option.value = option.textContent = name;
+      $('l_type').appendChild(option);
+    });
+    $('l_type').value = current;
+    fillLabelType();
+  }
+  function labelRun(action, name) {
+    var props = {};
+    LABEL_TEXT.forEach(function (k) { props[k] = val('l_' + k); });
+    LABEL_CHECK.forEach(function (k) { props[k] = $('l_' + k).checked; });
+    props.color = cleanColor(props.color) || props.color;
+    run(action, { name: name === undefined ? val('l_type') : name, props: props });
+  }
+
+  // ---- talking to SketchUp ----------------------------------------------------------------
+  function show(message, ok, warn) {
+    $('message').textContent = message;
+    $('out').className = !ok ? 'bad' : warn ? 'warn' : '';
+    $('out').scrollTop = 0;
+  }
+  function clearMessage() { $('out').className = 'hide'; }
+  function run(name, values) {
+    if (name.indexOf('create') === 0) { show('Working…', true); holdUntil = Date.now() + 600000; }
+    // Give the browser a moment to draw "Working…" before SketchUp gets busy.
+    setTimeout(function () { sketchup.run(name, JSON.stringify(values)); }, 30);
+  }
+  function browse(target) { fileTarget = target; sketchup.browse('any'); }
+  function loadCsv() { fileTarget = 'load'; sketchup.browse('csv'); }
+  // Called by SketchUp with the chosen file.
+  function setFile(path) {
+    if (fileTarget === 'load') return run('load_courses', { file: path });
+    $(fileTarget + '_file').value = path;
+    dirty[tab] = true;
+    refresh();
+  }
+  // Called by SketchUp with the outcome of every action.
+  function onResult(r) {
+    if (!r.quiet) holdUntil = Date.now() + 600; // the selection may have just changed
+    if (r.courses) {
+      $('courses').innerHTML = '';
+      r.courses.forEach(function (c) { addRow(c); });
+    }
+    if (r.cut !== undefined) cut = r.cut;
+    if (r.areas) { areas = r.areas; areasError = ''; }
+    if (r.areas_error) { areas = null; areasError = r.areas_error; }
+    if (r.subdivision) editing(r.subdivision);
+    if (r.label_types) {
+      setLabelTypes(r.label_types, r.label_type);
+      $('ref_now').textContent = r.reference ? 'Current point: ' + r.reference + '.' : '';
+    }
+    if (r.origin !== undefined) {
+      $('o_e').value = r.origin ? r.origin[0] : '';
+      $('o_n').value = r.origin ? r.origin[1] : '';
+      $('o_z').value = r.origin_z || 0;
+      if (!r.quiet && r.ok) refPoint = null;
+    }
+    if (r.ok && (r.subdivision || !r.quiet)) dirty[tab] = false;
+    if (!r.quiet) show(r.message, r.ok, r.warn);
+    else if ($('message').textContent === 'Working…') { clearMessage(); $('message').textContent = ''; holdUntil = 0; }
+    refresh();
+  }
+
+  clearRows();
+  drawLots();
+  refresh();
+  if (window.sketchup) sketchup.ready();
+</script>
+</body>
+</html>
