@@ -63,7 +63,7 @@ side slopes and overcut are set per solid.
 
 ## Install
 
-1. Download `dist/site_survey_tools_2.2.0.rbz`.
+1. Download `dist/site_survey_tools_2.2.1.rbz`.
 2. In SketchUp, open **Extension Manager > Install Extension** and choose the file.
 3. Restart SketchUp and open **Extensions > Site Survey Tools**.
 
@@ -71,6 +71,12 @@ The extension is not signed. If it does not load, change the loading policy with
 the gear icon in Extension Manager. Install it separately in each SketchUp version.
 
 Needs SketchUp 2017 or newer.
+
+**Updating from 2.2.0 or older on Windows:** those installers marked files as
+read-only, so SketchUp cannot replace them. Close SketchUp, delete
+`site_survey_tools.rb` and the `site_survey_tools` folder from
+`%AppData%\SketchUp\SketchUp 20XX\SketchUp\Plugins`, then install the new version.
+Your models are not affected.
 
 ## Good to know
 
