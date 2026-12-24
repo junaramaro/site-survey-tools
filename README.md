@@ -3,6 +3,11 @@
 Property lines, lot subdivision, ground models and earthwork volumes, with real
 northings, eastings and elevations.
 
+![Ground with contours, a level pad and six footing pits](docs/ground.png)
+
+*Ground made with the extension: imported points, a level pad and six excavated
+footings. Rendered outside SketchUp from the shapes the extension creates.*
+
 ## What it does
 
 - **Property Line** draws a boundary from bearings and distances, a CSV or DXF
@@ -24,6 +29,37 @@ northings, eastings and elevations.
 Click the version number at the top right of the window, or open
 **Extensions > Site Survey Tools > About Site Survey Tools**, to see which version
 you have.
+
+## Property lines
+
+Type the courses, load a file, or use edges that are already drawn.
+
+<img src="docs/window-property-line.png" width="420" alt="Property Line tab with a table of bearings and distances">
+
+## Subdividing
+
+![The same parcel divided into equal lots, lots of a set area, and unequal lots](docs/diagram-subdivide.svg)
+
+<img src="docs/window-subdivide.png" width="420" alt="Subdivide tab with three unequal lots and their areas">
+
+## Drawing and shaping ground
+
+![Split line, contour line, slope, meet slab, edit outline and points](docs/diagram-shape.svg)
+
+<img src="docs/window-draw.png" width="420" alt="Draw panel with its drawing shapes"> <img src="docs/window-shape.png" width="420" alt="Shape panel with split line chosen">
+
+## Cutting and backfill
+
+Each solid can stay in the ground, be backfilled, or be kept empty. Working space,
+side slopes and overcut are set per solid.
+
+![Section through a footing: working space, side slope, overcut and backfill](docs/diagram-cut.svg)
+
+<img src="docs/window-cut.png" width="420" alt="Cut panel with the volumes as a sum">
+
+## Coordinates
+
+<img src="docs/window-labels.png" width="420" alt="Label type settings">
 
 ## Install
 
@@ -54,3 +90,7 @@ The `examples` folder has sample property lines as CSV files.
 
 To build the installer, zip `site_survey_tools.rb` and the `site_survey_tools`
 folder together and rename the file to `.rbz`.
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE).
