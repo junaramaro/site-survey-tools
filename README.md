@@ -26,6 +26,9 @@ footings. Rendered outside SketchUp from the shapes the extension creates.*
     or bring it up or down to a slab.
   - **Cut** it with footings, basements or any closed solid. It works out what is
     dug, what stays, overcut, backfill and soil to remove.
+- **Direction lock** while drawing, slicing or dragging a corner, with the keys of
+  SketchUp's line tool: Right for the red axis, Left for green, Down for along or
+  square to an edge, or hold Shift.
 - **Coordinates** ties one point of the model to its real position, reads the
   coordinates of any point, and places labels with styles you can change.
   It also sets true north and project north, and keeps a top view scene for each.
@@ -78,7 +81,7 @@ Saving a style updates everything that uses it.
 
 ## Install
 
-1. Download `dist/site_survey_tools_3.3.1.rbz`. Older versions stay in the same folder.
+1. Download `dist/site_survey_tools_3.4.0.rbz`. Older versions stay in the same folder.
 2. In SketchUp, open **Extension Manager > Install Extension** and choose the file.
 3. Restart SketchUp and open **Extensions > Site Survey Tools**.
 
@@ -98,8 +101,9 @@ Your models are not affected. Later updates install normally.
 - Save your model first, or try it on a copy.
 - Check one result by hand before using areas or volumes for quantities, and have
   boundaries confirmed by a licensed surveyor.
-- Every command of version 3.3.1 has been tested inside SketchUp 2020. It has not
-  been confirmed in newer versions yet; the code is also tested outside SketchUp on
+- Every command of version 3.3.1 has been tested inside SketchUp 2020. The direction
+  lock of 3.4.0 has only been tested outside SketchUp so far. Newer versions of
+  SketchUp have not been confirmed yet; the code is also tested outside SketchUp on
   Ruby 2.5, 3.2 and 3.4, the versions in SketchUp 2020 to 2027.
 - Big jobs take a while and SketchUp does not respond meanwhile: about half a
   minute for ground from 20,000 points.

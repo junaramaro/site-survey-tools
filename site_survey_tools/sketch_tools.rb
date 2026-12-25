@@ -10,6 +10,8 @@ module SiteSurveyTools
     #   'contour'  a crease at one elevation
     # The dialog can change the shape at any time; finishing is up to it too.
     class SketchTool
+      include Locking
+
       PICKS = %w[pick_edges pick_line pick_face].freeze
 
       class << self
@@ -79,7 +81,7 @@ module SiteSurveyTools
       }.freeze
 
       def update_status
-        Sketchup.status_text = "#{HINTS[@shape]} Backspace: undo. Enter: finish. Esc: cancel."
+        Sketchup.status_text = "#{HINTS[@shape]} Backspace: undo. Enter: finish. Esc: cancel. #{KEYS_HINT if lock_start}"
         Sketchup.vcb_label = { 'line' => 'Length (m)', 'rectangle' => 'Size (m)', 'turned' => 'Length (m)' }[@shape] || 'Radius (m)'
         Sketchup.vcb_value = ''
       end
@@ -122,16 +124,45 @@ module SiteSurveyTools
         q = @group ? point.transform(@group.transformation.inverse) : point
         [Tools.metres(q.x), Tools.metres(q.y)]
       end
+      alias lock_plan flat
+      alias lock_world world
+
+      # The last click of some shapes is a depth or a bulge, which has no direction.
+      def lock_start
+        return nil if %w[rectangle fillet].include?(@shape) || PICKS.include?(@shape) || @sketch.closed
+        last = %w[turned arc ellipse centre_arc].include?(@shape) && @sketch.needed - @sketch.clicks.size == 1
+        return @shape == 'centre_arc' ? @sketch.clicks.first : nil if last
+        @sketch.clicks.last || @sketch.points.last
+      end
+
+      def lock_sides
+        points = @sketch.points
+        @sketch.bulges.each_index.select { |i| points[i + 1] && @sketch.bulges[i].abs < 1e-9 }.map { |i| points[i, 2] }
+      end
+
+      # A click near the first corner closes the outline.
+      def closing(view)
+        first = @sketch.points.first
+        return nil unless first && !@sketch.closed && @sketch.points.size > 2
+        s = view.screen_coords(world(first))
+        first.dup if yield(s.x.to_f, s.y.to_f) < PICK_PIXELS
+      end
 
       def place(view, x, y)
-        # A click near the first corner closes the outline.
-        first = @sketch.points.first
-        if first && !@sketch.closed && @sketch.points.size > 2
-          s = view.screen_coords(world(first))
-          return first.dup if Math.hypot(s.x - x, s.y - y) < PICK_PIXELS
+        unless lock.way
+          first = closing(view) { |u, v| Math.hypot(u - x, v - y) }
+          return first if first
         end
         @ip.pick(view, x, y)
-        return flat(@ip.position) if @group || (@ip.valid? && @ip.degrees_of_freedom < 2)
+        snapped = @ip.valid? && @ip.degrees_of_freedom < 2
+        p = @group || snapped ? flat(@ip.position) : on_level(view, x, y)
+        return p unless p && lock_start
+        p = steer(view, p, !snapped, lock_edge_of(@ip))
+        (lock.way && closing(view) { lock_pixels(view, @sketch.points.first, p) }) || p
+      end
+
+      # Under the mouse on the drawing plane of new ground.
+      def on_level(view, x, y)
         eye, dir = view.pickray(x, y)
         return nil if dir.z.to_f.abs < 1e-6
         t = ((@height || 0.0) - eye.z.to_f) / dir.z.to_f
@@ -151,7 +182,8 @@ module SiteSurveyTools
         view.invalidate
       end
 
-      def onMouseMove(_flags, x, y, view)
+      def onMouseMove(flags, x, y, view)
+        lock_seen(flags, x, y)
         ground
         if PICKS.include?(@shape)
           @hover = under(view, x, y)
@@ -195,6 +227,7 @@ module SiteSurveyTools
         else
           @sketch.click(p)
         end
+        lock_done
         tell
       end
 
@@ -205,16 +238,22 @@ module SiteSurveyTools
         end
       end
 
-      def onKeyDown(key, _repeat, _flags, view)
-        return false unless key == 8 # Backspace
+      def onKeyDown(key, repeat, _flags, view)
+        return lock_key(key, repeat, view) unless key == 8 # Backspace
         @sketch.undo
+        lock_done
         tell
         view.invalidate
         true
       end
 
+      def onKeyUp(key, _repeat, _flags, view)
+        lock_key_up(key, view)
+      end
+
       def onCancel(reason, view)
         return if reason == 2 # Undo
+        lock_done
         return view.model.select_tool(nil) if @sketch.empty? && @sketch.clicks.empty?
         @sketch.clicks.empty? ? @sketch.clear : @sketch.clicks.clear
         tell
@@ -241,6 +280,7 @@ module SiteSurveyTools
         return SurveyMath.offset(from, SurveyMath.parse_bearing(parts[1]), size) if parts[1]
         return arc_point(size, toward) if @shape == 'arc' && @sketch.needed - @sketch.clicks.size == 1
         far = SurveyMath.distance(from, toward)
+        return [from[0] + lock.way[0] * size, from[1] + lock.way[1] * size] if far < 1e-6 && lock.way
         raise ArgumentError, 'Point the mouse in a direction first' if far < 1e-6
         [from[0] + (toward[0] - from[0]) / far * size, from[1] + (toward[1] - from[1]) / far * size]
       end
@@ -386,7 +426,9 @@ module SiteSurveyTools
         return unless part && part['points'].size > 1
         line = SurveyMath.outline(part['points'], part['bulges'], part['closed']).map { |p| world(p) }
         line << line[0] if part['closed']
-        view.drawing_color = 'orange'
+        draw_lock(view)
+        view.line_width = lock_width(3)
+        view.drawing_color = lock_color('orange')
         view.draw(GL_LINE_STRIP, line)
       end
 
@@ -409,6 +451,8 @@ module SiteSurveyTools
 
     # Moves, adds and removes corners of the outline of a toposolid.
     class EditOutline
+      include Locking
+
       attr_reader :corners, :bulges, :chosen
 
       def initialize(group)
@@ -432,7 +476,7 @@ module SiteSurveyTools
       end
 
       def resume(view)
-        Sketchup.status_text = 'Drag a corner. Click the middle of a side to add one. Click a corner and press Delete to take it away. Esc to finish.'
+        Sketchup.status_text = 'Drag a corner. Click the middle of a side to add one. Click a corner and press Delete to take it away. Arrow keys or Shift lock the direction. Esc to finish.'
         Sketchup.vcb_label = 'Move by E,N (m)'
         view.invalidate
       end
@@ -458,6 +502,25 @@ module SiteSurveyTools
 
       def world(p)
         Geom::Point3d.new(p[0] * Builder::M, p[1] * Builder::M, (height(p) + 0.02) * Builder::M).transform(@group.transformation)
+      end
+
+      alias lock_world world
+
+      def lock_plan(point)
+        q = point.transform(@group.transformation.inverse)
+        [Tools.metres(q.x), Tools.metres(q.y)]
+      end
+
+      # A corner moves away from where it was.
+      def lock_start
+        @drag ? @start : @chosen && @corners[@chosen]
+      end
+
+      def lock_sides
+        return [] unless @chosen
+        n = @corners.size
+        sides = [[(@chosen + 1) % n, @chosen], [@chosen - 1, @chosen - 1]].reject { |_, side| @bulges[side].abs > 1e-9 }
+        sides.map { |i, _| [@corners[i], lock_start] }
       end
 
       def middle(i)
@@ -487,14 +550,16 @@ module SiteSurveyTools
         [Tools.metres(a.x.to_f + (b.x.to_f - a.x.to_f) * t), Tools.metres(a.y.to_f + (b.y.to_f - a.y.to_f) * t)]
       end
 
-      def onMouseMove(_flags, x, y, view)
+      def onMouseMove(flags, x, y, view)
         return view.model.select_tool(nil) unless @group.valid?
+        lock_seen(flags, x, y)
         read if @group.get_attribute(Builder::DICT, 'topo') != @text # after Undo
         if @drag
           p = on_plane(view, x, y, @start)
-          @corners[@drag] = p if p
+          @corners[@drag] = steer(view, p, true) if p
         else
           @hover = under(view, x, y)
+          @lock_aim = on_plane(view, x, y, lock_start) if lock_start
         end
         view.invalidate
       end
@@ -522,19 +587,33 @@ module SiteSurveyTools
       def onLButtonUp(_flags, _x, _y, view)
         moved = @drag && SurveyMath.distance(@start, @corners[@drag]) > 1e-4
         @drag = nil
+        lock_done if moved
         apply(view) if moved
       end
 
       def onUserText(text, view)
         e, n = text.to_s.split(/\s*;\s*|,\s*/).map { |t| SurveyMath.number(t) }
         return Dialog.tell('Click a corner first') unless @chosen
-        return Dialog.tell('Type the move like 2.5,-1') unless e && n
+        e, n = locked_move(e) if e && n.nil? && lock.way
+        return Dialog.tell('Type the move like 2.5,-1, or lock a direction with an arrow key and type a distance') unless e && n
+        lock_done
         @corners[@chosen] = [@corners[@chosen][0] + e, @corners[@chosen][1] + n]
         apply(view)
       end
 
-      def onKeyDown(key, _repeat, _flags, view)
-        return false unless [46, 8].include?(key) && @chosen # Delete, Backspace
+      # A typed distance in the locked direction, towards the mouse.
+      def locked_move(size)
+        from = lock_start
+        back = @lock_aim && (@lock_aim[0] - from[0]) * lock.way[0] + (@lock_aim[1] - from[1]) * lock.way[1] < 0
+        lock.way.map { |v| v * (back ? -size : size) }
+      end
+
+      def onKeyUp(key, _repeat, _flags, view)
+        lock_key_up(key, view)
+      end
+
+      def onKeyDown(key, repeat, _flags, view)
+        return lock_key(key, repeat, view) unless [46, 8].include?(key) && @chosen # Delete, Backspace
         if @corners.size < 4
           Dialog.tell('The outline needs at least 3 corners')
         else
@@ -566,6 +645,7 @@ module SiteSurveyTools
 
       def onCancel(reason, view)
         return if reason == 2 # Undo
+        lock_done
         return view.model.select_tool(nil) unless @drag
         @corners[@drag] = @start
         @drag = nil
@@ -589,6 +669,7 @@ module SiteSurveyTools
         view.draw_points(@corners.each_index.map { |i| world(middle(i)) }, 6, 1, 'gray')
         view.draw_points(@corners.map { |p| world(p) }, 10, 2, 'blue')
         view.draw_points([world(@corners[@chosen])], 13, 2, 'red') if @chosen
+        draw_lock(view)
         return unless @hover
         spot = @hover[0] == :corner ? @corners[@hover[1]] : middle(@hover[1])
         view.draw_points([world(spot)], 13, 2, 'orange') if spot
@@ -597,6 +678,8 @@ module SiteSurveyTools
 
     # Click the two ends of a slope arrow on the ground.
     class SlopeArrow
+      include LockingPoints
+
       def initialize(group, &done)
         @group = group
         @done = done
@@ -609,7 +692,7 @@ module SiteSurveyTools
       end
 
       def resume(view)
-        Sketchup.status_text = @first ? 'Click where the slope ends.' : 'Click where the slope starts.'
+        Sketchup.status_text = @first ? "Click where the slope ends. #{KEYS_HINT}" : 'Click where the slope starts.'
         view.invalidate
       end
 
@@ -622,20 +705,34 @@ module SiteSurveyTools
         view.invalidate
       end
 
-      def onMouseMove(_flags, x, y, view)
+      def lock_start
+        @first && lock_plan(@first)
+      end
+
+      def onKeyDown(key, repeat, _flags, view)
+        lock_key(key, repeat, view)
+      end
+
+      def onKeyUp(key, _repeat, _flags, view)
+        lock_key_up(key, view)
+      end
+
+      def onMouseMove(flags, x, y, view)
+        lock_seen(flags, x, y)
         @ip.pick(view, x, y)
+        @at = steer_point(view, @ip)
         view.tooltip = @ip.tooltip
         view.invalidate
       end
 
-      def onLButtonDown(_flags, x, y, view)
+      def onLButtonDown(flags, x, y, view)
         return view.model.select_tool(nil) unless @group.valid?
-        @ip.pick(view, x, y)
+        onMouseMove(flags, x, y, view)
         unless @first
-          @first = @ip.position
+          @first = @at
           return resume(view)
         end
-        ends = [@first, @ip.position].map do |p|
+        ends = [@first, @at].map do |p|
           q = p.transform(@group.transformation.inverse)
           [Tools.metres(q.x), Tools.metres(q.y)]
         end
@@ -649,6 +746,7 @@ module SiteSurveyTools
 
       def onCancel(reason, view)
         return if reason == 2 # Undo
+        lock_done
         return view.model.select_tool(nil) unless @first
         @first = nil
         resume(view)
@@ -662,10 +760,11 @@ module SiteSurveyTools
 
       def draw(view)
         @ip.draw(view) if @ip.valid?
-        return unless @first && @ip.valid?
-        view.line_width = 4
-        view.drawing_color = 'orange'
-        view.draw(GL_LINES, [@first, @ip.position])
+        return unless @first && @at
+        draw_lock(view)
+        view.line_width = lock_width(4)
+        view.drawing_color = lock_color('orange')
+        view.draw(GL_LINES, [@first, @at])
       end
     end
 

@@ -304,7 +304,7 @@
       <label>Distance below the face or edge (m)</label><input id="w_below" value="0">
       <p class="hint">Click a face, such as the underside of a slab, or an edge. The ground is brought up or down to it.</p>
     </div>
-    <p class="hint" data-if="w_outline">Drag a corner. Click the middle of a side to add a corner. To take one away, click it and press Delete. For an exact move, click a corner and type the distance east and north, like 2.5,-1.</p>
+    <p class="hint" data-if="w_outline">Drag a corner. Click the middle of a side to add a corner. To take one away, click it and press Delete. For an exact move, click a corner and type the distance east and north, like 2.5,-1. Or lock a direction with an arrow key or Shift, and type one distance.</p>
   </div>
   <div data-if="k_shapes">
     <div data-if="t_draw"><label>Outline</label></div>
@@ -554,6 +554,7 @@
   var ctx = { kind: null, edges: 0, labels: 0, clip: false }; // the selection in the model
   var tool = null;      // the tool running in the model
   var toolMode = null;
+  var LOCKS = ' Lock the direction: \u2192 red axis, \u2190 green axis, \u2193 along or square to an edge, or hold Shift.';
   var holdUntil = 0;    // results change the selection too: do not follow those
   var mode = 'equal';
   var slicer = {};      // chosen with the slicing tool: line, lot, all
@@ -736,7 +737,7 @@
   // While these tools run, the form gives way to one instruction.
   function pickingText() {
     switch (tool) {
-      case 'pick_direction': return [toolMode === 'points' ? 'Click two points in the model for the direction.' : 'Click a line in the model to follow its direction.', 'Cancel'];
+      case 'pick_direction': return [toolMode === 'points' ? 'Click two points in the model for the direction.' + LOCKS : 'Click a line in the model to follow its direction.', 'Cancel'];
       case 'pick_corner': return ['Click the corner that becomes corner 1.', 'Cancel'];
       case 'match_color': return ['Click something in the model to take its colour.', 'Cancel'];
       case 'pick_reference': return refPoint ? null : ['Click the point in the model whose coordinates you know.', 'Cancel'];
@@ -957,7 +958,7 @@
   function showLots() {
     all('#slice_modes button').forEach(function (b) { b.classList.toggle('on', tool === 'slicer' && b.getAttribute('data-value') === toolMode); });
     $('slice_hint').textContent = tool !== 'slicer' ? 'Cut the parcel with lines, one after the other and in any direction.' :
-      toolMode === 'slice' ? 'Click two points across a lot. Point at a side and type a distance to measure from its corner. The line turns pink when it is square or parallel.' :
+      toolMode === 'slice' ? 'Click two points across a lot. Point at a side and type a distance to measure from its corner. The line turns pink when it is square or parallel.' + LOCKS :
       slicer.line ? 'Drag the line to move it, or a blue end to turn it. Type a distance to move it exactly, or press Delete.' :
       'Click a line to change it, or a lot to type its area.';
     if (!hasLots()) return;
@@ -1080,7 +1081,7 @@
   function showSketch() {
     var active = tool === 'sketch';
     all('#shapes button').forEach(function (b) { b.classList.toggle('on', active && b.getAttribute('data-value') === pen); });
-    $('shape_hint').textContent = active ? PENS.filter(function (p) { return p[0] === pen; })[0][3] :
+    $('shape_hint').textContent = active ? PENS.filter(function (p) { return p[0] === pen; })[0][3] + (/^(rectangle|fillet|pick)/.test(pen) ? '' : LOCKS) :
       'Choose how to draw, then draw in the model. You can mix lines and curves.';
     var box = $('sketch_state');
     box.classList.toggle('hide', !active || !sketch || !sketch.sides);

@@ -90,6 +90,8 @@ module SiteSurveyTools
 
     # Draws a void: a shape on the ground, then its depth.
     class DrawVoid
+      include Locking
+
       # options: 'shape' (rectangle, polygon, circle), 'sides', 'depth' or
       # 'level' (metres, optional).
       def initialize(group, options)
@@ -105,6 +107,7 @@ module SiteSurveyTools
       def restart
         @stage = :first # then :second, then :depth
         @a = @b = @ring = nil
+        lock_done
       end
 
       def activate
@@ -134,7 +137,7 @@ module SiteSurveyTools
         round = @shape != 'rectangle'
         Sketchup.status_text = {
           first: round ? 'Click the centre.' : 'Click the first corner.',
-          second: round ? 'Click for the radius, or type it.' : 'Click the opposite corner, or type 20,15.',
+          second: round ? 'Click for the radius, or type it. Arrow keys or Shift lock the direction.' : 'Click the opposite corner, or type 20,15.',
           depth: 'Move down and click for the depth, or type it. Enter accepts. Type =9.5 for a bottom level.'
         }[@stage]
         Sketchup.vcb_label = { first: '', second: round ? 'Radius (m)' : 'Size (m)', depth: 'Depth (m)' }[@stage]
@@ -150,6 +153,27 @@ module SiteSurveyTools
 
       def world(p)
         Geom::Point3d.new(p[0] * Builder::M, p[1] * Builder::M, p[2] * Builder::M).transform(@group.transformation)
+      end
+
+      def lock_plan(point)
+        local(point)[0, 2]
+      end
+
+      def lock_world(p)
+        world([p[0], p[1], @a ? @a[2] : 0.0])
+      end
+
+      # The radius of a round shape. A rectangle always follows the axes.
+      def lock_start
+        @a[0, 2] if @stage == :second && @shape != 'rectangle'
+      end
+
+      def onKeyDown(key, repeat, _flags, view)
+        @stage != :depth && @shape != 'rectangle' && lock_key(key, repeat, view)
+      end
+
+      def onKeyUp(key, _repeat, _flags, view)
+        lock_key_up(key, view)
       end
 
       # Position under the mouse on the level plane through the first point.
@@ -233,7 +257,8 @@ module SiteSurveyTools
         view.invalidate
       end
 
-      def onMouseMove(_flags, x, y, view)
+      def onMouseMove(flags, x, y, view)
+        lock_seen(flags, x, y)
         case @stage
         when :first
           @ip.pick(view, x, y)
@@ -241,7 +266,9 @@ module SiteSurveyTools
         when :second
           @ip.pick(view, x, y)
           # Follow snapping to real geometry; otherwise stay level with the start.
-          p = @ip.valid? && @ip.degrees_of_freedom < 2 ? local(@ip.position) : on_plane(view, x, y)
+          snapped = @ip.valid? && @ip.degrees_of_freedom < 2
+          p = snapped ? local(@ip.position) : on_plane(view, x, y)
+          p = steer(view, p[0, 2], !snapped, lock_edge_of(@ip)) if p
           @b = [p[0], p[1], @a[2]] if p
         else
           start = world([@ring[0][0], @ring[0][1], @surface])
@@ -254,7 +281,7 @@ module SiteSurveyTools
         view.invalidate
       end
 
-      def onLButtonDown(_flags, x, y, view)
+      def onLButtonDown(flags, x, y, view)
         attempt(view) do
           case @stage
           when :first
@@ -262,8 +289,9 @@ module SiteSurveyTools
             @a = local(@ip.position)
             @stage = :second
           when :second
-            onMouseMove(0, x, y, view)
+            onMouseMove(flags, x, y, view)
             close_shape
+            lock_done
           else
             finish(view)
           end

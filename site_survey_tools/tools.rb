@@ -653,6 +653,8 @@ module SiteSurveyTools
     # Takes the direction of the division lines from the model: from a line
     # that is clicked ('line') or from two clicked points ('points').
     class PickDirection
+      include LockingPoints
+
       # frame: transformation of the lots being edited, if they were moved.
       # Gives the direction to the block in degrees, or else to the dialog.
       def initialize(mode, frame = nil, &done)
@@ -684,7 +686,7 @@ module SiteSurveyTools
           if @mode == 'line'
             'Click a line to follow its direction. Esc to cancel.'
           elsif @first
-            'Click the second point. Esc to start again.'
+            "Click the second point. Esc to start again. #{KEYS_HINT}"
           else
             'Click the first point. Esc to cancel.'
           end
@@ -719,26 +721,40 @@ module SiteSurveyTools
         Math.hypot(b.x - a.x, b.y - a.y)
       end
 
-      def onMouseMove(_flags, x, y, view)
+      def lock_start
+        @first && lock_plan(@first.position)
+      end
+
+      def onKeyDown(key, repeat, _flags, view)
+        @mode == 'points' && lock_key(key, repeat, view)
+      end
+
+      def onKeyUp(key, _repeat, _flags, view)
+        lock_key_up(key, view)
+      end
+
+      def onMouseMove(flags, x, y, view)
         if @mode == 'line'
           @line = line_under(view, x, y)
         else
+          lock_seen(flags, x, y)
           @first ? @ip.pick(view, x, y, @first) : @ip.pick(view, x, y)
+          @at = steer_point(view, @ip)
           view.tooltip = @ip.tooltip
         end
         view.invalidate
       end
 
-      def onLButtonDown(_flags, x, y, view)
-        onMouseMove(0, x, y, view)
+      def onLButtonDown(flags, x, y, view)
+        onMouseMove(flags, x, y, view)
         if @mode == 'line'
           @line ? finish(@line, view) : UI.beep
         elsif @first.nil?
           @first = Sketchup::InputPoint.new
           @first.copy!(@ip)
           update_status
-        elsif flat_length(@first.position, @ip.position) > 1e-3
-          finish([@first.position, @ip.position], view)
+        elsif flat_length(@first.position, @at) > 1e-3
+          finish([@first.position, @at], view)
         else
           UI.beep
         end
@@ -754,6 +770,7 @@ module SiteSurveyTools
 
       def onCancel(reason, view)
         return if reason == 2 # Undo
+        lock_done
         if @first
           @first = nil
           update_status
@@ -776,7 +793,12 @@ module SiteSurveyTools
         view.drawing_color = 'orange'
         view.draw(GL_LINES, @line) if @line
         return unless @mode == 'points' && @ip.valid?
-        view.draw(GL_LINES, [@first.position, @ip.position]) if @first
+        if @first && @at
+          draw_lock(view)
+          view.line_width = lock_width(5)
+          view.drawing_color = lock_color('orange')
+          view.draw(GL_LINES, [@first.position, @at])
+        end
         @first.draw(view) if @first
         @ip.draw(view)
       end
@@ -914,6 +936,8 @@ module SiteSurveyTools
 
     # Places coordinate labels: click the point, then where the text goes.
     class PlaceLabel < PointTool
+      include LockingPoints
+
       def initialize
         super
         @point = nil
@@ -925,10 +949,23 @@ module SiteSurveyTools
       end
 
       def hint
-        @point ? 'Click where the text goes. Esc: pick another point.' : 'Click a point to label. Esc to finish.'
+        @point ? 'Click where the text goes. Arrow keys or Shift lock the direction. Esc: pick another point.' : 'Click a point to label. Esc to finish.'
+      end
+
+      def lock_start
+        @point && lock_plan(@point)
+      end
+
+      def onKeyDown(key, repeat, _flags, view)
+        lock_key(key, repeat, view)
+      end
+
+      def onKeyUp(key, _repeat, _flags, view)
+        lock_key_up(key, view)
       end
 
       def onMouseMove(flags, x, y, view)
+        lock_seen(flags, x, y)
         return super unless @point
         @text_at = beside(view, x, y) || @text_at
         view.invalidate
@@ -954,11 +991,14 @@ module SiteSurveyTools
         return nil if dir.z.abs < 1e-3
         t = (@point.z - eye.z) / dir.z
         return nil if t < 0 && view.camera.perspective? # above the horizon
-        Geom::Point3d.new(eye.x + dir.x * t, eye.y + dir.y * t, @point.z)
+        @lock_z = @point.z.to_f
+        # Only when asked: a label may stand anywhere, also almost straight.
+        lock_world(steer(view, lock_plan(Geom::Point3d.new(eye.x + dir.x * t, eye.y + dir.y * t, @point.z)), false))
       end
 
       def restart(view)
         @point = @text_at = nil
+        lock_done
         update_status
         view.invalidate
       end
@@ -978,8 +1018,9 @@ module SiteSurveyTools
         return super unless @point
         draw_reading(view, @text_at || @point, 'blue')
         return unless @text_at
-        view.line_width = 2
-        view.drawing_color = 'blue'
+        draw_lock(view)
+        view.line_width = lock_width(2)
+        view.drawing_color = lock_color('blue')
         view.draw(GL_LINES, [@point, @text_at])
       end
     end

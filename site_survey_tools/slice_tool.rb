@@ -8,6 +8,8 @@ module SiteSurveyTools
     # mode 'change': drag a line to move it, drag its end to turn it, Delete removes
     #                it. Click a lot and type its area.
     class Slicer
+      include Locking
+
       class << self
         attr_writer :active
 
@@ -41,6 +43,7 @@ module SiteSurveyTools
 
       def reset
         @line = @lot = @hover = @first = @drag = @trial = nil
+        lock_done
       end
 
       def use(work)
@@ -106,7 +109,7 @@ module SiteSurveyTools
 
       def status
         if @mode == 'slice'
-          Sketchup.status_text = @first ? 'Click where the slice ends. Esc to start again.' : 'Click where the slice starts. Type a distance to measure along a side from its corner.'
+          Sketchup.status_text = @first ? "Click where the slice ends. Esc to start again. #{KEYS_HINT}" : 'Click where the slice starts. Type a distance to measure along a side from its corner.'
           Sketchup.vcb_label = 'From corner (m)'
         else
           Sketchup.status_text = 'Drag a line to move it, or its end to turn it. Delete removes it. Click a lot to type its area.'
@@ -136,6 +139,24 @@ module SiteSurveyTools
         return nil if drop.abs < 1e-6
         t = (@plan['z'] - a.z.to_f) / drop
         [Tools.metres(a.x.to_f + (b.x.to_f - a.x.to_f) * t), Tools.metres(a.y.to_f + (b.y.to_f - a.y.to_f) * t)]
+      end
+
+      alias lock_world world
+
+      def lock_plan(point)
+        q = point.transform(@frame.inverse)
+        [Tools.metres(q.x), Tools.metres(q.y)]
+      end
+
+      # A slice starts at the first click; a line that is turned, at its other end.
+      def lock_start
+        return @first && @first[:at] if @mode == 'slice'
+        @plan['slices'][@line][@drag[:end] == 'a' ? 'b' : 'a'] if @drag && @drag[:end]
+      end
+
+      def lock_sides
+        lines = @plan['slices'].each_with_index.reject { |_, i| @drag && i == @line }.map { |s, _| [s['a'], s['b']] }
+        lines + [@first && @first[:side]].compact
       end
 
       # Corners and straight sides of all lots.
@@ -168,19 +189,20 @@ module SiteSurveyTools
         plane && { at: plane }
       end
 
-      # Turns the slice square or parallel to the side it starts on, or parallel to
-      # another slice, when it nearly is.
+      # Turns the slice square or parallel to the side it starts on, to another slice
+      # or to an axis, when it nearly is.
       def straighten(point)
-        lines = @plan['slices'].map { |s| [s['a'], s['b']] }
-        lines += [@first[:side]] if @first[:side]
         a = @first[:at]
         length = SurveyMath.distance(a, point)
-        return [point, nil] if length < 0.05
-        now = SurveyMath.azimuth(a, point)
-        found = lines.flat_map { |p, q| z = SurveyMath.azimuth(p, q); [z, z + 90.0, z + 180.0, z + 270.0] }
-                     .map { |z| [((now - z + 180.0) % 360.0 - 180.0).abs, z] }.min_by(&:first)
-        return [point, nil] if found.nil? || found[0] > SQUARE
-        [SurveyMath.offset(a, found[1], length * Math.cos(found[0] * Math::PI / 180.0)), true]
+        return point if length < 0.05
+        ways = [['red', lock_axis(0)], ['green', lock_axis(1)]].select(&:last)
+        lock_sides.map { |p, q| Lock.unit(p, q) }.compact.each { |w| ways += [['along', w], ['square', [-w[1], w[0]]]] }
+        now = Lock.unit(a, point)
+        # The sine of the angle between.
+        name, way = ways.min_by { |_, w| (now[0] * w[1] - now[1] * w[0]).abs }
+        return point if way.nil? || (now[0] * way[1] - now[1] * way[0]).abs > Math.sin(SQUARE * Math::PI / 180.0)
+        @lock_near = [name, way]
+        Lock.onto(a, way, point)
       end
 
       # --- events ------------------------------------------------------------------
@@ -195,6 +217,7 @@ module SiteSurveyTools
 
       def onMouseMove(flags, x, y, view)
         return view.model.select_tool(nil) unless ready?
+        lock_seen(flags, x, y)
         if @mode == 'slice'
           aim(view, x, y)
         elsif @drag && flags & MK_LBUTTON != 0
@@ -210,8 +233,16 @@ module SiteSurveyTools
       def aim(view, x, y)
         @hover = snap(view, x, y)
         return unless @hover
-        if @first && !@hover[:corner]
-          @hover[:at], @hover[:square] = straighten(@hover[:at])
+        @lock_edge = @hover[:side] if @hover[:side]
+        @lock_near = nil
+        if @first
+          @lock_aim = @hover[:at]
+          if lock.way
+            @hover[:at] = Lock.onto(@first[:at], lock.way, @hover[:at])
+            @hover.delete(:corner)
+          elsif !@hover[:corner]
+            @hover[:at] = straighten(@hover[:at])
+          end
         end
         Sketchup.vcb_value = @hover[:side] ? format('%.3f', from_corner(@hover)[0]) : ''
       end
@@ -242,6 +273,7 @@ module SiteSurveyTools
         return if SurveyMath.distance(@first[:at], spot[:at]) < Slices::SMALL
         a = @first[:at]
         @first = nil
+        lock_done
         save(Slices.add(@plan, a, spot[:at], @all), 'Slice Lot')
       end
 
@@ -285,7 +317,8 @@ module SiteSurveyTools
         @trial = begin
           if @drag[:end]
             spot = snap(view, x, y) || (return)
-            ends = @drag[:end] == 'a' ? [spot[:at], s['b']] : [s['a'], spot[:at]]
+            at = steer(view, spot[:at], spot[:corner].nil? && spot[:side].nil?, spot[:side])
+            ends = @drag[:end] == 'a' ? [at, s['b']] : [s['a'], at]
             Slices.replace(@plan, @line, *ends)
           else
             p = on_plane(view, x, y) || (return)
@@ -307,11 +340,16 @@ module SiteSurveyTools
         trial = @trial
         turned = @drag && @drag[:end]
         @drag = @trial = nil
+        lock_done
         attempt(view) { save(trial, turned ? 'Turn Division Line' : 'Move Division Line') } if trial
       end
 
-      def onKeyDown(key, _repeat, _flags, view)
-        return false unless [46, 8].include?(key) && @mode == 'change' && @line # Delete, Backspace
+      def onKeyUp(key, _repeat, _flags, view)
+        lock_key_up(key, view)
+      end
+
+      def onKeyDown(key, repeat, _flags, view)
+        return lock_key(key, repeat, view) unless [46, 8].include?(key) && @mode == 'change' && @line # Delete, Backspace
         attempt(view) { remove_line }
         true
       end
@@ -355,6 +393,7 @@ module SiteSurveyTools
 
       def onCancel(reason, view)
         return if reason == 2 # Undo: ready? notices
+        lock_done
         return view.model.select_tool(nil) unless @first || @drag || @line || @lot
         if @first || @drag
           @first = @drag = @trial = nil
@@ -405,13 +444,14 @@ module SiteSurveyTools
 
       def draw_aim(view)
         return unless @hover
-        view.draw_points([world(@hover[:at])], 10, @hover[:corner] ? 2 : 4, @hover[:square] ? 'magenta' : 'orange')
+        view.draw_points([world(@hover[:at])], 10, @hover[:corner] ? 2 : 4, lock_color('orange'))
         if @hover[:side] && @first.nil?
           view.draw_text(view.screen_coords(world(@hover[:at])), format('   %.2f m from the corner', from_corner(@hover)[0]), Tools.text_style('red', 11, true))
         end
         return unless @first && SurveyMath.distance(@first[:at], @hover[:at]) > Slices::SMALL
-        view.line_width = 4
-        view.drawing_color = @hover[:square] ? 'magenta' : 'orange'
+        draw_lock(view)
+        view.line_width = lock_width(4)
+        view.drawing_color = lock_color('orange')
         cuts = Slices.crossed(@lots, @first[:at], @hover[:at], @all)
         return view.draw(GL_LINES, [world(@first[:at]), world(@hover[:at])]) if cuts.empty?
         cuts.each { |_, chord| view.draw(GL_LINES, chord.map { |h| world(h[:at]) }) }
