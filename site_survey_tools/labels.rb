@@ -11,19 +11,21 @@ module SiteSurveyTools
     KIND = 'coordinate_label'
     STANDARD = 'Standard'
     DEFAULTS = {
-      'style' => 'flat',         # flat (3D text lying on the ground) or screen (faces the viewer)
+      'style' => 'screen',       # screen (a text of SketchUp, one size at any zoom) or flat (on the ground)
       'order' => 'NE',           # NE or EN
       'coordinates' => true, 'elevation' => false,
       'stacked' => true,         # one value per line
       'north_prefix' => 'N ', 'east_prefix' => 'E ', 'elev_prefix' => 'EL ', 'suffix' => '',
       'units' => 'm', 'decimals' => 3, 'grouping' => false,
-      'height' => 0.5,           # text height, metres (flat style)
+      'size' => 2.0,             # height of capitals on paper, mm
+      'scale' => 100.0,          # of the drawing, 1: (flat style)
       'font' => 'Arial', 'bold' => false, 'color' => '#1e1e1e',
       'marker' => 'cross',       # cross, dot, arrow or none
       'leader' => true
     }.freeze
     CHOICES = { 'style' => %w[flat screen], 'order' => %w[NE EN], 'units' => %w[m mm ft usft],
                 'marker' => %w[cross dot arrow none] }.freeze
+    CAPITALS = 0.716 # of the point size: Arial, and close to it for most fonts
     LIFT = 0.01 # metres above the point, so labels do not flicker on faces
 
     module_function
@@ -34,7 +36,23 @@ module SiteSurveyTools
     def types
       text = Builder.model.get_attribute(Builder::DICT, 'label_types')
       stored = text ? JSON.parse(text) : { STANDARD => {} }
-      stored.each_with_object({}) { |(name, props), all| all[name] = DEFAULTS.merge(props) }
+      stored.each_with_object({}) { |(name, props), all| all[name] = DEFAULTS.merge(modern(props)) }
+    end
+
+    # Up to version 3.7.2 the height was in metres of the model.
+    def modern(props)
+      return props if props['scale'] || !props['height']
+      props.reject { |key, _| key == 'height' }.merge('scale' => props['height'] * 1000.0 / DEFAULTS['size'])
+    end
+
+    # Whether texts of SketchUp take a font from Ruby (2026.2 and newer).
+    def fonts?
+      Sketchup::Text.method_defined?(:font=)
+    end
+
+    # The font size that gives capitals this high on paper.
+    def points(size)
+      [(size / 25.4 * 72 / CAPITALS).round, 1].max
     end
 
     def current
@@ -58,8 +76,11 @@ module SiteSurveyTools
       end
       out['decimals'] = SurveyMath.field(out['decimals'], 'Decimals', 3).to_i
       raise ArgumentError, 'Decimals must be 0 to 6' unless (0..6).cover?(out['decimals'])
-      out['height'] = SurveyMath.field(out['height'], 'Text height', DEFAULTS['height'])
-      raise ArgumentError, 'Text height must be more than 0' unless out['height'] > 0
+      { 'size' => 'Text height', 'scale' => 'Drawing scale' }.each do |key, title|
+        out[key] = SurveyMath.field(out[key], title, DEFAULTS[key])
+        raise ArgumentError, "#{title} must be more than 0" unless out[key] > 0
+      end
+      raise ArgumentError, 'Text height must be 100 mm or less: it is the height on paper' if out['size'] > 100
       raise ArgumentError, 'Choose a text colour' unless out['color'] =~ /\A#\h{6}\z/
       out['font'] = 'Arial' if out['font'].to_s.strip.empty?
       unless out['coordinates'] || out['elevation']
@@ -103,27 +124,209 @@ module SiteSurveyTools
       entity.is_a?(Sketchup::Group) && entity.get_attribute(Builder::DICT, 'kind') == KIND
     end
 
-    def add(point, text_at, type = current)
+    # link: what the label points at, see Attach.
+    def add(point, text_at, type = current, link = nil)
       group = Builder.model.entities.add_group
       group.name = 'Coordinate Label'
       group.layer = Builder.tag('Survey - Coordinates', [30, 30, 30])
       group.set_attribute(Builder::DICT, 'kind', KIND)
       group.set_attribute(Builder::DICT, 'type', type)
-      group.set_attribute(Builder::DICT, 'at', JSON.generate([point, text_at].map { |p| [p.x.to_f, p.y.to_f, p.z.to_f] }))
+      keep_points(group, point, text_at)
+      keep_place(group, link)
       draw(group)
+    end
+
+    # Both points as seen from inside the group.
+    def keep_points(group, point, text_at)
+      group.set_attribute(Builder::DICT, 'at', JSON.generate([point, text_at].map { |p| [p.x.to_f, p.y.to_f, p.z.to_f] }))
+    end
+
+    def points_of(group)
+      JSON.parse(group.get_attribute(Builder::DICT, 'at')).map { |p| Geom::Point3d.new(*p) }
+    end
+
+    # Remembers where the label is and what it points at.
+    def keep_place(group, link)
+      kept = { 'id' => group.persistent_id, 'at' => group.transformation.to_a }
+      group.set_attribute(Builder::DICT, 'place', JSON.generate(kept.merge(link || {})))
+    end
+
+    def place_of(group)
+      text = group.get_attribute(Builder::DICT, 'place')
+      text && JSON.parse(text)
+    end
+
+    # --- moving labels -------------------------------------------------------------
+
+    # A label works like a text of SketchUp: moving it moves the words, and its arrow
+    # stays on the point. The point moves only with the element it is on. A copy is
+    # another label, for the point where it was put.
+    # Returns what is to be done as something to call, or nil.
+    def job_for(group, everyone = [group])
+      was = place_of(group)
+      return first_job(group, everyone) unless was
+      return -> { settle(group) } if was['id'] != group.persistent_id
+      point, text_at = world_points(group, was['at'])
+      host = Attach.host_of(was)
+      now = Attach.spot(was['to'])
+      own = step(was['at'], group)
+      by = host && step(was['on']['place'], host)
+      by ||= slide(point, now) if now && !Attach.close?(point, now)
+      loose = host.nil? && now.nil?
+      by = own if loose && moved_with_others?
+      return loose && (was['to'] || was['on']) ? attach_job(group, point) : nil unless own || by
+      lambda do
+        to = now || (by ? point.transform(by) : point)
+        link = loose ? Attach.from_point(to) : renewed(was, host)
+        catch_up(group, to, text_at.transform(own || by), link)
+      end
+    end
+
+    # Labels of version 3.7.1 and older did not remember their place.
+    def first_job(group, everyone)
+      still = Geom::Transformation.new.to_a
+      own = step(still, group)
+      point, text_at = world_points(group, still)
+      return attach_job(group, point) unless own
+      at = group.get_attribute(Builder::DICT, 'at')
+      copy = everyone.any? { |g| g != group && g.get_attribute(Builder::DICT, 'at') == at }
+      return -> { settle(group) } if copy || moved_with_others? || !Builder.model.selection.include?(group)
+      -> { catch_up(group, point, text_at.transform(own), Attach.from_point(point)) }
+    end
+
+    # The element may have been drawn anew, or the label may be of an older version.
+    def attach_job(group, point)
+      link = Attach.from_point(point)
+      # Looked for once, and again with Update all: looking takes time.
+      -> { keep_place(group, link) }
+    end
+
+    def renewed(was, host)
+      { 'to' => was['to'], 'on' => host && was['on'].merge('place' => host.transformation.to_a) }
+    end
+
+    def world_points(group, place = group.transformation.to_a)
+      frame = Geom::Transformation.new(place)
+      points_of(group).map { |p| p.transform(frame) }
+    end
+
+    # The move since a place, or nil if there was none.
+    def step(place, entity)
+      now = entity.transformation
+      return nil if now.to_a.zip(place).all? { |a, b| (a - b).abs < 1e-6 }
+      now * Geom::Transformation.new(place).inverse
+    end
+
+    def slide(from, to)
+      Geom::Transformation.translation(Geom::Vector3d.new(*Attach.arrow(from, to)))
+    end
+
+    # Together with something else, the whole label moves.
+    def moved_with_others?
+      Builder.model.selection.any? { |e| !label?(e) }
+    end
+
+    # Takes the label as it stands now.
+    def settle(group)
+      keep_place(group, Attach.from_point(world_points(group)[0]))
+      draw(group)
+    end
+
+    # point and text_at as they should be in the model.
+    def catch_up(group, point, text_at, link)
+      back = group.transformation.inverse
+      keep_points(group, point.transform(back), text_at.transform(back))
+      keep_place(group, link)
+      draw(group)
+    end
+
+    # Ground was drawn anew: labels on its surface go up or down with it.
+    def on_ground(ground, data)
+      safely { lift(ground, data) } unless Builder.model.active_path
+    end
+
+    def lift(ground, data)
+      mine = all.select do |group|
+        on = (safely { place_of(group) } || {})['on']
+        on && on['ground'] && on['pid'] == ground.persistent_id
+      end
+      return if mine.empty?
+      mine.each do |group|
+        job = job_for(group)
+        job.call if job
+      end
+      places = mine.map { |group| world_points(group) }
+      mine.zip(places, Attach.surface(ground, data, places.map(&:first))).each do |group, (point, text_at), now|
+        next if now.nil? || Attach.close?(point, now)
+        catch_up(group, now, text_at.transform(slide(point, now)), renewed(place_of(group), ground))
+      end
+    end
+
+    # Brings every label up to date and tries to attach loose ones. Returns those that
+    # are still on nothing.
+    def update_all
+      labels = all
+      unless Builder.model.active_path
+        labels.each { |group| safely { put_right(group, labels) } }
+      end
+      refresh(labels)
+      labels.reject { |g| safely { attached?(g) } }
+    end
+
+    def put_right(group, labels)
+      job = job_for(group, labels)
+      job.call if job
+      return if attached?(group)
+      link = Attach.from_point(world_points(group)[0])
+      keep_place(group, link) if link
+    end
+
+    NEAR = 90 # pixels on the screen
+
+    # Puts the text of labels next to their points, as seen now: in the direction it has
+    # on the screen, but not further away. Returns how many changed.
+    def bring_near(view, labels)
+      labels.count { |group| safely { near(view, group) } }
+    end
+
+    def near(view, group)
+      point, text_at = world_points(group)
+      a, b = [point, text_at].map { |p| view.screen_coords(p) }
+      x = b.x.to_f - a.x.to_f
+      y = b.y.to_f - a.y.to_f
+      long = Math.hypot(x, y)
+      x, y, long = NEAR * 0.7, -NEAR * 0.7, NEAR if long < 1
+      share = [NEAR / long, 1.0].min
+      now = Tools.facing(view, point, a.x.to_f + x * share, a.y.to_f + y * share)
+      return false if now.nil? || now.distance(text_at).to_f < 0.1
+      was = place_of(group)
+      now = Geom::Point3d.new(now.x, now.y, point.z) if types[group.get_attribute(Builder::DICT, 'type')]['style'] == 'flat'
+      catch_up(group, point, now, was && { 'to' => was['to'], 'on' => was['on'] })
+      true
+    end
+
+    def attached?(group)
+      was = place_of(group)
+      was && (Attach.host_of(was) || Attach.spot(was['to'])) ? true : false
     end
 
     # Redraws labels with the coordinates of where they are now.
     def refresh(labels = all)
       known = types
-      labels.each { |g| draw(g, known) }
-      labels.size
+      labels.count { |g| safely { draw(g, known) } }
+    end
+
+    # One damaged label must not hold up the others, nor the ground.
+    def safely
+      yield
+    rescue StandardError => e
+      puts "SiteSurveyTools: label: #{e.class}: #{e.message}" if Dialog.debug
+      nil
     end
 
     def draw(group, known = types)
       props = known[group.get_attribute(Builder::DICT, 'type')] || known.values.first
-      point, text_at = JSON.parse(group.get_attribute(Builder::DICT, 'at')).map { |p| Geom::Point3d.new(*p) }
-      # The label may have been moved with the Move tool since it was made.
+      point, text_at = points_of(group)
       words = text(Builder.to_survey(point.transform(group.transformation)), props)
       ents = Builder.empty(group)
       props['style'] == 'screen' ? draw_screen(ents, words, point, text_at, props) : draw_flat(ents, words, point, text_at, props)
@@ -133,6 +336,8 @@ module SiteSurveyTools
     def draw_screen(ents, words, point, text_at, props)
       vector = Geom::Vector3d.new(text_at.x - point.x, text_at.y - point.y, text_at.z - point.z)
       note = ents.add_text(words, point, vector)
+      note.font = { name: props['font'], size: points(props['size']), bold: props['bold'] } if fonts?
+      note.leader_type = ALeaderModel # the text keeps its place in the model
       note.material = color(props)
       note.arrow_type = {
         'cross' => Sketchup::Dimension::ARROW_SLASH, 'dot' => Sketchup::Dimension::ARROW_DOT,
@@ -142,15 +347,17 @@ module SiteSurveyTools
     end
 
     def draw_flat(ents, words, point, text_at, props)
-      size = props['height'] * Builder::M
-      z = point.z + LIFT * Builder::M
-      at = ->(x, y) { Geom::Point3d.new(x, y, z) }
+      size = props['size'] * Looks.drawing_scale('paper_scale' => props['scale']) / 1000.0 * Builder::M
+      lift = LIFT * Builder::M
+      z = text_at.z + lift
+      at = ->(x, y) { Geom::Point3d.new(x, y, point.z + lift) }
       side = text_at.x >= point.x ? 1.0 : -1.0
       paint = color(props)
 
+      share = capitals(ents, props['font'], props['bold'])
       letters = ents.add_group
       letters.entities.add_3d_text(words, TextAlignLeft, props['font'], props['bold'], false,
-                                   size, 0.0, 0.0, true, 0.0)
+                                   size / share, 0.0, 0.0, true, 0.0)
       # Without its outline small text stays readable.
       letters.entities.grep(Sketchup::Edge).each { |edge| edge.hidden = true }
       letters.material = paint
@@ -161,11 +368,24 @@ module SiteSurveyTools
 
       lines = []
       if props['leader']
-        lines << [at.call(point.x, point.y), at.call(text_at.x, text_at.y)]
-        lines << [at.call(text_at.x, text_at.y), at.call(text_at.x + side * size, text_at.y)]
+        bend = Geom::Point3d.new(text_at.x, text_at.y, z)
+        lines << [at.call(point.x, point.y), bend]
+        lines << [bend, Geom::Point3d.new(text_at.x + side * size, text_at.y, z)]
       end
       lines.each { |a, b| paint_edge(ents.add_line(a, b), paint) }
       draw_marker(ents.add_group, props['marker'], point, text_at, at, size, paint) unless props['marker'] == 'none'
+    end
+
+    # How high capitals of a font really come out, for a height of 1.
+    def capitals(ents, font, bold)
+      (@capitals ||= {})[[font, bold]] ||= begin
+        trial = ents.add_group
+        trial.entities.add_3d_text('H', TextAlignLeft, font, bold, false, 100.0, 0.0, 0.0, true, 0.0)
+        heights = trial.entities.grep(Sketchup::Edge).flat_map(&:vertices).map { |v| v.position.y.to_f }
+        trial.erase!
+        high = heights.empty? ? 0.0 : (heights.max - heights.min) / 100.0
+        high.between?(0.3, 3.0) ? high : 1.0
+      end
     end
 
     def paint_edge(edge, paint)

@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Site Survey Tools Help</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.55 "Segoe UI", Helvetica, Arial, sans-serif; color: #24302a; background: #f7f8f5; }
+  aside { position: fixed; top: 0; bottom: 0; left: 0; width: 210px; padding: 14px 0; overflow-y: auto; background: #24443a; color: #fff; }
+  aside b { display: block; padding: 0 16px 2px; font-size: 15px; }
+  aside small { display: block; padding: 0 16px 10px; color: #a9c0b5; }
+  aside input { display: block; width: 178px; margin: 0 16px 10px; padding: 7px 9px; border: 0; border-radius: 5px; font: inherit; }
+  aside a { display: block; padding: 7px 16px; color: #dbe7e0; text-decoration: none; border-left: 3px solid transparent; }
+  aside a:hover { background: #2f5548; }
+  aside a.on { background: #2f5548; border-left-color: #8fd0a5; color: #fff; }
+  aside a:focus, aside input:focus { outline: 2px solid #8fd0a5; outline-offset: -2px; }
+  main { margin-left: 210px; padding: 6px 28px 60px; max-width: 820px; }
+  section { padding-top: 12px; }
+  h2 { margin: 14px 0 8px; font-size: 22px; font-weight: 600; }
+  h3 { margin: 22px 0 6px; font-size: 15px; }
+  p, ul, ol, dl { margin: 8px 0; } li { margin: 4px 0; }
+  a { color: #1f6b46; }
+  table { width: 100%; margin: 12px 0; border-collapse: collapse; background: #fff; }
+  th, td { padding: 7px 10px; border: 1px solid #dde2dc; text-align: left; vertical-align: top; } th { background: #edf2ec; }
+  code, pre, kbd { font-family: Consolas, Menlo, monospace; font-size: 13px; }
+  code { padding: 1px 5px; border-radius: 4px; background: #e8ede7; }
+  pre { padding: 10px 12px; overflow-x: auto; border-radius: 6px; background: #e8ede7; }
+  kbd { display: inline-block; min-width: 24px; padding: 1px 7px; border: 1px solid #bcc6bd; border-bottom-width: 2px; border-radius: 4px; background: #fff; text-align: center; }
+  svg { display: block; width: 100%; height: auto; margin: 10px 0; border: 1px solid #dde2dc; border-radius: 6px; }
+  .tip, .warn { padding: 9px 12px; border-radius: 6px; background: #e3f0e6; } .warn { background: #fdeccb; }
+  dt { margin-top: 14px; font-weight: 600; } dd { margin: 2px 0 0; }
+  #none { display: none; padding-top: 20px; }
+  @media (max-width: 620px) { aside { position: static; width: auto; } main { margin-left: 0; padding: 6px 18px 40px; } }
+  @media print { aside { display: none; } main { margin: 0; max-width: none; } }
+</style></head><body>
+<aside><b>Site Survey Tools</b><small id="version">Help</small>
+<input id="find" type="text" placeholder="Search" aria-label="Search the help"><a href="#start">Start here</a><a href="#property">Property lines</a><a href="#subdivide">Subdivide into lots</a><a href="#ground">Make ground</a><a href="#shape">Shape the ground</a><a href="#cut">Cut, volumes and backfill</a><a href="#coordinates">Set your coordinates</a><a href="#labels">Coordinate labels</a><a href="#text">Text size and LayOut</a><a href="#keys">Keys while drawing</a><a href="#problems">If something goes wrong</a></aside>
+<main><section id="start"><h2>Start here</h2><p>Site Survey Tools draws property lines, divides lots, makes ground with cuts and volumes, and labels real coordinates.</p>
+<ol>
+<li><b>Save your model</b>, or work on a copy.</li>
+<li>Open <b>Extensions &gt; Site Survey Tools</b>, or press a button on its toolbar.</li>
+<li>If your site has real coordinates, tell the model where one point is. See <a href="#coordinates">Set your coordinates</a>. Your first import does it for you.</li>
+<li>Draw the <a href="#property">property line</a>, then <a href="#subdivide">divide it</a> or make <a href="#ground">ground</a>.</li>
+</ol>
+<table><tr><th>I want to</th><th>Go to</th></tr>
+<tr><td>Draw a lot from bearings and distances</td><td><b>Property Line &gt; From table</b></td></tr>
+<tr><td>Divide a parcel into lots</td><td>Select it, then <b>Subdivide</b></td></tr>
+<tr><td>Make ground from survey points</td><td><b>Toposolid &gt; Import</b></td></tr>
+<tr><td>Work out digging and backfill</td><td><b>Toposolid &gt; Cut</b></td></tr>
+<tr><td>Show northing and easting</td><td><b>Coordinates &gt; Labels</b></td></tr>
+<tr><td>Change colours or text size</td><td><b>Style</b></td></tr></table>
+<p class="tip">Most things are also on the <b>right-click menu</b>: select a line, a lot or ground, right-click, and choose <b>Site Survey Tools</b>.</p>
+<p>The window shows only what fits what you selected. If a button is missing, select the line, lots or ground first.</p></section><section id="property"><h2>Property lines</h2><h3>From bearings and distances</h3>
+<ol><li>Open <b>Property Line &gt; From table</b>.</li>
+<li>Type one row for each side. Press <b>Add course</b> for more rows.</li>
+<li>Press <b>Check closure</b> to see how far the end misses the start.</li>
+<li>Press <b>Create property line</b>.</li></ol>
+<table><tr><th>Bearing</th><th>How to type it</th></tr>
+<tr><td>N 45°30'15" E</td><td><code>N 45 30 15 E</code></td></tr>
+<tr><td>South 45, west 30</td><td><code>S45-30W</code></td></tr>
+<tr><td>Azimuth</td><td><code>123.5</code></td></tr></table>
+<ul><li><b>Curve:</b> give the radius, the side it turns to, and its chord, arc length or central angle.</li>
+<li><b>Tie:</b> a line from a monument to corner 1. It is not part of the lot.</li>
+<li>A small closure error can be spread over the sides with <b>Distribute closure error (compass rule)</b>, under <b>More options</b>.</li></ul>
+<h3>From a file</h3>
+<p>Use <b>From file</b> for a CSV or DXF, or <b>Load CSV into table</b> to check and change it first. A CSV can have bearings or corners:</p>
+<pre>Type,Bearing,Distance,Radius,Side,Measure
+Line,N 8 30 00 E,42.000,,,
+Curve,S 36 30 00 E,14.142,10,R,Chord</pre>
+<pre>Point,Northing,Easting
+1,4000000.000,500000.000
+2,4000041.539,500006.208</pre>
+<h3>From edges</h3>
+<p>Select edges or a face in the model, then <b>Property Line &gt; From edges</b>. For an imported drawing, open its group first.</p>
+<h3>Corner 1 and direction</h3>
+<p>Select the property line. <b>Set corner 1</b> lets you click the first corner. <b>Reverse direction</b> numbers the corners the other way round. <b>Reset</b> goes back to the first numbering.</p></section><section id="subdivide"><h2>Subdivide into lots</h2><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 290" role="img" font-family="Segoe UI, Helvetica, Arial, sans-serif"><title>Three ways to divide a 40 by 30 metre parcel</title><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" fill="#55635b"/></marker></defs><rect width="100%" height="100%" fill="#fff"/><text x="30.0" y="38.0" font-size="16" fill="#1f4d36" text-anchor="start" font-weight="600">Equal lots</text><path d="M30.0 60.0L110.0 60.0L110.0 240.0L30.0 240.0Z" fill="#dcebd3" stroke="#42514a" stroke-width="1.5" stroke-linejoin="round" /><text x="70.0" y="146.0" font-size="14" fill="#24302a" text-anchor="middle" font-weight="600">Lot 1</text><text x="70.0" y="166.0" font-size="11.5" fill="#42514a" text-anchor="middle" font-weight="400">400 sq.m</text><path d="M110.0 60.0L190.0 60.0L190.0 240.0L110.0 240.0Z" fill="#f4e6c3" stroke="#42514a" stroke-width="1.5" stroke-linejoin="round" /><text x="150.0" y="146.0" font-size="14" fill="#24302a" text-anchor="middle" font-weight="600">Lot 2</text><text x="150.0" y="166.0" font-size="11.5" fill="#42514a" text-anchor="middle" font-weight="400">400 sq.m</text><path d="M190.0 60.0L270.0 60.0L270.0 240.0L190.0 240.0Z" fill="#d5e4ee" stroke="#42514a" stroke-width="1.5" stroke-linejoin="round" /><text x="230.0" y="146.0" font-size="14" fill="#24302a" text-anchor="middle" font-weight="600">Lot 3</text><text x="230.0" y="166.0" font-size="11.5" fill="#42514a" text-anchor="middle" font-weight="400">400 sq.m</text><path d="M30.0 60.0L270.0 60.0L270.0 240.0L30.0 240.0Z" fill="none" stroke="#24302a" stroke-width="2.5" stroke-linejoin="round" /><text x="30.0" y="266.0" font-size="13" fill="#55635b" text-anchor="start" font-weight="400">Choose how many</text><text x="310.0" y="38.0" font-size="16" fill="#1f4d36" text-anchor="start" font-weight="600">Set area</text><path d="M310.0 60.0L400.0 60.0L400.0 240.0L310.0 240.0Z" fill="#dcebd3" stroke="#42514a" stroke-width="1.5" stroke-linejoin="round" /><text x="355.0" y="146.0" font-size="14" fill="#24302a" text-anchor="middle" font-weight="600">Lot 1</text><text x="355.0" y="166.0" font-size="11.5" fill="#42514a" text-anchor="middle" font-weight="400">450 sq.m</text><path d="M400.0 60.0L490.0 60.0L490.0 240.0L400.0 240.0Z" fill="#f4e6c3" stroke="#42514a" stroke-width="1.5" stroke-linejoin="round" /><text x="445.0" y="146.0" font-size="14" fill="#24302a" text-anchor="middle" font-weight="600">Lot 2</text><text x="445.0" y="166.0" font-size="11.5" fill="#42514a" text-anchor="middle" font-weight="400">450 sq.m</text><path d="M490.0 60.0L550.0 60.0L550.0 240.0L490.0 240.0Z" fill="#d5e4ee" stroke="#42514a" stroke-width="1.5" stroke-linejoin="round" /><text x="520.0" y="146.0" font-size="14" fill="#24302a" text-anchor="middle" font-weight="600">Lot 3</text><text x="520.0" y="166.0" font-size="11.5" fill="#42514a" text-anchor="middle" font-weight="400">300 sq.m</text><path d="M310.0 60.0L550.0 60.0L550.0 240.0L310.0 240.0Z" fill="none" stroke="#24302a" stroke-width="2.5" stroke-linejoin="round" /><text x="310.0" y="266.0" font-size="13" fill="#55635b" text-anchor="start" font-weight="400">450 sq.m each, then what is left</text><text x="590.0" y="38.0" font-size="16" fill="#1f4d36" text-anchor="start" font-weight="600">Unequal lots</text><path d="M590.0 60.0L662.0 60.0L662.0 240.0L590.0 240.0Z" fill="#dcebd3" stroke="#42514a" stroke-width="1.5" stroke-linejoin="round" /><text x="626.0" y="146.0" font-size="14" fill="#24302a" text-anchor="middle" font-weight="600">Lot 1</text><text x="626.0" y="166.0" font-size="11.5" fill="#42514a" text-anchor="middle" font-weight="400">12 m</text><path d="M662.0 60.0L710.0 60.0L710.0 240.0L662.0 240.0Z" fill="#f4e6c3" stroke="#42514a" stroke-width="1.5" stroke-linejoin="round" /><text x="686.0" y="146.0" font-size="14" fill="#24302a" text-anchor="middle" font-weight="600">Lot 2</text><text x="686.0" y="166.0" font-size="11.5" fill="#42514a" text-anchor="middle" font-weight="400">8 m</text><path d="M710.0 60.0L830.0 60.0L830.0 240.0L710.0 240.0Z" fill="#d5e4ee" stroke="#42514a" stroke-width="1.5" stroke-linejoin="round" /><text x="770.0" y="146.0" font-size="14" fill="#24302a" text-anchor="middle" font-weight="600">Lot 3</text><text x="770.0" y="166.0" font-size="11.5" fill="#42514a" text-anchor="middle" font-weight="400">20 m</text><path d="M590.0 60.0L830.0 60.0L830.0 240.0L590.0 240.0Z" fill="none" stroke="#24302a" stroke-width="2.5" stroke-linejoin="round" /><text x="590.0" y="266.0" font-size="13" fill="#55635b" text-anchor="start" font-weight="400">Slice, then type an area</text></svg>
+
+<p>Only the parcel or lots you selected are divided.</p>
+<h3>Slice, one line at a time</h3>
+<ol><li>Select the property line and open <b>Subdivide &gt; Slice</b>.</li>
+<li>Press <b>Start slicing</b>, then click two points of the line. It can go in any direction.</li>
+<li>To cut only one lot, turn off <b>Cut every lot the line crosses</b>.</li></ol>
+<h3>Equal lots, or lots of one area</h3>
+<ol><li>Open <b>Divide automatically</b> and choose <b>Equal lots</b> or <b>Lots of a set area</b>.</li>
+<li>Give the direction: type it, or use <b>Follow a line</b> or <b>Click 2 points</b>.</li>
+<li>Press <b>Preview in model</b>, then <b>Divide</b>.</li></ol>
+<h3>Unequal lots and remainders</h3>
+<p>In the list of lots, type the area of a lot. Tick the lots that take <b>what is left</b>: they share it, and the others keep their area.</p>
+<h3>Change it later</h3>
+<ul><li><b>Move a line:</b> right-click, <b>Edit Lines</b>, then drag the line or one of its ends.</li>
+<li><b>Take a line out:</b> click it and press <b>Remove this line</b>.</li>
+<li><b>Rename a lot:</b> type in the list.</li>
+<li><b>Undo it all:</b> <b>Remove subdivision</b> brings the original property line back.</li></ul>
+<p class="tip">Areas are exact, with true curves. SketchUp's Entity Info measures curves as short straight pieces, so it can show a little less or more.</p></section><section id="ground"><h2>Make ground</h2><h3>From survey points</h3>
+<ol><li>Open <b>Toposolid &gt; Import</b> and choose where the points come from: a file, or what is selected.</li>
+<li>For a CSV, check the <b>Column order</b> and <b>Units</b>.</li>
+<li>Set the <b>Contour interval (m)</b> and the thickness, then press <b>Create toposolid</b>.</li></ol>
+<p>To fit the ground to a lot, select the property line first and tick <b>Clip to the selected property line or face</b>. The ground then follows that line when you move or change it.</p>
+<h3>Draw it</h3>
+<p><b>Toposolid &gt; Draw</b> has lines, rectangles, circles, arcs and curves, and can pick edges, a face or a property line. Click the outline, then press <b>Create toposolid</b>.</p>
+<h3>Detail, for slow computers</h3>
+<p><b>Detail</b> is kept on each computer. <b>Automatic</b> tests the speed and chooses for you.</p>
+<table><tr><th>Setting</th><th>Points used</th></tr>
+<tr><td>Light</td><td>up to 3,000</td></tr><tr><td>Medium</td><td>up to 10,000</td></tr><tr><td>Full</td><td>all, up to 30,000</td></tr></table>
+<p class="warn">Use Full for final quantities. With fewer points the plugin says how far the surface is off.</p></section><section id="shape"><h2>Shape the ground</h2><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 470" role="img" font-family="Segoe UI, Helvetica, Arial, sans-serif"><title>Six ways to shape the ground</title><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" fill="#55635b"/></marker></defs><rect width="100%" height="100%" fill="#fff"/><path d="M20.0 20.0L280.0 20.0L280.0 225.0L20.0 225.0Z" fill="#f7f8f6" stroke="#d3d9d3" stroke-width="1" stroke-linejoin="round" /><text x="34.0" y="46.0" font-size="16" fill="#1f4d36" text-anchor="start" font-weight="600">Split line</text><text x="34.0" y="210.0" font-size="13" fill="#55635b" text-anchor="start" font-weight="400">A crease, raised or lowered</text><path d="M60.0 170.0L125.0 136.0L190.0 170.0L190.0 190.4L60.0 190.4Z" fill="#b9966c" stroke="none" stroke-width="1.5" stroke-linejoin="round" /><path d="M190.0 170.0L240.0 115.0L240.0 135.4L190.0 190.4Z" fill="#9a7a52" stroke="none" stroke-width="1.5" stroke-linejoin="round" /><path d="M60.0 170.0L125.0 136.0L175.0 81.0L110.0 115.0Z" fill="#9dbb78" stroke="none" stroke-width="1.5" stroke-linejoin="round" /><path d="M125.0 136.0L190.0 170.0L240.0 115.0L175.0 81.0Z" fill="#86a662" stroke="none" stroke-width="1.5" stroke-linejoin="round" /><path d="M125.0 136.0L175.0 81.0" fill="none" stroke="#e8590c" stroke-width="3" stroke-linejoin="round" /><path d="M300.0 20.0L560.0 20.0L560.0 225.0L300.0 225.0Z" fill="#f7f8f6" stroke="#d3d9d3" stroke-width="1" stroke-linejoin="round" /><text x="314.0" y="46.0" font-size="16" fill="#1f4d36" text-anchor="start" font-weight="600">Contour line</text><text x="314.0" y="210.0" font-size="13" fill="#55635b" text-anchor="start" font-weight="400">One elevation along a line or shape</text><path d="M340.0 170.0L470.0 170.0L470.0 190.4L340.0 190.4Z" fill="#b9966c" stroke="none" stroke-width="1.5" stroke-linejoin="round" /><path d="M470.0 170.0L520.0 115.0L520.0 135.4L470.0 190.4Z" fill="#9a7a52" stroke="none" stroke-width="1.5" stroke-linejoin="round" /><path d="M340.0 170.0L470.0 170.0L520.0 115.0L390.0 115.0Z" fill="#9dbb78" stroke="none" stroke-width="1.5" stroke-linejoin="round" /><path d="M479.4 142.5L482.3 138.5L464.4 114.4L462.5 117.0Z" fill="rgb(150,178,122)" stroke="rgb(150,178,122)" stroke-width="0.5" stroke-linejoin="round" /><path d="M482.3 138.5L483.6 134.6L465.2 111.8L464.4 114.4Z" fill="rgb(152,180,124)" stroke="rgb(152,180,124)" stroke-width="0.5" stroke-linejoin="round" /><path d="M483.6 134.6L483.2 131.0L465.0 109.4L465.2 111.8Z" fill="rgb(154,182,126)" stroke="rgb(154,182,126)" stroke-width="0.5" stroke-linejoin="round" /><path d="M483.2 131.0L481.3 127.7L463.7 107.3L465.0 109.4Z" fill="rgb(155,183,127)" stroke="rgb(155,183,127)" stroke-width="0.5" stroke-linejoin="round" /><path d="M481.3 127.7L477.8 124.9L461.4 105.4L463.7 107.3Z" fill="rgb(154,182,126)" stroke="rgb(154,182,126)" stroke-width="0.5" stroke-linejoin="round" /><path d="M477.8 124.9L472.8 122.6L458.2 103.9L461.4 105.4Z" fill="rgb(152,180,124)" stroke="rgb(152,180,124)" stroke-width="0.5" stroke-linejoin="round" /><path d="M472.8 122.6L466.5 120.9L454.0 102.8L458.2 103.9Z" fill="rgb(150,178,122)" stroke="rgb(150,178,122)" stroke-width="0.5" stroke-linejoin="round" /><path d="M466.5 120.9L459.2 119.9L449.2 102.1L454.0 102.8Z" fill="rgb(146,174,118)" stroke="rgb(146,174,118)" stroke-width="0.5" stroke-linejoin="round" /><path d="M459.2 119.9L450.9 119.5L443.8 101.9L449.2 102.1Z" fill="rgb(142,170,114)" stroke="rgb(142,170,114)" stroke-width="0.5" stroke-linejoin="round" /><path d="M450.9 119.5L442.0 119.9L437.9 102.1L443.8 101.9Z" fill="rgb(137,165,109)" stroke="rgb(137,165,109)" stroke-width="0.5" stroke-linejoin="round" /><path d="M442.0 119.9L432.7 120.9L431.8 102.8L437.9 102.1Z" fill="rgb(131,159,103)" stroke="rgb(131,159,103)" stroke-width="0.5" stroke-linejoin="round" /><path d="M432.7 120.9L423.4 122.6L425.7 103.9L431.8 102.8Z" fill="rgb(126,154,98)" stroke="rgb(126,154,98)" stroke-width="0.5" stroke-linejoin="round" /><path d="M423.4 122.6L414.3 124.9L419.6 105.4L425.7 103.9Z" fill="rgb(120,148,92)" stroke="rgb(120,148,92)" stroke-width="0.5" stroke-linejoin="round" /><path d="M414.3 124.9L405.6 127.7L413.9 107.3L419.6 105.4Z" fill="rgb(113,141,85)" stroke="rgb(113,141,85)" stroke-width="0.5" stroke-linejoin="round" /><path d="M405.6 127.7L397.7 131.0L408.7 109.4L413.9 107.3Z" fill="rgb(108,136,80)" stroke="rgb(108,136,80)" stroke-width="0.5" stroke-linejoin="round" /><path d="M397.7 131.0L390.7 134.6L404.2 111.8L408.7 109.4Z" fill="rgb(102,130,74)" stroke="rgb(102,130,74)" stroke-width="0.5" stroke-linejoin="round" /><path d="M390.7 134.6L385.0 138.5L400.4 114.4L404.2 111.8Z" fill="rgb(97,125,69)" stroke="rgb(97,125,69)" stroke-width="0.5" stroke-linejoin="round" /><path d="M385.0 138.5L380.6 142.5L397.5 117.0L400.4 114.4Z" fill="rgb(93,121,65)" stroke="rgb(93,121,65)" stroke-width="0.5" stroke-linejoin="round" /><path d="M380.6 142.5L377.7 146.5L395.6 119.6L397.5 117.0Z" fill="rgb(89,117,61)" stroke="rgb(89,117,61)" stroke-width="0.5" stroke-linejoin="round" /><path d="M377.7 146.5L376.4 150.4L394.8 122.2L395.6 119.6Z" fill="rgb(87,115,59)" stroke="rgb(87,115,59)" stroke-width="0.5" stroke-linejoin="round" /><path d="M376.4 150.4L376.8 154.0L395.0 124.6L394.8 122.2Z" fill="rgb(85,113,57)" stroke="rgb(85,113,57)" stroke-width="0.5" stroke-linejoin="round" /><path d="M376.8 154.0L378.7 157.3L396.3 126.7L395.0 124.6Z" fill="rgb(85,113,57)" stroke="rgb(85,113,57)" stroke-width="0.5" stroke-linejoin="round" /><path d="M378.7 157.3L382.2 160.1L398.6 128.6L396.3 126.7Z" fill="rgb(85,113,57)" stroke="rgb(85,113,57)" stroke-width="0.5" stroke-linejoin="round" /><path d="M382.2 160.1L387.2 162.4L401.8 130.1L398.6 128.6Z" fill="rgb(87,115,59)" stroke="rgb(87,115,59)" stroke-width="0.5" stroke-linejoin="round" /><path d="M387.2 162.4L393.5 164.1L406.0 131.2L401.8 130.1Z" fill="rgb(89,117,61)" stroke="rgb(89,117,61)" stroke-width="0.5" stroke-linejoin="round" /><path d="M393.5 164.1L400.8 165.1L410.8 131.9L406.0 131.2Z" fill="rgb(93,121,65)" stroke="rgb(93,121,65)" stroke-width="0.5" stroke-linejoin="round" /><path d="M400.8 165.1L409.1 165.5L416.2 132.1L410.8 131.9Z" fill="rgb(97,125,69)" stroke="rgb(97,125,69)" stroke-width="0.5" stroke-linejoin="round" /><path d="M409.1 165.5L418.0 165.1L422.1 131.9L416.2 132.1Z" fill="rgb(102,130,74)" stroke="rgb(102,130,74)" stroke-width="0.5" stroke-linejoin="round" /><path d="M418.0 165.1L427.3 164.1L428.2 131.2L422.1 131.9Z" fill="rgb(108,136,80)" stroke="rgb(108,136,80)" stroke-width="0.5" stroke-linejoin="round" /><path d="M427.3 164.1L436.6 162.4L434.3 130.1L428.2 131.2Z" fill="rgb(113,141,85)" stroke="rgb(113,141,85)" stroke-width="0.5" stroke-linejoin="round" /><path d="M436.6 162.4L445.7 160.1L440.4 128.6L434.3 130.1Z" fill="rgb(120,148,92)" stroke="rgb(120,148,92)" stroke-width="0.5" stroke-linejoin="round" /><path d="M445.7 160.1L454.4 157.3L446.1 126.7L440.4 128.6Z" fill="rgb(126,154,98)" stroke="rgb(126,154,98)" stroke-width="0.5" stroke-linejoin="round" /><path d="M454.4 157.3L462.3 154.0L451.3 124.6L446.1 126.7Z" fill="rgb(131,159,103)" stroke="rgb(131,159,103)" stroke-width="0.5" stroke-linejoin="round" /><path d="M462.3 154.0L469.3 150.4L455.8 122.2L451.3 124.6Z" fill="rgb(137,165,109)" stroke="rgb(137,165,109)" stroke-width="0.5" stroke-linejoin="round" /><path d="M469.3 150.4L475.0 146.5L459.6 119.6L455.8 122.2Z" fill="rgb(142,170,114)" stroke="rgb(142,170,114)" stroke-width="0.5" stroke-linejoin="round" /><path d="M475.0 146.5L479.4 142.5L462.5 117.0L459.6 119.6Z" fill="rgb(146,174,118)" stroke="rgb(146,174,118)" stroke-width="0.5" stroke-linejoin="round" /><path d="M462.5 117.0L464.4 114.4L465.2 111.8L465.0 109.4L463.7 107.3L461.4 105.4L458.2 103.9L454.0 102.8L449.2 102.1L443.8 101.9L437.9 102.1L431.8 102.8L425.7 103.9L419.6 105.4L413.9 107.3L408.7 109.4L404.2 111.8L400.4 114.4L397.5 117.0L395.6 119.6L394.8 122.2L395.0 124.6L396.3 126.7L398.6 128.6L401.8 130.1L406.0 131.2L410.8 131.9L416.2 132.1L422.1 131.9L428.2 131.2L434.3 130.1L440.4 128.6L446.1 126.7L451.3 124.6L455.8 122.2L459.6 119.6Z" fill="#b3cd90" stroke="#e8590c" stroke-width="3" stroke-linejoin="round" /><path d="M580.0 20.0L840.0 20.0L840.0 225.0L580.0 225.0Z" fill="#f7f8f6" stroke="#d3d9d3" stroke-width="1" stroke-linejoin="round" /><text x="594.0" y="46.0" font-size="16" fill="#1f4d36" text-anchor="start" font-weight="600">Slope</text><text x="594.0" y="210.0" font-size="13" fill="#55635b" text-anchor="start" font-weight="400">Two levels, or a level and a %</text><path d="M620.0 170.0L750.0 132.6L750.0 190.4L620.0 190.4Z" fill="#b9966c" stroke="none" stroke-width="1.5" stroke-linejoin="round" /><path d="M750.0 132.6L800.0 77.6L800.0 135.4L750.0 190.4Z" fill="#9a7a52" stroke="none" stroke-width="1.5" stroke-linejoin="round" /><path d="M620.0 170.0L750.0 132.6L800.0 77.6L670.0 115.0Z" fill="#9dbb78" stroke="none" stroke-width="1.5" stroke-linejoin="round" /><path d="M660.6 138.1L759.4 109.5" fill="none" stroke="#e8590c" stroke-width="3" stroke-linejoin="round" /><circle cx="660.6" cy="138.1" r="5" fill="#e8590c"/><path d="M762.0 108.8L748.0 106.8L753.0 118.8Z" fill="#e8590c" stroke="none" stroke-width="1.5" stroke-linejoin="round" /><path d="M20.0 245.0L280.0 245.0L280.0 450.0L20.0 450.0Z" fill="#f7f8f6" stroke="#d3d9d3" stroke-width="1" stroke-linejoin="round" /><text x="34.0" y="271.0" font-size="16" fill="#1f4d36" text-anchor="start" font-weight="600">Meet slab</text><text x="34.0" y="435.0" font-size="13" fill="#55635b" text-anchor="start" font-weight="400">Ground follows a face or an edge</text><path d="M40.0 385.0L90.0 385.0L120.0 352.0L190.0 352.0L220.0 375.0L260.0 375.0L260.0 415.0L40.0 415.0Z" fill="#b9966c" stroke="none" stroke-width="1.5" stroke-linejoin="round" /><path d="M40.0 385.0L90.0 385.0L120.0 352.0L190.0 352.0L220.0 375.0L260.0 375.0" fill="none" stroke="#4d7a34" stroke-width="4" stroke-linejoin="round" /><path d="M40.0 385.0L260.0 375.0" fill="none" stroke="#6a776f" stroke-width="1.3" stroke-linejoin="round" stroke-dasharray="5 4"/><path d="M112.0 334.0L198.0 334.0L198.0 349.0L112.0 349.0Z" fill="#a9b0ae" stroke="#4b5553" stroke-width="1.5" stroke-linejoin="round" /><text x="155.0" y="326.0" font-size="13" fill="#24302a" text-anchor="middle" font-weight="400">Slab</text><text x="44.0" y="407.0" font-size="12" fill="#3d2c14" text-anchor="start" font-weight="400">before: dashed</text><path d="M300.0 245.0L560.0 245.0L560.0 450.0L300.0 450.0Z" fill="#f7f8f6" stroke="#d3d9d3" stroke-width="1" stroke-linejoin="round" /><text x="314.0" y="271.0" font-size="16" fill="#1f4d36" text-anchor="start" font-weight="600">Edit outline</text><text x="314.0" y="435.0" font-size="13" fill="#55635b" text-anchor="start" font-weight="400">Drag, add or remove corners</text><path d="M340.0 320.0L515.0 328.0L460.0 400.0L350.0 405.0Z" fill="#9dbb78" stroke="#2f6b4c" stroke-width="2" stroke-linejoin="round" /><path d="M340.0 320.0L460.0 310.0L460.0 400.0" fill="none" stroke="#6a776f" stroke-width="1.3" stroke-linejoin="round" stroke-dasharray="5 4"/><circle cx="340.0" cy="320.0" r="5" fill="#2f6b4c"/><circle cx="515.0" cy="328.0" r="5" fill="#2f6b4c"/><circle cx="460.0" cy="400.0" r="5" fill="#2f6b4c"/><circle cx="350.0" cy="405.0" r="5" fill="#2f6b4c"/><path d="M466.0 312.0L506.0 325.0" fill="none" stroke="#e8590c" stroke-width="2.5" stroke-linejoin="round" /><path d="M510.0 326.0L498.0 317.0L496.0 328.0Z" fill="#e8590c" stroke="none" stroke-width="1.5" stroke-linejoin="round" /><path d="M580.0 245.0L840.0 245.0L840.0 450.0L580.0 450.0Z" fill="#f7f8f6" stroke="#d3d9d3" stroke-width="1" stroke-linejoin="round" /><text x="594.0" y="271.0" font-size="16" fill="#1f4d36" text-anchor="start" font-weight="600">Points</text><text x="594.0" y="435.0" font-size="13" fill="#55635b" text-anchor="start" font-weight="400">Move, add or delete</text><path d="M600.0 385.0L655.0 378.0L710.0 335.0L765.0 370.0L820.0 378.0L820.0 415.0L600.0 415.0Z" fill="#b9966c" stroke="none" stroke-width="1.5" stroke-linejoin="round" /><path d="M600.0 385.0L655.0 378.0L710.0 335.0L765.0 370.0L820.0 378.0" fill="none" stroke="#4d7a34" stroke-width="4" stroke-linejoin="round" /><path d="M655.0 378.0L765.0 370.0" fill="none" stroke="#6a776f" stroke-width="1.3" stroke-linejoin="round" stroke-dasharray="5 4"/><circle cx="600.0" cy="385.0" r="5" fill="#2f6b4c"/><circle cx="655.0" cy="378.0" r="5" fill="#2f6b4c"/><circle cx="710.0" cy="335.0" r="5" fill="#2f6b4c"/><circle cx="765.0" cy="370.0" r="5" fill="#2f6b4c"/><circle cx="820.0" cy="378.0" r="5" fill="#2f6b4c"/><circle cx="710.0" cy="335.0" r="7" fill="#e8590c"/><path d="M710.0 370.0L710.0 350.0" fill="none" stroke="#e8590c" stroke-width="2.5" stroke-linejoin="round" /><path d="M710.0 343.0L704.0 354.0L716.0 354.0Z" fill="#e8590c" stroke="none" stroke-width="1.5" stroke-linejoin="round" /></svg>
+
+<p>Select the ground and open <b>Toposolid &gt; Shape</b>.</p>
+<table><tr><th>Tool</th><th>What it does</th></tr>
+<tr><td><b>Move points</b></td><td>Click points, then type an elevation or drag them. <b>Soft radius (m)</b> brings the ground around along.</td></tr>
+<tr><td><b>Add points</b></td><td><b>Along the ground</b> with an offset, or <b>At an elevation</b> that you type.</td></tr>
+<tr><td><b>Delete points</b></td><td>Click the points to take away.</td></tr>
+<tr><td><b>Split line</b></td><td>A sharp edge, such as the top of a bank.</td></tr>
+<tr><td><b>Contour line</b></td><td>A line at one elevation.</td></tr>
+<tr><td><b>Slope</b></td><td>An even slope between two points.</td></tr>
+<tr><td><b>Meet slab</b></td><td>Brings the ground up or down to a slab or edge.</td></tr>
+<tr><td><b>Edit outline</b></td><td>Drag, add or delete corners of the boundary.</td></tr></table>
+<p><b>Reset to original shape</b> takes back all shaping.</p></section><section id="cut"><h2>Cut, volumes and backfill</h2><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 440" role="img" font-family="Segoe UI, Helvetica, Arial, sans-serif"><title>Section through a footing showing what is dug, what stays and what is backfilled</title><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" fill="#55635b"/></marker></defs><rect width="100%" height="100%" fill="#fff"/><path d="M30.0 110.0L560.0 110.0L560.0 400.0L30.0 400.0Z" fill="#b9966c" stroke="none" stroke-width="1.5" stroke-linejoin="round" /><path d="M75.0 110.0L515.0 110.0L435.0 310.0L435.0 325.0L155.0 325.0L155.0 310.0Z" fill="#e3cfa9" stroke="#7a5a34" stroke-width="1.5" stroke-linejoin="round" stroke-dasharray="6 4"/><path d="M200.0 310.0L390.0 310.0L390.0 325.0L200.0 325.0Z" fill="#7f8a86" stroke="none" stroke-width="1.5" stroke-linejoin="round" /><path d="M200.0 260.0L390.0 260.0L390.0 310.0L200.0 310.0Z" fill="#a9b0ae" stroke="#4b5553" stroke-width="1.5" stroke-linejoin="round" /><path d="M275.0 60.0L315.0 60.0L315.0 260.0L275.0 260.0Z" fill="#a9b0ae" stroke="#4b5553" stroke-width="1.5" stroke-linejoin="round" /><path d="M30.0 110.0L75.0 110.0" fill="none" stroke="#4d7a34" stroke-width="4" stroke-linejoin="round" /><path d="M515.0 110.0L560.0 110.0" fill="none" stroke="#4d7a34" stroke-width="4" stroke-linejoin="round" /><path d="M390.0 292.0L435.0 292.0" fill="none" stroke="#55635b" stroke-width="1.2" stroke-linejoin="round" marker-start="url(#a)" marker-end="url(#a)"/><text x="412.5" y="292.0" font-size="13" fill="#42514a" text-anchor="middle" font-weight="400"></text><text x="442.0" y="296.0" font-size="13" fill="#24302a" text-anchor="start" font-weight="400">Working space</text><text x="490.0" y="215.0" font-size="13" fill="#24302a" text-anchor="start" font-weight="400">Side slope</text><text x="178.0" y="200.0" font-size="14" fill="#5c4420" text-anchor="middle" font-weight="600">Backfill</text><text x="405.0" y="200.0" font-size="14" fill="#5c4420" text-anchor="middle" font-weight="600">Backfill</text><text x="295.0" y="291.0" font-size="14" fill="#24302a" text-anchor="middle" font-weight="600">Footing</text><path d="M295.0 320.0L295.0 362.0" fill="none" stroke="#24302a" stroke-width="1.2" stroke-linejoin="round" /><text x="295.0" y="378.0" font-size="13" fill="#24302a" text-anchor="middle" font-weight="400">Overcut underneath, here lean concrete</text><text x="330.0" y="82.0" font-size="13" fill="#24302a" text-anchor="start" font-weight="400">Column</text><text x="40.0" y="100.0" font-size="13" fill="#3b6126" text-anchor="start" font-weight="400">Ground</text><text x="595.0" y="120.0" font-size="16" fill="#24302a" text-anchor="start" font-weight="600">Dug</text><text x="595.0" y="152.0" font-size="16" fill="#55635b" text-anchor="start" font-weight="400">− Stays in the ground</text><text x="595.0" y="184.0" font-size="16" fill="#55635b" text-anchor="start" font-weight="400">− Overcut fill that is not soil</text><text x="595.0" y="216.0" font-size="16" fill="#55635b" text-anchor="start" font-weight="400">− Kept empty (rooms, tanks)</text><text x="595.0" y="248.0" font-size="16" fill="#1f4d36" text-anchor="start" font-weight="600">= Backfill</text><path d="M595.0 266.0L835.0 266.0" fill="none" stroke="#c3cac4" stroke-width="1.5" stroke-linejoin="round" /><text x="595.0" y="292.0" font-size="16" fill="#24302a" text-anchor="start" font-weight="600">Dug − Backfill</text><text x="595.0" y="316.0" font-size="16" fill="#1f4d36" text-anchor="start" font-weight="600">= Soil to remove</text></svg>
+
+<ol><li>Model your footings, slabs or basement as <b>solid groups or components</b>, in their real place.</li>
+<li>Select them and open <b>Toposolid &gt; Cut</b>. Press <b>Add selected</b>, or use <b>Pick solids in the model</b>.</li>
+<li>For each solid, set the working space, side slope and overcut.</li>
+<li>Read what is dug, what stays, and the backfill.</li></ol>
+<ul><li>No solid yet? <b>Draw a void</b> makes a simple pit.</li>
+<li><b>After backfilling</b> shows the finished ground, <b>With open holes</b> the excavation.</li>
+<li>If you change the ground or a solid, press <b>Update cuts</b>. The window tells you when it is needed.</li></ul>
+<p class="warn">Backfill takes off only the solids in the list. The inside of a basement counts as backfill until you draw a solid in it and choose <b>Kept empty</b>. Solids that are left out are named under the total.</p>
+<p>If a solid is refused, it is not closed. <b>Solid Doctor</b> can show where.</p></section><section id="coordinates"><h2>Set your coordinates</h2><p>Keep the model near the SketchUp origin, and tell it where one point really is.</p>
+<ol><li>Open <b>Coordinates &gt; Set point</b> and press <b>Pick a point</b>.</li>
+<li>Click a point you know, such as a monument.</li>
+<li>Type its easting, northing and elevation, and press <b>Set coordinates</b>.</li></ol>
+<p>Everything uses this: property lines, ground, labels and readings. It is saved in the model. Your drawing does not move.</p>
+<p><b>Inspect</b> reads the coordinates of any point under the mouse.</p>
+<h3>True north and project north</h3>
+<p>Under <b>North</b>, follow a line, click <b>2 points</b>, or type an angle. <b>Save as scenes</b> makes a top view for each. Bearings are always counted from the green axis.</p></section><section id="labels"><h2>Coordinate labels</h2><ol><li>Open <b>Coordinates &gt; Labels</b> and press <b>Place labels</b>.</li>
+<li>Click a <b>corner, line, face or guide point</b>.</li>
+<li>Click where the text goes.</li></ol>
+<table><tr><th>If you</th><th>Then</th></tr>
+<tr><td>Move the object</td><td>The label goes along and shows the new coordinates</td></tr>
+<tr><td>Move only the label</td><td>Its text moves. The arrow stays</td></tr>
+<tr><td>Copy the label</td><td>The copy marks a new point</td></tr>
+<tr><td>Click empty space</td><td>Nothing is placed. Put a guide point there first</td></tr></table>
+<ul><li><b>Bring texts near their points</b> pulls in texts that are far away, for the present view.</li>
+<li><b>Update all</b> refreshes every label, and selects those that are no longer on anything.</li>
+<li><b>Edit type</b> changes prefixes, units, decimals and size, for all labels of that type.</li></ul></section><section id="text"><h2>Text size and LayOut</h2><p>Choose the height under <b>Style &gt; Property lines and lots</b>. Bearings have one choice, the name and area another.</p>
+<table><tr><th>Choice</th><th>Use it for</th></tr>
+<tr><td><b>Automatic</b></td><td>Quick work. Text fits its side or lot</td></tr>
+<tr><td><b>Millimetres on paper</b></td><td>Printed drawings. Needs the drawing scale</td></tr>
+<tr><td><b>Metres in the model</b></td><td>A fixed height in the model</td></tr>
+<tr><td><b>SketchUp text</b></td><td>Names and labels that keep one size at any zoom</td></tr></table>
+<h3>To print text 2 mm high</h3>
+<ol><li>Choose <b>Millimetres on paper</b> and type <code>2</code>.</li>
+<li>Under <b>Drawing scale of this model</b>, type the scale of your LayOut view, such as <code>200</code> for 1:200. Every text changes at once.</li>
+<li>Press <b>Save style</b>.</li></ol>
+<p>In LayOut, set the view to the same scale. If you need another scale, change it here first.</p>
+<h3>SketchUp text</h3>
+<p>Its size is set by SketchUp, once for the whole model. Press <b>Open SketchUp text settings</b>, press <b>Fonts</b> under Leader Text, and choose <b>Points</b>, not Height. For capitals 2 mm high choose 8 points.</p>
+<ul><li>It cannot be turned, so bearings never use it.</li>
+<li>In LayOut, text that touches the edge of a view can disappear. Make the view larger.</li></ul>
+<h3>Styles</h3>
+<p><b>Save style</b> changes everything that uses the style. <b>Apply</b> changes only what you choose under <b>Apply to</b>. <b>Duplicate</b> makes a new one. Styles are shared between your models.</p>
+<p class="warn"><b>Show line colours</b> is a setting for the whole model: other painted edges show their colour too. <b>Back to one colour</b> undoes it.</p></section><section id="keys"><h2>Keys while drawing</h2><table><tr><th>Key</th><th>What it does</th></tr>
+<tr><td><kbd>→</kbd></td><td>Lock to the red axis</td></tr><tr><td><kbd>←</kbd></td><td>Lock to the green axis</td></tr>
+<tr><td><kbd>↓</kbd></td><td>Along an edge, press again for square to it</td></tr><tr><td><kbd>Shift</kbd></td><td>Hold to keep the present direction</td></tr>
+<tr><td>Numbers, <kbd>Enter</kbd></td><td>An exact length, height or radius</td></tr><tr><td><kbd>Esc</kbd></td><td>Step back or stop</td></tr>
+<tr><td><kbd>Ctrl</kbd> <kbd>Z</kbd></td><td>Undo. Each command is one step</td></tr></table>
+<p>While drawing an outline you can type a length and bearing together, like <code>12.5; N 45 E</code>.</p></section><section id="problems"><h2>If something goes wrong</h2><dl>
+<dt>A new version changes nothing</dt><dd>Restart SketchUp. Then look at the version number at the top right of the window.</dd>
+<dt>The plugin does not load</dt><dd>It is not signed. In Extension Manager, press the gear and choose <b>Unrestricted</b>, then restart.</dd>
+<dt>Lines are all black</dt><dd>Press <b>Show line colours</b> under Style.</dd>
+<dt>The line type did not change</dt><dd>Other objects are on the same tag. Give the lines a tag of their own.</dd>
+<dt>Text is too big or too small</dt><dd>Check the drawing scale under Style, or choose Automatic.</dd>
+<dt>A label shows old coordinates</dt><dd>Press <b>Update all</b> under Coordinates, Labels.</dd>
+<dt>Volumes look old</dt><dd>Press <b>Update cuts</b>.</dd>
+<dt>SketchUp does not respond</dt><dd>Large ground takes a while: wait. Next time choose a lighter Detail.</dd>
+<dt>JNR Align will not move a lot or label</dt><dd>Lots share their lines, and arrows stay on their point. Close the group and move the whole subdivision instead.</dd>
+<dt>An imported CSV is refused</dt><dd>The first row must name the columns. See the examples under <a href="#property">Property lines</a>.</dd>
+</dl>
+<p class="warn">Check one result by hand before you use areas or volumes for quantities. Have boundaries confirmed by a licensed surveyor.</p></section><p id="none">Nothing found. Try one word, such as <i>area</i> or <i>scale</i>.</p></main>
+<script>
+(function () {
+  var links = document.querySelectorAll('aside a'), parts = document.querySelectorAll('section'), input = document.getElementById('find');
+  function each(list, f) { Array.prototype.forEach.call(list, f); }
+  function mark() {
+    var here = null;
+    each(parts, function (s) { if (s.style.display !== 'none' && (!here || s.getBoundingClientRect().top < 120)) here = s.id; });
+    each(links, function (a) { a.className = a.getAttribute('href') === '#' + here ? 'on' : ''; });
+  }
+  function find() {
+    var words = input.value.toLowerCase().split(/\s+/).filter(Boolean), found = 0;
+    each(parts, function (s, i) {
+      var text = s.textContent.toLowerCase();
+      var hit = words.every(function (w) { return text.indexOf(w) >= 0; });
+      s.style.display = links[i].style.display = hit ? '' : 'none';
+      if (hit) found += 1;
+    });
+    document.getElementById('none').style.display = found ? 'none' : 'block';
+    window.scrollTo(0, 0);
+    mark();
+  }
+  function go(id) {
+    input.value = '';
+    find();
+    var part = document.getElementById(id);
+    if (part) part.scrollIntoView();
+    mark();
+  }
+  window.goTo = go;
+  window.setVersion = function (v) { document.getElementById('version').textContent = 'Help for version ' + v; };
+  // Links go to a topic, also while a search hides it.
+  document.addEventListener('click', function (e) {
+    var a = e.target;
+    while (a && a.tagName !== 'A') a = a.parentNode;
+    if (!a || !a.getAttribute || (a.getAttribute('href') || '')[0] !== '#') return;
+    e.preventDefault();
+    go(a.getAttribute('href').slice(1));
+  });
+  input.oninput = find;
+  window.onscroll = mark;
+  mark();
+  if (window.sketchup && window.sketchup.ready) window.sketchup.ready();
+}());
+</script></body></html>

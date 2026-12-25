@@ -31,9 +31,13 @@ footings. Rendered outside SketchUp from the shapes the extension creates.*
   square to an edge, or hold Shift.
 - **Coordinates** ties one point of the model to its real position, reads the
   coordinates of any point, and places labels with styles you can change.
+  Labels are attached to a corner, line, face or guide point and follow it. Text can
+  keep one size on screen and on paper, for labels, bearings, names and areas.
   It also sets true north and project north, and keeps a top view scene for each.
 - **Style** sets colours, line types, tags, fonts and which text shows, for lines,
   lots and contours. Styles have names and are shared between your models.
+
+**Help** is built in and works offline: press **?** at the top right of the window, or F1.
 
 Click the version number at the top right of the window, or open
 **Extensions > Site Survey Tools > About Site Survey Tools**, to see which version
@@ -71,17 +75,26 @@ side slopes and overcut are set per solid.
 
 ## Style
 
-Saving a style updates everything that uses it.
+Saving a style updates everything that uses it. Text can fit its side, have a height in
+the model, or a height in millimetres on paper at the drawing scale of the model. The name
+and area can have a text style of their own.
 
-<img src="docs/window-style.png" width="420" alt="Style panel with the colour wheel">
+<img src="docs/window-style.png" width="420" alt="Style panel with the text height of the bearings and of the name">
 
 ## Coordinates
 
 <img src="docs/window-labels.png" width="420" alt="Label type settings"> <img src="docs/window-north.png" width="420" alt="True north and project north">
 
+A label is always on a corner, line, face or guide point. Move that, and the label shows the
+new coordinates. Move the label, and only its text moves.
+
+## Help
+
+<img src="docs/window-help.png" width="640" alt="Help window with its topics, a search box and a diagram of a footing">
+
 ## Install
 
-1. Download `dist/site_survey_tools_3.4.2.rbz`. Older versions stay in the same folder.
+1. Download `dist/site_survey_tools_3.7.8.rbz`. Older versions stay in the same folder.
 2. In SketchUp, open **Extension Manager > Install Extension** and choose the file.
 3. Restart SketchUp and open **Extensions > Site Survey Tools**.
 
@@ -101,11 +114,12 @@ Your models are not affected. Later updates install normally.
 - Save your model first, or try it on a copy.
 - Check one result by hand before using areas or volumes for quantities, and have
   boundaries confirmed by a licensed surveyor.
-- Every command of version 3.3.1 has been tested inside SketchUp 2020. What came
-  after it (the direction lock, the backfill checks and the wider CSV reading) has only been
-  tested outside SketchUp so far. Newer versions of
-  SketchUp have not been confirmed yet; the code is also tested outside SketchUp on
-  Ruby 2.5, 3.2 and 3.4, the versions in SketchUp 2020 to 2027.
+- The commands of version 3.7.7 were run inside SketchUp 2020, and text of 2 mm measured
+  2.00 mm in a LayOut PDF. The faults found there are fixed in 3.7.8. Its help window and
+  "Fit this view" have only been tested outside SketchUp so far. Other versions of SketchUp
+  have not been confirmed; the code is also tested outside SketchUp on Ruby 2.2, 2.5, 3.2
+  and 3.4, the versions in SketchUp 2017 to 2027.
+- On a slow computer, leave **Detail** on Automatic: it uses fewer ground points if needed.
 - Big jobs take a while and SketchUp does not respond meanwhile: about half a
   minute for ground from 20,000 points.
 - Backfill deducts only solids that are in the Cut list. Solids left out are named
@@ -113,6 +127,9 @@ Your models are not affected. Later updates install normally.
   is set to "Kept empty".
 - If [Solid Doctor](https://github.com/junaramaro/solid-doctor) is installed, it
   explains why a solid cannot be used for cutting.
+
+It works beside JNR Align & Distribute and JNR Text Editor; [rule.md](rule.md) lists what they
+rely on.
 
 The `examples` folder has sample property lines as CSV files.
 

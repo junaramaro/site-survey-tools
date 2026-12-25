@@ -107,6 +107,7 @@ module SiteSurveyTools
     end
 
     def operation(name)
+      Looks.look_again
       model.start_operation(name, true)
       result = yield
       model.commit_operation
@@ -161,6 +162,7 @@ module SiteSurveyTools
       # What the form says for this one line goes before its style.
       own = (look['own'] || {}).dup
       %w[area_as text_height].each { |k| own[k] = options[k] unless options[k].to_s.empty? }
+      own['text_style'] = 'flat' unless own['text_height'].to_s.empty? # that is in metres
       options['labels'] == false ? own['text'] = false : own.delete('text') if options.key?('labels')
       look = look.merge('text' => (Looks.styles('lines')[look['lines_style']] || look)['text']) if options.key?('labels')
       own['face'] = options['face'] == true if options.key?('face')
@@ -168,8 +170,12 @@ module SiteSurveyTools
       own[options['labels_inside'] ? 'lot_corners' : 'corners'] = options['corners'] == true if options.key?('corners')
       own['bearings'] = options['bearings'] == true if options.key?('bearings')
       look = look.merge(own).merge('own' => own)
-      height = SurveyMath.field(look['text_height'], 'Text height', 0.0)
-      height = [[perimeter / 180.0, 0.15].max, 5.0].min if height <= 0
+      # From here on, so that redrawing gives the same size.
+      Looks.drawing_scale = Looks.drawing_scale(look) if Looks.on_paper?(look) && !Looks.scale_set?
+      sized = Looks.in_metres(look)
+      height = SurveyMath.field(sized['text_height'], 'Text height', 0.0)
+      usual = [[perimeter / 180.0, 0.15].max, 5.0].min
+      height = usual if height <= 0
 
       ensure_origin(points.first, boundary['in_place'])
       layer = Looks.tag(look, 'line_tag', 'line_type')
@@ -208,7 +214,7 @@ module SiteSurveyTools
 
       add_inside_face(ents) if closed && look['face']
       # Text at the height of a face would flicker, so it goes a little higher.
-      add_labels(ents, points, bulges, closed, height, z + 0.02, options.merge('look' => look, 'title' => options['title'] || group.name.upcase)) if look['text']
+      add_labels(ents, points, bulges, closed, height, z + 0.02, options.merge('look' => sized, 'name_look' => Looks.in_metres(Looks.of_name(look)), 'usual' => usual, 'title' => options['title'] || group.name.upcase)) if look['text']
 
       outline = SurveyMath.outline(points, bulges, closed).map do |p|
         q = to_model(p[0], p[1], z)
@@ -267,9 +273,10 @@ module SiteSurveyTools
       number = own.call('corner_height')
       add_corner_numbers(ents, points, closed, number > 0 ? number : height, z, look, inside) if look[inside ? 'lot_corners' : 'corners']
       return unless closed
-      size = own.call('area_height')
-      fit = false if size > 0 && look['fit'] != true
-      size = typed ? height : height * 1.4 unless size > 0
+      look = options['name_look'] || look
+      typed = own.call('text_height')
+      fit = typed <= 0 || look['fit'] == true
+      size = typed > 0 ? typed : (options['usual'] || height) * 1.4
       add_area(ents, points, bulges, size, z, look, caption_of(look, options['title'], inside), fit)
     end
 
@@ -360,6 +367,7 @@ module SiteSurveyTools
       lines << "AREA = #{area_text(SurveyMath.signed_area(points, bulges).abs, look['area_as'] == 'none' ? nil : look['area_as'])}" if with_area
       return if lines.empty?
       letters = lines.map(&:length).max * WIDE_CAPITALS
+      return add_level_text(ents, lines, roomiest(points, bulges, letters / (lines.size * 1.8)), z, look) if look['text_style'] == 'screen'
       middle, room = roomiest(points, bulges, letters / (lines.size * 1.8))
       size = [size, [room * 0.9 / letters, size * 0.3].max].min if fit
       lines.each_with_index do |line, i|
@@ -368,8 +376,12 @@ module SiteSurveyTools
       end
     end
 
+    # The middle of the property counts, unless it is outside it, as in an L, or much
+    # tighter than another place.
+    CENTRED = 0.35
+
     # The place inside an outline with the most room for text of a shape (width by
-    # height), and the width there. The middle, if that is nearly as good.
+    # height), and the width there.
     def roomiest(points, bulges, shape)
       line = SurveyMath.outline(points, bulges, true)
       x0, x1 = line.map { |p| p[0] }.minmax
@@ -380,9 +392,9 @@ module SiteSurveyTools
         heights = spans(line, p, 1).map { |d| d * 2.0 }
         [sides.min, heights.min * shape].min
       end
-      middle = centroid(points)
+      middle = centroid(line)
       best = (1..15).flat_map { |i| (1..15).map { |j| [x0 + (x1 - x0) * i / 16.0, y0 + (y1 - y0) * j / 16.0] } }.max_by(&room)
-      best = middle if room.call(middle) > room.call(best) * 0.75
+      best = middle if room.call(middle) > room.call(best) * CENTRED
       [best, room.call(best)]
     end
 
@@ -414,13 +426,50 @@ module SiteSurveyTools
       end
     end
 
+    # The middle of an area. Counted from its first corner, since survey coordinates are
+    # big. For corners that enclose nothing, their average.
     def centroid(points)
-      [points.inject(0.0) { |s, p| s + p[0] } / points.size,
-       points.inject(0.0) { |s, p| s + p[1] } / points.size]
+      x0, y0 = points[0]
+      sum = [0.0, 0.0, 0.0]
+      points.each_index do |i|
+        a, b = [points[i - 1], points[i]].map { |p| [p[0] - x0, p[1] - y0] }
+        turn = a[0] * b[1] - b[0] * a[1]
+        sum = [sum[0] + turn, sum[1] + (a[0] + b[0]) * turn, sum[2] + (a[1] + b[1]) * turn]
+      end
+      return [0, 1].map { |k| points.inject(0.0) { |all, p| all + p[k] } / points.size } if sum[0].abs < 1e-6
+      [x0 + sum[1] / (3 * sum[0]), y0 + sum[2] / (3 * sum[0])]
+    end
+
+    # Measured in SketchUp, as part of the font size: a letter, a space, and from line to line.
+    LEVEL_LETTER = 0.54
+    LEVEL_SPACE = 0.3
+    LEVEL_LINE = 1.25
+
+    # A text of SketchUp starts at its point and cannot be centred. So the point goes to
+    # the left by half the width that the text has at the drawing scale, but it never
+    # leaves the lot.
+    def add_level_text(ents, lines, place, z, look)
+      middle, room = place
+      longest = lines.map(&:length).max
+      centred = lines.map { |line| ' ' * ((longest - line.length) * LEVEL_LETTER / LEVEL_SPACE / 2.0).round + line }
+      letter = SurveyMath.number(look['paper_height']) / Labels::CAPITALS * Looks.drawing_scale(look) / 1000.0
+      left = [longest * LEVEL_LETTER * letter / 2.0, room * 0.45].min
+      up = [(lines.size - 1) * LEVEL_LINE * letter / 2.0, room * 0.45].min
+      add_screen_label(ents, centred.join("\n"), to_model(middle[0] - left, middle[1] + up, z), look)
+    end
+
+    # A text of SketchUp: one size at any zoom and drawing scale, and always level.
+    def add_screen_label(ents, text, position, look)
+      note = ents.add_text(text, position)
+      size = Labels.points(SurveyMath.number(look['paper_height']))
+      note.font = { name: look['font'], size: size, bold: look['bold'] == true } if Labels.fonts?
+      note.material = Looks.paint(look['text_color'])
+      note.layer = Looks.tag(look, 'text_tag')
     end
 
     # Flat 3D text centred on position, rotated by angle degrees.
     def add_label(ents, text, position, height_m, angle, look)
+      height_m /= Labels.capitals(ents, look['font'], look['bold'] == true) if look['text_style'] == 'paper'
       g = ents.add_group
       g.entities.add_3d_text(text, TextAlignLeft, look['font'], look['bold'] == true, false, height_m * M, 0.0, 0.0, true, 0.0)
       if g.entities.size.zero?
@@ -443,7 +492,7 @@ module SiteSurveyTools
     # options: 'thickness' (m), 'contour_interval' (m), 'major_every', 'name',
     #          'in_place' (true when the points were read from the model)
     def toposolid(points, boundary = nil, options = {})
-      raise ArgumentError, 'Too many points (over 30000). Thin the data first.' if points.size > 30_000
+      raise ArgumentError, 'Too many points (over 30000). Choose Light or Medium under Detail, which uses fewer of them.' if points.size > Detail::MOST
       thickness = SurveyMath.field(options['thickness'], 'Thickness', 1.0)
       thickness = 1.0 if thickness <= 0
 
@@ -456,6 +505,7 @@ module SiteSurveyTools
       data = { 'points' => local, 'triangles' => tris, 'thickness' => thickness,
                'contour_interval' => interval, 'major_every' => major,
                'original' => { 'points' => local, 'triangles' => tris } }
+      data['reduced'] = options['reduced'] if options['reduced']
       if boundary # the ground around it, for when the boundary grows
         data['around'] = points.reject { |q| Tin.inside?(q, boundary) }.map { |e, n, z| [e - o[0], n - o[1], z - origin_z] }
       end
@@ -489,8 +539,9 @@ module SiteSurveyTools
 
     # Replaces the geometry of a toposolid group with the shape in data
     # (points in metres, in the group's own coordinates). Returns the contour group.
-    def render_topo(group, data)
-      return render_cut_topo(group, data) unless (data['voids'] || []).empty?
+    # one_face: draws the flat underside as one face instead of in triangles.
+    def render_topo(group, data, one_face = Detail.one_face?)
+      return render_cut_topo(group, data, one_face) unless (data['voids'] || []).empty?
       pts = data['points']
       tris = data['triangles']
       base = pts.map { |p| p[2] }.min - data['thickness']
@@ -499,24 +550,29 @@ module SiteSurveyTools
 
       ents = empty(group)
       rim = Tin.rim_edges(tris)
+      ring = one_face ? TopoEdit.rim_loop(tris) : nil
+      ring = nil if ring && ring.size != rim.size # more than one outline
       mesh = Geom::PolygonMesh.new(pts.size * 2, tris.size * 2 + rim.size)
       # Adding each point once and using its number is much faster on big sites.
       t = top.map { |p| mesh.add_point(p) }
       u = bottom.map { |p| mesh.add_point(p) }
       tris.each do |a, b, c|
         mesh.add_polygon(t[a], t[b], t[c])
-        mesh.add_polygon(u[a], u[c], u[b])
+        mesh.add_polygon(u[a], u[c], u[b]) unless ring
       end
       rim.each { |a, b| mesh.add_polygon(t[a], u[a], u[b], t[b]) }
-      add_mesh(ents, mesh)
-
       grass = material('Survey Grass', [128, 160, 90])
       soil = material('Survey Soil', [140, 110, 80])
+      add_mesh(ents, mesh, ring && grass)
+      add_underside(ents, ring.map { |i| bottom[i] }) if ring
+
       ents.grep(Sketchup::Face).each do |face|
-        face.material = face.normal.z > 0.001 ? grass : soil
+        up = face.normal.z > 0.001
+        face.material = up ? grass : soil unless up && ring
       end
       ents.grep(Sketchup::Edge).each do |edge|
         faces = edge.faces
+        return render_topo(group, data, false) if ring && faces.size != 2 # it did not close
         next unless faces.size == 2
         a = faces[0].normal.z
         b = faces[1].normal.z
@@ -529,30 +585,50 @@ module SiteSurveyTools
       group.set_attribute(DICT, 'kind', 'toposolid')
       group.set_attribute(DICT, 'thickness_m', data['thickness'])
       group.set_attribute(DICT, 'topo', JSON.generate(data))
+      Labels.on_ground(group, data)
       replace_contours(group, data)
     end
 
     # Into empty entities. fill_from_mesh is some 20 times faster on big sites.
-    def add_mesh(ents, mesh)
-      made = ents.fill_from_mesh(mesh, true, 0)
-      ents.add_faces_from_mesh(mesh, 0) unless made && ents.size > 0
+    def add_mesh(ents, mesh, paint = nil)
+      made = paint ? ents.fill_from_mesh(mesh, true, 0, paint) : ents.fill_from_mesh(mesh, true, 0)
+      return if made && ents.size > 0
+      paint ? ents.add_faces_from_mesh(mesh, 0, paint) : ents.add_faces_from_mesh(mesh, 0)
+    end
+
+    # Closes ground with one flat face. render_topo checks that it did.
+    def add_underside(ents, corners)
+      face = ents.add_face(corners)
+      face.reverse! if face && face.normal.z > 0
+      face
+    rescue ArgumentError
+      nil
     end
 
     # The same for a toposolid with voids: the ground, less what they cut.
-    def render_cut_topo(group, data)
+    def render_cut_topo(group, data, one_face = false)
       data, mesh = Voids.cut(group, data)
       points = mesh['points']
+      # The underside lies below everything that is cut, so it is still whole.
+      base = points.map { |p| p[2] }.min
+      ring = one_face ? TopoEdit.rim_loop(data['triangles']) : nil
+      ring = nil if ring && ring.size != Tin.rim_edges(data['triangles']).size
+      flat = ring && mesh['triangles'].map { |t| t.all? { |v| points[v][2] - base < 1e-9 } }
       sheet = Geom::PolygonMesh.new(points.size, mesh['triangles'].size)
       number = points.map { |p| sheet.add_point(Geom::Point3d.new(p[0] * M, p[1] * M, p[2] * M)) }
       kind = {}
       place = ->(x, y, z) { [(x * 50).round, (y * 50).round, (z * 50).round] }
       mesh['triangles'].each_with_index do |t, i|
-        next if t.map { |v| number[v] }.uniq.size < 3
+        next if t.map { |v| number[v] }.uniq.size < 3 || (flat && flat[i])
         sheet.add_polygon(t.map { |v| number[v] })
         kind[t.map { |v| place.call(*points[v].map { |c| c * M }) }.sort] = mesh['tags'][i]
       end
       ents = empty(group)
       add_mesh(ents, sheet)
+      if ring
+        o = data['points']
+        add_underside(ents, ring.map { |i| Geom::Point3d.new(o[i][0] * M, o[i][1] * M, base * M) })
+      end
 
       grass = material('Survey Grass', [128, 160, 90])
       soil = material('Survey Soil', [140, 110, 80])
@@ -566,6 +642,7 @@ module SiteSurveyTools
       end
       ents.grep(Sketchup::Edge).each do |edge|
         faces = edge.faces
+        return render_cut_topo(group, data) if ring && faces.size != 2 # try it in triangles
         next unless faces.size == 2 && tags[faces[0].entityID] == tags[faces[1].entityID]
         m = faces[0].normal
         n = faces[1].normal
@@ -577,6 +654,7 @@ module SiteSurveyTools
       group.set_attribute(DICT, 'kind', 'toposolid')
       group.set_attribute(DICT, 'thickness_m', data['thickness'])
       group.set_attribute(DICT, 'topo', JSON.generate(data))
+      Labels.on_ground(group, data)
       top = mesh['triangles'].each_with_index.select { |_, i| mesh['tags'][i] == :top }.map(&:first)
       replace_contours(group, data, points, top)
     end
@@ -637,8 +715,9 @@ module SiteSurveyTools
 
     # Redraws the contours of every toposolid, after elevations changed.
     def refresh_contours
-      model.entities.grep(Sketchup::Group).each do |group|
-        next unless group.get_attribute(DICT, 'kind') == 'toposolid' && group.get_attribute(DICT, 'topo')
+      # Chosen first: redrawing deletes the contours that were there.
+      grounds = model.entities.grep(Sketchup::Group).select { |g| g.get_attribute(DICT, 'kind') == 'toposolid' && g.get_attribute(DICT, 'topo') }
+      grounds.each do |group|
         data = topo_data(group)
         (data['voids'] || []).empty? ? replace_contours(group, data) : render_topo(group, data)
       end

@@ -47,6 +47,7 @@
   .seg button.on { background: #fff; color: #1f4d36; font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .18); }
   .bar { display: flex; flex-wrap: wrap; margin-top: 9px; }
   .bar > * { margin: 0 8px 6px 0; }
+  h4 { margin: 18px 0 6px; padding-top: 12px; border-top: 1px solid #ddddd6; font-size: 13px; font-weight: 600; }
   .hint { color: #68756d; font-size: 12px; margin: 5px 0; }
   .status { margin: 11px 0 4px; padding: 8px 11px; border-radius: 6px; background: #e1efe6; color: #1f4d36; }
   .status.todo { background: #eceeea; color: #55635b; }
@@ -120,6 +121,7 @@
   .mix input.n { flex: none; width: 52px; height: 26px; margin-left: 8px; padding: 2px 6px; border: 1px solid #c3cac4; }
   #version { align-self: center; padding: 0 6px; color: #93ab9f; font-size: 11px; cursor: pointer; white-space: nowrap; }
   #version:hover { color: #fff; }
+  nav #help { flex: none; align-self: center; width: 26px; height: 26px; margin: 0 2px; padding: 0; border: 1px solid #6f8f81; border-radius: 50%; font-size: 14px; line-height: 1; }
   .hide { display: none !important; }
 </style>
 </head>
@@ -130,6 +132,7 @@
   <button data-tab="topo"><svg viewBox="0 0 24 24"><path d="M2 14l6-7 5 4 5-5 4 4v10H2z"/></svg>Toposolid</button>
   <button data-tab="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v20M2 12h20"/></svg>Coordinates</button>
   <button id="gear" data-tab="style" title="Style: colours, line types, tags and text"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.200"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2.200 2.200M16.200 16.200l2.200 2.200M5.600 18.400l2.200-2.200M16.200 7.800l2.200-2.200"/><circle cx="12" cy="12" r="6.500"/></svg>Style</button>
+  <button id="help" title="Help on this page (F1)" onclick="openHelp()">?</button>
   <span id="version" title="About Site Survey Tools" onclick="run('about', {})"></span>
 </nav>
 
@@ -189,7 +192,7 @@
     <div class="row">
       <div><label>Name</label><input id="p_name" value="Property Line"></div>
       <div><label>Elevation (m)</label><input id="elevation" placeholder="model height 0"></div>
-      <div data-if="p_labels"><label>Text height (m)</label><input id="text_height" placeholder="as in its style"></div>
+      <div data-if="p_labels"><label>Text height in the model (m)</label><input id="text_height" placeholder="as in its style"></div>
     </div>
     <label class="check"><input type="checkbox" id="p_face">Make a face inside, to check the area in Entity Info</label>
     <label class="check"><input type="checkbox" id="labels" checked>Label bearings, distances, corners and area</label>
@@ -262,6 +265,9 @@
       <div><label>Contour interval (m)</label><input id="contour_interval" value="0.5" title="0 for no contours"></div>
       <div><label>Thickness below lowest point (m)</label><input id="thickness" value="1.0"></div>
     </div>
+    <label>Detail (kept on this computer)</label>
+    <select id="t_detail"><option value="auto">Automatic</option><option value="light">Light: up to 3,000 points</option><option value="medium">Medium: up to 10,000 points</option><option value="full">Full: every point</option></select>
+    <p class="hint" id="detail_hint"></p>
     <label class="check" data-if="t_clip"><input type="checkbox" id="clip">Clip to the selected property line or face</label>
     <details><summary>More options</summary>
       <div class="row">
@@ -276,6 +282,19 @@
     <div class="icons" id="edit_modes"></div>
     <div data-if="t_editing">
       <p class="hint" id="edit_hint"></p>
+      <div data-if="t_placing">
+        <label>New points go</label>
+        <div class="seg" id="np_by"><button data-value="ground">Along the ground</button><button data-value="level">At an elevation</button></div>
+        <div data-if="np_ground"><label>Offset from the ground (m)</label><input id="np_offset" value="0" title="0 on the ground, 0.5 above it, -0.5 below it"></div>
+        <div data-if="np_level">
+          <div class="row">
+            <div><label>Elevation (m)</label><input id="np_level" placeholder="12.500"></div>
+            <div><label>Measured from</label><select id="np_base"><option value="set">Your set coordinates</option><option value="zero">SketchUp height 0</option><option value="own">An elevation I type</option></select></div>
+            <div data-if="np_own"><label>That elevation (m)</label><input id="np_own" placeholder="4.500"></div>
+          </div>
+        </div>
+        <p class="hint" id="np_text"></p>
+      </div>
       <div data-if="t_values">
         <label id="sel_title">No point selected</label>
         <div class="row">
@@ -404,6 +423,8 @@
   <p class="hint" id="y_state"></p>
   <div data-if="y_plain" class="status old">This model draws all edges in one colour, so line colours do not show.
     <button class="act small" onclick="run('looks_colors', {})">Show line colours</button></div>
+  <div data-if="y_colored" class="hint">Line colours show, for all painted edges in the model.
+    <button class="act small" onclick="run('looks_colors', { on: false })">Back to one colour</button></div>
   <div data-if="y_lines">
     <div class="row">
       <div><label>Line colour</label><div class="colour" data-look="line_color"></div></div>
@@ -414,16 +435,50 @@
     <label class="check"><input type="checkbox" data-look="marks">Guide points on the corners</label>
     <label class="check"><input type="checkbox" data-look="text" id="y_text">Show text</label>
     <div data-if="y_texts">
+      <h4>Bearings, distances and corner numbers</h4>
+      <div class="row">
+        <div><label>Text height</label><select data-look="text_style" id="y_kind">
+          <option value="auto">Automatic, fits each side</option>
+          <option value="paper">Millimetres on paper</option>
+          <option value="flat">Metres in the model</option></select></div>
+        <div data-if="y_paper"><label>Height (mm)</label><input data-look="paper_height" id="y_mm"></div>
+        <div data-if="y_metres"><label>Height (m)</label><input data-look="text_height" id="y_height"></div>
+        <div data-if="y_metres"><label>Corner numbers (m)</label><input data-look="corner_height" placeholder="same"></div>
+      </div>
       <div class="row">
         <div><label>Font</label><input data-look="font" data-list="fonts"></div>
         <div><label>Text colour</label><div class="colour" data-look="text_color"></div></div>
       </div>
+      <label class="check"><input type="checkbox" data-look="bold">Bold</label>
+      <h4>Name and area</h4>
       <div class="row">
-        <div><label>Text height (m)</label><input data-look="text_height" id="y_height" placeholder="fits each side"></div>
-        <div><label>Corner numbers (m)</label><input data-look="corner_height" placeholder="same"></div>
-        <div><label>Area (m)</label><input data-look="area_height" placeholder="same"></div>
+        <div><label>Text height</label><select data-look="name_style" id="y_kind2">
+          <option value="same">Same text as the bearings</option>
+          <option value="auto">Automatic, fits the lot</option>
+          <option value="paper">Millimetres on paper</option>
+          <option value="flat">Metres in the model</option>
+          <option value="screen">SketchUp text, one size at any zoom</option></select></div>
+        <div data-if="y_paper2"><label>Height (mm)</label><input data-look="name_paper" id="y_mm2"></div>
+        <div data-if="y_area"><label>Height (m)</label><input data-look="area_height" id="y_area_h"></div>
+      </div>
+      <div data-if="y_named">
+        <div class="row">
+          <div data-if="y_font2"><label>Font</label><input data-look="name_font" data-list="fonts"></div>
+          <div><label>Text colour</label><div class="colour" data-look="name_color"></div></div>
+        </div>
+        <label class="check" data-if="y_font2"><input type="checkbox" data-look="name_bold">Bold name and area</label>
+      </div>
+      <div data-if="y_screen">
+        <p class="hint" id="y_note2"></p>
+        <div class="bar" data-if="y_model"><button class="act" onclick="run('text_settings', {})">Open SketchUp text settings</button></div>
+      </div>
+      <div data-if="y_scaled">
+        <h4>Drawing scale of this model</h4>
+        <div class="file"><input id="y_scale"><button class="act" onclick="run('scale_from_view', {})">Fit this view</button></div>
+        <p class="hint" id="y_note"></p>
       </div>
       <label class="check" data-if="y_fit"><input type="checkbox" data-look="fit">Make text smaller where it is longer than its side</label>
+      <h4>What to show</h4>
       <div class="row">
         <div><label>Text tag (layer)</label><input data-look="text_tag" data-list="tags"></div>
         <div><label>Area in</label><select data-look="area_as">
@@ -435,7 +490,6 @@
         <label class="check"><input type="checkbox" data-look="bearings">Bearings and distances</label>
         <label class="check"><input type="checkbox" data-look="corners">Corner numbers</label>
         <label class="check"><input type="checkbox" data-look="area">Area</label>
-        <label class="check"><input type="checkbox" data-look="bold">Bold</label>
       </div>
     </div>
   </div>
@@ -501,7 +555,7 @@
     <div class="file"><select id="l_type"></select><button class="act" onclick="editType(!typeOpen)" id="l_edit">Edit type</button></div>
     <div data-if="c_type">
     <div class="row">
-        <div><label>Style</label><select id="l_style"><option value="flat">Flat text</option><option value="screen">Faces the screen</option></select></div>
+        <div><label>Style</label><select id="l_style"><option value="screen">SketchUp text, one size</option><option value="flat">Flat on the ground</option></select></div>
         <div><label>Order</label><select id="l_order"><option value="NE">Northing, Easting</option><option value="EN">Easting, Northing</option></select></div>
         <div><label>Marker</label><select id="l_marker"><option value="cross">Cross</option><option value="dot">Dot</option><option value="arrow">Arrow</option><option value="none">None</option></select></div>
       </div>
@@ -514,8 +568,9 @@
       <div class="row">
         <div><label>Units</label><select id="l_units"><option value="m">Metres</option><option value="mm">Millimetres</option><option value="ft">Feet</option><option value="usft">US survey feet</option></select></div>
         <div><label>Decimals</label><input id="l_decimals"></div>
-        <div data-flat><label>Text height (m)</label><input id="l_height"></div>
-        <div data-flat><label>Font</label><input id="l_font" data-list="fonts"></div>
+        <div><label>Text height on paper (mm)</label><input id="l_size"></div>
+        <div data-flat><label>Drawing scale of the model 1:</label><input id="l_scale"></div>
+        <div data-font><label>Font</label><input id="l_font" data-list="fonts"></div>
         <div><label>Colour</label><div class="colour" id="l_paint"></div></div>
       </div>
       <div class="checks">
@@ -524,12 +579,19 @@
         <label class="check"><input type="checkbox" id="l_stacked">One value per line</label>
         <label class="check"><input type="checkbox" id="l_grouping">Digit grouping (1,234,567)</label>
         <label class="check"><input type="checkbox" id="l_leader">Leader line</label>
-        <label class="check" data-flat><input type="checkbox" id="l_bold">Bold</label>
+        <label class="check" data-font><input type="checkbox" id="l_bold">Bold</label>
       </div>
+      <p class="hint" id="l_note"></p>
+      <div class="bar" id="l_model"><button class="act" onclick="run('text_settings', {})">Open SketchUp text settings</button></div>
       <label>Save these settings as a new type</label>
       <div class="file"><input id="l_new" placeholder="new type name"><button class="act" onclick="labelRun('new_label_type', val('l_new'))">Duplicate</button></div>
     </div>
-    <p class="hint" data-if="c_plain">If you moved a label to another point, press Update all to refresh its values.</p>
+    <p class="hint" data-if="c_plain">A label is always on a corner, line, face or guide point, and follows it. Move the label itself to place its text: the arrow stays.</p>
+    <div class="bar"><button class="act" onclick="run('labels_near', {})">Bring texts near their points</button></div>
+    <div data-if="c_flat">
+      <p class="hint">Some label types lie flat on the ground, so their size changes with the zoom and the drawing scale.</p>
+      <div class="bar"><button class="act" onclick="run('labels_one_size', {})">Keep one size</button></div>
+    </div>
   </div>
 </section>
 </div>
@@ -556,6 +618,7 @@
   var ctx = { kind: null, edges: 0, labels: 0, clip: false }; // the selection in the model
   var tool = null;      // the tool running in the model
   var toolMode = null;
+  var placing = { by: 'ground', offset: 0, base: 'set', text: '' }; // how high new points go
   var LOCKS = ' Lock the direction: \u2192 red axis, \u2190 green axis, \u2193 along or square to an edge, or hold Shift.';
   var holdUntil = 0;    // results change the selection too: do not follow those
   var mode = 'equal';
@@ -633,12 +696,16 @@
       w_slope: work === 'slope', w_support: work === 'support', w_outline: work === 'outline',
       t_cut: t && c === 'cut' && !!cut, v_draw: drawing, v_polygon: shape === 'polygon',
       v_none: cut && !cut.voids.length, v_some: cut && cut.voids.length > 0,
-      t_editing: tool === 'edit_points', t_values: toolMode !== 'delete',
-      y_plain: !colorsShown, y_lines: c === 'lines', y_contours: c === 'contours', y_texts: $('y_text').checked,
-      y_fit: !!val('y_height').trim(), y_by_tag: val('y_scope') === 'tag', y_other: stylesUsed[cmds.style] !== val('y_name'),
+      t_editing: tool === 'edit_points', t_values: toolMode !== 'delete', t_placing: toolMode === 'add', np_ground: placing.by === 'ground', np_level: placing.by === 'level', np_own: placing.base === 'own',
+      y_plain: !colorsShown, y_colored: colorsShown, y_lines: c === 'lines', y_contours: c === 'contours', y_texts: $('y_text').checked,
+      y_fit: [val('y_kind'), val('y_kind2')].some(function (k) { return k === 'paper' || k === 'flat'; }),
+      y_named: val('y_kind2') !== 'same', y_paper2: ['paper', 'screen'].indexOf(val('y_kind2')) >= 0, y_font2: val('y_kind2') !== 'screen' || !!textFonts, y_area: val('y_kind2') === 'flat',
+      y_metres: val('y_kind') === 'flat', y_paper: val('y_kind') === 'paper', y_scaled: val('y_kind') === 'paper' || val('y_kind2') === 'paper' || val('y_kind2') === 'screen',
+      y_screen: val('y_kind2') === 'screen', y_model: !textFonts, y_by_tag: val('y_scope') === 'tag', y_other: stylesUsed[cmds.style] !== val('y_name'),
       c_inspect: k && c === 'inspect', c_set: k && c === 'set', c_picked: !!refPoint,
       c_north: k && c === 'north', n_scenes: north.true.scene && north.project.scene,
-      c_labels: k && c === 'labels', c_type: typeOpen, c_plain: !typeOpen
+      c_labels: k && c === 'labels', c_type: typeOpen, c_plain: !typeOpen,
+      c_flat: !typeOpen && Object.keys(labelTypes || {}).some(function (n) { return labelTypes[n].style === 'flat'; })
     };
   }
 
@@ -832,7 +899,7 @@
     follow();
     refresh();
   }
-  all('nav button').forEach(function (b) { b.onclick = function () { showTab(b.getAttribute('data-tab')); }; });
+  all('nav [data-tab]').forEach(function (b) { b.onclick = function () { showTab(b.getAttribute('data-tab')); }; });
 
   // The person chose a command: start its tool if the selection fits.
   function choose(name) {
@@ -859,10 +926,19 @@
   }
 
   // Called by SketchUp when the selection changes.
+  function showDetail(d) {
+    var names = { light: 'Light', medium: 'Medium', full: 'Full' };
+    $('t_detail').options[0].text = 'Automatic: ' + (d.chosen === 'auto' ? names[d.level] + ' suits this computer' : 'tests this computer');
+    $('t_detail').value = d.chosen;
+    $('detail_hint').textContent = d.level === 'full' ? 'Uses all survey points. Best for a fast computer.' :
+      'For ' + (d.level === 'light' ? 'slow' : 'average') + ' computers: keeps the points that shape the ground most and tells how far off the others are. Volumes follow this ground, so use Full for final quantities. You can always change this and import again.';
+  }
+  $('t_detail').onchange = function () { run('set_detail', { level: this.value }); };
   function setContext(c) {
     ctx = c;
     if (cut && c.pid && cut.voids.some(function (v) { return v.pid === c.pid; })) openVoid = c.pid;
     if (!c.clip) $('clip').checked = false;
+    if (c.detail) showDetail(c.detail);
     follow();
     refresh();
   }
@@ -1102,7 +1178,7 @@
   var styles = { lines: {}, contours: {} };  // name -> settings
   var stylesUsed = { lines: 'Standard', contours: 'Standard' };
   var styleShown = { lines: null, contours: null };
-  var LINE_KEYS = ['line_color', 'line_type', 'line_tag', 'marks', 'face', 'text', 'font', 'bold', 'text_color', 'text_height', 'corner_height', 'area_height', 'fit', 'text_tag', 'bearings', 'corners', 'area', 'area_as'];
+  var LINE_KEYS = ['line_color', 'line_type', 'line_tag', 'marks', 'face', 'text', 'font', 'bold', 'text_color', 'text_height', 'corner_height', 'area_height', 'fit', 'text_style', 'paper_height', 'name_style', 'name_paper', 'name_font', 'name_bold', 'name_color', 'text_tag', 'bearings', 'corners', 'area', 'area_as'];
   function lookValues() {
     var look = {};
     all('[data-look]').forEach(function (el) {
@@ -1110,10 +1186,15 @@
       if ((LINE_KEYS.indexOf(key) >= 0) !== (cmds.style === 'lines')) return;
       look[key] = el.type === 'checkbox' ? el.checked : el.classList.contains('colour') ? colorOf(el) : el.value;
     });
+    // Heights that are not in use do not count.
+    if (cmds.style === 'lines') {
+      if (look.text_style !== 'flat') look.text_height = look.corner_height = '';
+      if (look.name_style !== 'flat') look.area_height = '';
+    }
     return look;
   }
   function styleRun(action) {
-    run(action, { part: cmds.style, name: val('y_name'), new_name: val('y_new'), look: lookValues(), scope: val('y_scope'), scope_tag: val('y_scope_tag') });
+    run(action, { part: cmds.style, name: val('y_name'), new_name: val('y_new'), look: lookValues(), scale: val('y_scale'), scope: val('y_scope'), scope_tag: val('y_scope_tag') });
   }
   function showLook(look) {
     Object.keys(look).forEach(function (key) {
@@ -1130,6 +1211,7 @@
     if (value && names.indexOf(value) >= 0) box.value = value;
   }
   function setLooks(r) {
+    textFonts = !!r.text_fonts;
     colorsShown = r.look_colors;
     styles = r.styles;
     stylesUsed = r.styles_used;
@@ -1154,6 +1236,11 @@
     refresh();
   };
   function showStyle() {
+    $('y_note2').textContent = sizeNote(false, mmOf('y_mm2'), 0);
+    var rows = [['y_kind', 'y_mm', 'Bearings'], ['y_kind2', 'y_mm2', 'Name and area']].filter(function (x) { return val(x[0]) === 'paper'; });
+    if (val('y_kind2') === 'screen') rows.push(null);
+    $('y_note').textContent = rows.map(function (x) { return !x ? 'SketchUp text is centred for this scale, and a little to the side at others.' : x[2] + ': ' + inModel(mmOf(x[1]), val('y_scale')); }).join(' ') +
+      ' The scale counts for every text of the model in mm, and changes them as soon as you type it.';
     var name = val('y_name'), saved = styles[cmds.style][name];
     if (!saved) return;
     var now = lookValues();
@@ -1178,8 +1265,8 @@
     open.onclick = function (ev) {
       ev.stopPropagation();
       if (listing === input) return closeList();
-      openList(input, '');
       input.focus();
+      openList(input, '');
     };
     input.addEventListener('input', function () { openList(input, input.value); });
     input.addEventListener('keydown', function (ev) { if (ev.keyCode === 27) closeList(); });
@@ -1188,7 +1275,7 @@
   function openList(input, typed) {
     listing = input;
     var names = lists[input.getAttribute('data-list')].filter(function (n) { return n.toLowerCase().indexOf(typed.toLowerCase()) >= 0; });
-    var box = $('combo'), r = input.getBoundingClientRect();
+    var box = $('combo');
     if (!names.length || (names.length === 1 && names[0] === typed)) return closeList();
     box.innerHTML = '';
     names.forEach(function (n) {
@@ -1200,16 +1287,23 @@
       box.appendChild(b);
     });
     box.classList.remove('hide');
+    placeList();
+    var on = box.querySelector('.on');
+    box.scrollTop = on ? on.offsetTop - 60 : 0;
+  }
+  // Beside its box, also after the panel scrolled; gone when the box is out of sight.
+  function placeList() {
+    if (!listing) return;
+    var box = $('combo'), r = listing.getBoundingClientRect(), page = document.querySelector('main').getBoundingClientRect();
+    if (r.bottom < page.top || r.top > page.bottom) return closeList();
     box.style.left = r.left + 'px';
     box.style.minWidth = r.width + 'px';
     var below = window.innerHeight - r.bottom;
     box.style.top = below > 210 || r.top < 210 ? r.bottom + 2 + 'px' : Math.max(4, r.top - box.offsetHeight - 2) + 'px';
-    var on = box.querySelector('.on');
-    box.scrollTop = on ? on.offsetTop - 60 : 0;
   }
   function closeList() { listing = null; $('combo').classList.add('hide'); }
   document.addEventListener('click', function (ev) { if (listing && !$('combo').contains(ev.target) && ev.target !== listing) closeList(); });
-  document.querySelector('main').addEventListener('scroll', closeList);
+  document.querySelector('main').addEventListener('scroll', placeList);
   function setFonts(names) { lists.fonts = names; }
 
   // ---- colour picker ----------------------------------------------------------------------
@@ -1388,10 +1482,25 @@
 
   ['step', 'radius', 'show_elev'].forEach(function (id) { $(id).onchange = function () { run('tool_options', toolValues({})); }; });
   function pointValues() { return { z: val('pt_z'), e: val('pt_e'), n: val('pt_n') }; }
+  function setPlacing(p) {
+    placing = p;
+    [['np_offset', p.offset], ['np_level', p.level], ['np_own', p.own]].forEach(function (f) {
+      if (document.activeElement !== $(f[0])) $(f[0]).value = f[1] === null || f[1] === undefined ? '' : f[1];
+    });
+    $('np_base').value = p.base;
+    $('np_text').textContent = p.text;
+    all('#np_by button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-value') === p.by); });
+    refresh();
+  }
+  function sendPlacing(by) {
+    run('set_placing', { by: by || placing.by, offset: val('np_offset'), level: val('np_level'), base: val('np_base'), own: val('np_own') });
+  }
+  all('#np_by button').forEach(function (b) { b.onclick = function () { sendPlacing(b.getAttribute('data-value')); }; });
+  ['np_offset', 'np_level', 'np_base', 'np_own'].forEach(function (id) { $(id).onchange = function () { sendPlacing(); }; });
   function applyPoint() { run('apply_point', pointValues()); }
   // Called by SketchUp when points are picked in the model.
   function setSelection(s) {
-    $('sel_title').textContent = s.count === 0 ? 'No point selected' :
+    $('sel_title').textContent = s.count === 0 ? (toolMode === 'add' ? 'Or type where the point goes (no elevation: as chosen above)' : 'No point selected') :
       s.count === 1 ? 'Selected point' : s.count + ' points selected';
     $('pt_z').value = s.z || '';
     $('pt_e').value = s.e || '';
@@ -1458,6 +1567,7 @@
     if (inside && cut.totals.empty < inside * 0.5) {
       note('The inside of ' + names(rooms, function (v) { return v.name; }) + ' (about ' + volume(inside) + ') counts as backfill. If it is a room, draw a solid in it, add it to the list and choose "Kept empty".');
     }
+    if (cut.reduced) note('Not for final quantities. ' + cut.reduced + ' For exact volumes, import the ground again with Detail set to Full.');
     if (!cut.unlisted || !cut.unlisted.length) return;
     var d = note('In the hole but not in the list, so not deducted: ' +
       names(cut.unlisted, function (u) { return u.name + ' (' + (u.volume === null ? 'not a closed solid' : volume(u.volume)) + ')'; }) + '. ');
@@ -1623,6 +1733,14 @@
   $('g_corners').onchange = function () { ctx.label.corners = this.checked; setLabels(); };
   $('g_name').onchange = setLabels;
 
+  // ---- help ------------------------------------------------------------------------------
+  var TOPICS = { property: 'property', subdivide: 'subdivide', topo: 'ground', 'topo/edit': 'shape', 'topo/cut': 'cut',
+                 settings: 'coordinates', 'settings/labels': 'labels', style: 'text' };
+  function openHelp() { run('help', { topic: TOPICS[tab + '/' + cmds[tab]] || TOPICS[tab] }); }
+  document.addEventListener('keydown', function (ev) {
+    if (ev.keyCode === 112) { ev.preventDefault(); openHelp(); }
+  });
+
   // ---- north ----------------------------------------------------------------------------
   function pickNorth(which, how) { run('pick_north', { which: which, pick: how }); }
   ['true', 'project'].forEach(function (which) {
@@ -1649,11 +1767,30 @@
   }
   function editType(open) { typeOpen = open; if (!open) fillLabelType(); refresh(); }
 
-  var labelTypes = {};
-  var LABEL_TEXT = ['style', 'order', 'marker', 'north_prefix', 'east_prefix', 'elev_prefix', 'suffix', 'units', 'decimals', 'height', 'font', 'color'];
+  var labelTypes = {}, textFonts = false;
+  var LABEL_TEXT = ['style', 'order', 'marker', 'north_prefix', 'east_prefix', 'elev_prefix', 'suffix', 'units', 'decimals', 'size', 'font', 'color'];
   var LABEL_CHECK = ['coordinates', 'elevation', 'stacked', 'grouping', 'leader', 'bold'];
   function flatOnly() {
-    all('[data-flat]').forEach(function (el) { el.classList.toggle('hide', val('l_style') !== 'flat'); });
+    var flat = val('l_style') === 'flat', mm = parseFloat(val('l_size').replace(',', '.')) || 2;
+    var hide = function (what, on) { all(what).forEach(function (el) { el.classList.toggle('hide', on); }); };
+    hide('[data-flat]', !flat);
+    hide('[data-font]', !flat && !textFonts);
+    hide('#l_model', flat || textFonts);
+    $('l_note').textContent = sizeNote(flat, mm, val('l_scale'));
+  }
+  function mmOf(id) { return parseFloat(val(id).replace(',', '.')) || 2; }
+  function inModel(mm, scale) {
+    var n = parseFloat(String(scale).replace(/,/g, ''));
+    return n > 0 ? mm + ' mm at 1:' + scale + ' is ' + Number(mm * n / 1000).toFixed(2) + ' m in the model.' : 'type a drawing scale.';
+  }
+  function setScale(input) { run('set_scale', { scale: input.value }); }
+  function sizeNote(flat, mm, scale) {
+    var points = Math.max(1, Math.round(mm / 25.4 * 72 / 0.716));
+    return flat ? inModel(mm, scale) :
+      textFonts ? 'Capitals print ' + mm + ' mm high at any drawing scale (' + points + ' points).' :
+      'For ' + mm + ' mm capitals at any drawing scale, set the leader text of SketchUp to ' + points +
+      ' points once: open the settings, and under Leader Text press Fonts. Choose Points, not Height. ' +
+      'All leader texts of the model share this size. For texts that are there already, press Select all leader text, then Update selected text.';
   }
   function fillLabelType() {
     var t = labelTypes[val('l_type')];
@@ -1664,7 +1801,8 @@
     flatOnly();
   }
   $('l_type').onchange = fillLabelType;
-  $('l_style').onchange = flatOnly;
+  $('l_style').onchange = $('l_size').onchange = flatOnly;
+  $('l_scale').onchange = $('y_scale').onchange = function () { setScale(this); };
   function setLabelTypes(types, current) {
     labelTypes = types;
     $('l_type').innerHTML = '';
@@ -1718,6 +1856,7 @@
         r.start ? $('start_e').setAttribute('data-file', '1') : $('start_e').removeAttribute('data-file');
       }
     }
+    if (r.placing) setPlacing(r.placing);
     if (r.cut !== undefined) cut = r.cut;
     if (r.divided) cmds.subdivide = 'slice';
     // A refused area goes back to what it is.
@@ -1726,8 +1865,11 @@
     if (r.styles) setLooks(r);
     if (r.context) ctx = r.context;
     if (r.north) { north = r.north; $('n_true').value = north.true.text; $('n_project').value = north.project.text; }
+    if (r.drawing_scale) { $('y_scale').value = $('l_scale').value = String(r.drawing_scale); if (r.scale_set && !r.label_types) flatOnly(); }
     if (r.label_types) {
+      textFonts = !!r.text_fonts;
       setLabelTypes(r.label_types, r.label_type);
+      refresh();
       $('ref_now').textContent = r.reference ? 'Current point: ' + r.reference + '.' : '';
     }
     if (r.origin !== undefined) {

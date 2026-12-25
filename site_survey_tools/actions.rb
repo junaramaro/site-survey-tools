@@ -219,9 +219,14 @@ module SiteSurveyTools
         raise ArgumentError, 'Select a closed property line (or a face) to clip to' unless boundary
       end
       pts, note = topo_points(p)
+      level = ask_detail(pts.size)
+      return { 'message' => 'Nothing was created.' } unless level
+      Sketchup.status_text = "Choosing from #{pts.size} points..." if Detail::POINTS[level] && pts.size > Detail::POINTS[level]
+      pts, less = Detail.reduce(pts, boundary, level)
+      Sketchup.status_text = "Building ground from #{pts.size} points. Please wait..."
       line = p['clip'] && Sketchup.active_model.selection.find { |e| Looks.line?(e) || Builder.subdivision_box(e) }
       info = Builder.operation('Create Toposolid') do
-        made = Builder.toposolid(pts, boundary, options)
+        made = Builder.toposolid(pts, boundary, options.merge('reduced' => less))
         Follow.link(made['group'], line) if line
         made
       end
@@ -231,12 +236,42 @@ module SiteSurveyTools
       model.active_view.zoom(info['group'])
       solid = Builder.solid?(info['group'])
       { 'message' => [
-        'Toposolid created.', note,
+        'Toposolid created.', note, Detail.note(less),
         "Surface points: #{info['points']}, triangles: #{info['triangles']}",
         "Elevation: #{format('%.3f', info['min_z'])} to #{format('%.3f', info['max_z'])} m",
         "Solid: #{solid ? 'yes (watertight)' : 'no (check the boundary for crossing lines)'}",
         Builder.far_note(info['group'])
       ].compact.join("\n") }
+    end
+
+    # The detail for ground of this many points, or nil to stop. Asks when it will
+    # take long, and offers less.
+    def ask_detail(points)
+      level = Detail.level_for(points)
+      used = ->(l) { [points, Detail::POINTS[l] || points].min }
+      return level if Detail.seconds(used.call(level)) < Detail::LONG
+      # Only worth offering if it saves about half the time.
+      offers = %w[medium light].select { |l| used.call(l) < used.call(level) * 0.6 }
+      less = offers.find { |l| Detail.seconds(used.call(l)) < Detail::LONG } || offers.last
+      text = "This ground has #{points} points and takes about #{time_text(Detail.seconds(used.call(level)))} on this computer. " \
+             'SketchUp does not respond until it is done.'
+      unless less
+        return UI.messagebox("#{text}\n\nGo on?", MB_OKCANCEL) == IDOK ? level : nil
+      end
+      text += "\n\nMake a lighter one instead? It uses the #{used.call(less)} points that matter most and takes about " \
+              "#{time_text(Detail.seconds(used.call(less)))}.\n\nYes: the lighter one\nNo: this one, and wait\nCancel: stop"
+      { IDYES => less, IDNO => level }[UI.messagebox(text, MB_YESNOCANCEL)]
+    end
+
+    def time_text(seconds)
+      return "#{[(seconds / 10.0).round, 1].max * 10} seconds" if seconds < 90
+      "#{(seconds / 60.0).round} minutes"
+    end
+
+    # How much detail new ground gets on this computer.
+    def set_detail(p)
+      Detail.choose(p['level'].to_s)
+      { 'quiet' => true, 'context' => context }
     end
 
     # --- drawing and shaping toposolids --------------------------------------------
@@ -411,7 +446,8 @@ module SiteSurveyTools
         'styles' => Looks::PARTS.map { |part| [part, Looks.styles(part)] }.to_h,
         'styles_used' => Looks::PARTS.map { |part| [part, Looks.in_use(part)] }.to_h,
         'picked' => picked.map { |part, g| [part, g && Looks.of(g).select { |k, _| Looks.keys_of(part).include?(k) || k == "#{part}_style" }] }.to_h,
-        'look_types' => Looks.types, 'look_tags' => Looks.tags, 'look_colors' => Looks.colors_shown?,
+        'look_types' => Looks.types, 'look_tags' => Looks.tags, 'look_colors' => Looks.colors_shown?, 'text_fonts' => Labels.fonts?,
+        'drawing_scale' => Looks.drawing_scale, 'scale_set' => Looks.scale_set?,
         'model_colors' => Looks.model_colors }
     end
 
@@ -456,10 +492,16 @@ module SiteSurveyTools
       Sketchup.active_model.select_tool(nil)
       used = Looks.users(part, name)
       Builder.operation('Save Survey Style') do
+        settle_scale(p, values)
         keep_styles(part, Looks.styles(part).merge(name => values))
-        used.each { |g| restyle(part, g, values, name, Looks.of(g)['own']) }
+        used.each do |g|
+          own = Looks.of(g)['own']
+          # A height that was typed for one line, in metres, ends with this kind of text.
+          own = own.reject { |k, _| %w[text_height text_style].include?(k) } if own && values['text_style'] == 'paper'
+          restyle(part, g, values, name, own)
+        end
       end
-      style_done("Style \"#{name}\" saved. #{used.size} updated in the model.", name)
+      style_done("Style \"#{name}\" saved. #{used.size} updated in the model.#{type_note(values)}", name)
     end
 
     # A new style with the values shown.
@@ -521,11 +563,12 @@ module SiteSurveyTools
       name = nil unless Looks.styles(part)[name] == values
       Sketchup.active_model.select_tool(nil)
       Builder.operation('Change Survey Style') do
+        settle_scale(p, values)
         found.each { |g| restyle(part, g, values, name) }
         forget_bearings(found) if part == 'lines'
       end
       note = name ? "Style \"#{name}\" given to" : 'Changed'
-      style_done("#{note} #{found.size} #{part == 'contours' ? 'contour group(s)' : 'line(s) or lot(s)'}.", p['name'])
+      style_done("#{note} #{found.size} #{part == 'contours' ? 'contour group(s)' : 'line(s) or lot(s)'}.#{type_note(values)}", p['name'])
     end
 
     # Lots that were all given a style show bearings as that style says.
@@ -552,8 +595,61 @@ module SiteSurveyTools
     end
 
     def looks_colors(p)
-      Looks.show_colors
-      looks_get(p)
+      on = p['on'] != false
+      Looks.show_colors(on)
+      return looks_get(p).merge('quiet' => false, 'message' => 'All edges of the model have one colour again. Line colours are kept, but do not show.') unless on
+      edges, objects = Looks.painted_others
+      parts = []
+      parts << "#{objects} painted group(s) or component(s)" if objects > 0
+      parts << "#{edges} painted edge(s)" if edges > 0
+      message = 'Line colours show now. This setting is for all edges of the model'
+      message += parts.empty? ? ', but nothing else has painted edges.' : ": the edges of #{parts.join(' and ')} that are not from this extension show their colour too."
+      message += ' Scenes keep the setting they were saved with: update a scene to keep the colours there.' if Sketchup.active_model.pages.size > 0
+      looks_get(p).merge('quiet' => false, 'message' => message, 'warn' => !parts.empty?)
+    end
+
+    # The drawing scale that fits the view, set at once.
+    def scale_from_view(p)
+      scale, shown = Looks.scale_of_view(Sketchup.active_model.active_view)
+      done = set_scale(p.merge('scale' => scale))
+      done.merge('message' => "This view shows the model at about 1:#{shown.round}. #{done['message']}")
+    end
+
+    # One drawing scale for the whole model. Every text in mm on paper gets its new size.
+    def set_scale(p)
+      scale = SurveyMath.field(p['scale'], 'Drawing scale', 0.0)
+      raise ArgumentError, 'Enter a drawing scale of more than 0, such as 200 for 1:200' unless scale > 0
+      raise ArgumentError, 'That drawing scale is too small to be right: 1:100000 at most' if scale > 100_000
+      Sketchup.active_model.select_tool(nil)
+      lines = Looks.targets('lines', 'all').select { |g| Looks.on_paper?(Looks.of(g)) }
+      flat = Labels.types.select { |_, t| t['style'] == 'flat' }.keys
+      labels = Labels.all.select { |g| flat.include?(g.get_attribute(Builder::DICT, 'type')) }
+      Builder.operation('Drawing Scale of Texts') do
+        Looks.drawing_scale = scale
+        lines.each { |g| Looks.redraw_line(g, Looks.of(g)) }
+        Labels.refresh(labels)
+      end
+      told = lines.empty? && labels.empty? ? 'Texts in mm on paper will use it.' : "Texts of #{lines.size} line(s) or lot(s) and #{labels.size} label(s) now fit it."
+      { 'drawing_scale' => scale, 'scale_set' => true, 'message' => "Drawing scale 1:#{SurveyMath.plain(scale)}. #{told}" }
+    end
+
+    # Texts in mm on paper need a scale; the one that was shown is used from now on.
+    def settle_scale(p, look)
+      return if Looks.scale_set? || !Looks.on_paper?(look)
+      typed = SurveyMath.field(p['scale'], 'Drawing scale', 0.0)
+      Looks.drawing_scale = typed > 0 ? typed : Looks.drawing_scale(look)
+    end
+
+    # What to add to the outcome when a line type could not be used.
+    def type_note(values)
+      tags = Looks.refused_types(values)
+      return '' if tags.empty?
+      " The line type was not changed: other objects are on the tag \"#{tags.join('", "')}\" as well, and would get it too. Choose a tag of its own."
+    end
+
+    def help(p)
+      Dialog.help(p['topic'])
+      { 'quiet' => true }
     end
 
     def about(_p)
@@ -592,6 +688,7 @@ module SiteSurveyTools
       rows = rows.map { |r| Voids.settings_of(r).merge('changed' => true, 'dug' => r['cut'].to_f, 'stays' => 0.0, 'overcut' => 0.0) } if old
       state = { 'target' => group.persistent_id, 'name' => group.name, 'voids' => rows, 'totals' => data['totals'],
                 'unlisted' => Voids.unlisted(group, data),
+                'reduced' => Detail.note(data['reduced']),
                 'show' => data['show'] || 'dug', 'swell' => data['swell'].to_f, 'doctor' => Voids.doctor? }
       original = data['original']
       return state if original.nil? || original['points'] == data['points']
@@ -618,6 +715,7 @@ module SiteSurveyTools
       data = Builder.topo_data(group)
       Builder.operation(title) do
         rows = yield((data['voids'] || []).map(&:dup))
+        rows.each { |r| Voids.tidy_mark(Voids.find(r['pid'])) }
         Builder.render_topo(group, data.merge('voids' => rows))
       end
       result = { 'cut' => cut_state(group) }
@@ -796,7 +894,7 @@ module SiteSurveyTools
       Builder.topo_data(group) # fails early if it cannot be edited
       tool = Tools::EditPoints.new(group, p['mode'].to_s, *tool_settings(p))
       Sketchup.active_model.select_tool(tool)
-      { 'quiet' => true }
+      { 'quiet' => true, 'placing' => tool.placing.merge('text' => tool.placing_text) }
     end
 
     def tool_settings(p)
@@ -809,6 +907,16 @@ module SiteSurveyTools
       tool.configure(*tool_settings(p))
       tool.changed
       { 'quiet' => true }
+    end
+
+    # How high new points go, as chosen in the window.
+    def set_placing(p)
+      tool = edit_tool
+      raise ArgumentError, "Unknown choice: #{p['by']}" unless %w[ground level].include?(p['by'])
+      raise ArgumentError, "Unknown choice: #{p['base']}" unless %w[set zero own].include?(p['base'])
+      tool.place_by('by' => p['by'], 'offset' => SurveyMath.field(p['offset'], 'Offset', 0.0), 'level' => SurveyMath.field(p['level'], 'Elevation'),
+                    'base' => p['base'], 'own' => SurveyMath.field(p['own'], 'Measured from'))
+      { 'quiet' => true, 'placing' => tool.placing.merge('text' => tool.placing_text) }
     end
 
     def edit_tool
@@ -1127,7 +1235,7 @@ module SiteSurveyTools
       line = kind.call('property_line')
       face = picked.grep(Sketchup::Face).first
       topo = kind.call('toposolid')
-      info = { 'styled' => { 'lines' => Looks.with_lots(picked).count { |e| Looks.line?(e) }, 'contours' => picked.map { |e| Looks.contours(e) }.compact.uniq.size },
+      info = { 'detail' => Detail.state, 'styled' => { 'lines' => Looks.with_lots(picked).count { |e| Looks.line?(e) }, 'contours' => picked.map { |e| Looks.contours(e) }.compact.uniq.size },
                'numbered' => numbered_state, 'label' => label_state, 'kind' => nil, 'edges' => Builder.boundary_edges.size, 'outline' => outline_state,
                'labels' => groups.count { |g| Labels.label?(g) }, 'clip' => !(line || face).nil?,
                'solids' => picked.count { |e| Voids.candidate?(e) }, 'pid' => picked.size == 1 && Voids.container?(picked[0]) ? picked[0].persistent_id : nil }
@@ -1202,7 +1310,8 @@ module SiteSurveyTools
       e, n, z = Builder.to_survey(point) if point
       { 'origin' => Builder.origin, 'origin_z' => Builder.origin_z,
         'reference' => point && format('E %.3f, N %.3f, elevation %.3f m', e, n, z),
-        'label_types' => Labels.types, 'label_type' => Labels.current, 'north' => north_info, 'model_colors' => Looks.model_colors }
+        'label_types' => Labels.types, 'text_fonts' => Labels.fonts?, 'drawing_scale' => Looks.drawing_scale, 'scale_set' => Looks.scale_set?,
+        'label_type' => Labels.current, 'north' => north_info, 'model_colors' => Looks.model_colors }
     end
 
     def get_coordinates(_p)
@@ -1314,6 +1423,7 @@ module SiteSurveyTools
       return [name, 0] if all[name] == props && Labels.current == name
       used = Labels.all.select { |g| g.get_attribute(Builder::DICT, 'type') == name }
       Builder.operation('Edit Label Type') do
+        Looks.drawing_scale = Looks.drawing_scale('paper_scale' => all[name]['scale']) if props['style'] == 'flat' && !Looks.scale_set?
         Labels.store(all.merge(name => props), name)
         Labels.refresh(used)
       end
@@ -1343,6 +1453,7 @@ module SiteSurveyTools
 
     def place_labels(p)
       store_label_type(p) if p['name']
+      raise ArgumentError, 'Close the open group first. Labels stay outside groups.' if Sketchup.active_model.active_path
       Sketchup.active_model.select_tool(Tools::PlaceLabel.new)
       coordinates_info.merge('quiet' => true)
     end
@@ -1359,8 +1470,43 @@ module SiteSurveyTools
     end
 
     def update_labels(_p)
-      count = Builder.operation('Update Coordinate Labels') { Labels.refresh }
-      { 'message' => "#{count} label(s) updated." }
+      loose = Builder.operation('Update Coordinate Labels') { Labels.update_all }
+      message = "#{Labels.all.size} label(s) updated."
+      return { 'message' => message } if loose.empty?
+      selection = Sketchup.active_model.selection
+      selection.clear
+      selection.add(loose)
+      { 'message' => "#{message} Check #{loose.size}: nothing is at the point, so they cannot follow anything. They are selected now. " \
+                     'Delete them, or place them again on a corner, line, face or guide point.', 'warn' => true }
+    end
+
+    # All label types become texts of SketchUp, which keep one size on screen and paper.
+    def labels_one_size(_p)
+      all = Labels.types
+      flat = all.select { |_, props| props['style'] == 'flat' }.keys
+      used = Labels.all.select { |g| flat.include?(g.get_attribute(Builder::DICT, 'type')) || !all.key?(g.get_attribute(Builder::DICT, 'type')) }
+      Builder.operation('Labels of One Size') do
+        flat.each { |name| all[name] = all[name].merge('style' => 'screen') }
+        Labels.store(all, Labels.current)
+        Labels.refresh(used)
+      end
+      coordinates_info.merge('message' => "#{used.size} label(s) now keep their size at any zoom and scale.")
+    end
+
+    # Of the selected labels, or else of all.
+    def labels_near(_p)
+      raise ArgumentError, 'Close the open group first' if Sketchup.active_model.active_path
+      chosen = Sketchup.active_model.selection.select { |e| Labels.label?(e) }
+      chosen = Labels.all if chosen.empty?
+      raise ArgumentError, 'There are no coordinate labels yet' if chosen.empty?
+      count = Builder.operation('Bring Label Texts Near') { Labels.bring_near(Sketchup.active_model.active_view, chosen) }
+      { 'message' => "#{count} of #{chosen.size} label text(s) moved next to their points, for this view." }
+    end
+
+    # The font of SketchUp's texts can only be set by hand before version 2026.2.
+    def text_settings(_p)
+      UI.show_model_info('Text')
+      { 'quiet' => true }
     end
 
     def require_file(p)

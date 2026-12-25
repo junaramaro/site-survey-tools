@@ -6,14 +6,14 @@ require 'json'
 
 module SiteSurveyTools
   module Dialog
-    ALLOWED = %w[check_boundary create_boundary load_courses pick_corner reverse_corners reset_corners create_topo
+    ALLOWED = %w[check_boundary create_boundary load_courses pick_corner reverse_corners reset_corners create_topo set_detail
                  slice_start set_lot set_rest set_ground remove_slice slice_options set_labels
                  check_auto create_auto pick_direction remove_subdivision finish_tool edit_topo reset_topo
-                 tool_options apply_point add_point
+                 tool_options apply_point add_point set_placing
                  get_coordinates pick_reference set_north pick_north north_scenes show_north set_reference save_origin reset_origin
                  inspect_points place_labels save_label_type new_label_type
-                 delete_label_type assign_label_type update_labels
-                 sketch_shape sketch_edit sketch_finish slope_ground support_ground edit_outline unlink_topo about looks_get looks_save looks_duplicate looks_rename looks_delete looks_use looks_apply looks_colors match_color
+                 delete_label_type assign_label_type update_labels labels_one_size labels_near text_settings
+                 sketch_shape sketch_edit sketch_finish slope_ground support_ground edit_outline unlink_topo about help looks_get looks_save looks_duplicate looks_rename looks_delete looks_use looks_apply looks_colors scale_from_view set_scale match_color
                  cut_info cut_add cut_copies cut_unlisted cut_pick cut_draw cut_set cut_remove cut_update
                  cut_mark cut_show cut_swell cut_select open_doctor].freeze
 
@@ -116,6 +116,11 @@ module SiteSurveyTools
       @dialog.execute_script("setTool(#{JSON.generate({ 'name' => name, 'mode' => mode })})")
     end
 
+    # How high new points go.
+    def placing_changed(info)
+      @dialog.execute_script("setPlacing(#{JSON.generate(info)})") if open?
+    end
+
     # Shows the voids of a toposolid after a tool changed them.
     def cut_changed(result)
       return unless @dialog && @dialog.visible?
@@ -134,8 +139,32 @@ module SiteSurveyTools
     end
 
     # A problem found by a tool: in the dialog if it is open.
+    def open?
+      !@dialog.nil? && @dialog.visible?
+    end
+
+    # The help page, at a topic. It is a window of its own, to read beside the work.
+    def help(topic = nil)
+      @topic = topic.to_s[/\A[a-z]+\z/] || 'start'
+      if @help && @help.visible?
+        @help.bring_to_front
+        @help.execute_script("goTo(#{@topic.to_json})")
+        return
+      end
+      @help = UI::HtmlDialog.new(
+        dialog_title: 'Site Survey Tools Help', preferences_key: 'SiteSurveyToolsHelp',
+        width: 900, height: 720, min_width: 420, min_height: 400,
+        resizable: true, style: UI::HtmlDialog::STYLE_DIALOG
+      )
+      @help.set_file(File.join(PATH, 'help.html'))
+      @help.add_action_callback('ready') do |_|
+        @help.execute_script("setVersion(#{VERSION.to_json}); goTo(#{@topic.to_json})")
+      end
+      @help.show
+    end
+
     def tell(message)
-      return UI.messagebox(message) unless @dialog && @dialog.visible?
+      return UI.messagebox(message) unless open?
       reply({ 'ok' => false, 'message' => message })
     end
 
@@ -193,8 +222,8 @@ module SiteSurveyTools
       @dialog.execute_script("onResult(#{JSON.generate(result)})")
     end
 
-    def command(title, tab, icon, tip)
-      cmd = UI::Command.new(title) { Dialog.show(tab) }
+    def command(title, tab, icon, tip, &block)
+      cmd = UI::Command.new(title, &(block || -> { Dialog.show(tab) }))
       # Before SketchUp 2027, toolbars on the Mac only draw PDF icons.
       pdf = Sketchup.platform == :platform_osx && Sketchup.version.to_i < 27
       path = File.join(PATH, 'icons', "#{icon}.#{pdf ? 'pdf' : 'svg'}")
@@ -221,19 +250,18 @@ module SiteSurveyTools
       menu.add_item(subdivide)
       menu.add_item(topo)
       menu.add_item(coordinates)
-      { 'Edit Toposolid Points' => :edit_topo, 'Edit Toposolid Outline' => :edit_outline, 'Slice Lots' => :slice_start,
-        'Inspect Coordinates' => :inspect_points, 'Place Coordinate Labels' => :place_labels }.each do |title, action|
-        menu.add_item(title) do
-          begin
-            Actions.public_send(action, {})
-          rescue ArgumentError => e
-            UI.messagebox(e.message)
-          end
-        end
+      menu.add_separator
+      quick = Quick.commands.map do |title, icon, tip, need, block|
+        cmd = command(title, nil, icon, tip) { block.call }
+        cmd.set_validation_proc { Quick.state_of(need) }
+        menu.add_item(cmd)
+        cmd
       end
+      menu.add_item('Edit Toposolid Outline') { Quick.run('edit_outline') }
 
       menu.add_separator
       menu.add_item('Style Settings') { Dialog.show('style') }
+      menu.add_item('Help') { Dialog.help }
       menu.add_item('About Site Survey Tools') { UI.messagebox(Actions.about_text) }
 
       toolbar = UI::Toolbar.new('Site Survey Tools')
@@ -241,7 +269,11 @@ module SiteSurveyTools
       toolbar.add_item(subdivide)
       toolbar.add_item(topo)
       toolbar.add_item(coordinates)
+      toolbar.add_separator
+      quick.each { |cmd| toolbar.add_item(cmd) }
       toolbar.restore
+
+      UI.add_context_menu_handler { |context| Quick.fill(context) }
 
       file_loaded(__FILE__)
     end

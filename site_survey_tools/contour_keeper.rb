@@ -13,6 +13,11 @@ module SiteSurveyTools
         Dialog.context_changed
       end
 
+      # What was moved inside a group shows once the group is closed.
+      def onActivePathChanged(model)
+        ContourKeeper.check_soon(model)
+      end
+
       # The window shows areas and volumes that these change as well.
       def onTransactionUndo(_model)
         Dialog.context_changed
@@ -51,6 +56,7 @@ module SiteSurveyTools
       UI.start_timer(0, false) do
         @waiting = false
         begin
+          Partners.join
           check(model) if model.valid?
         rescue StandardError => e
           puts "SiteSurveyTools: contours: #{e.class}: #{e.message}" if Dialog.debug
@@ -64,10 +70,20 @@ module SiteSurveyTools
       grounds = groups.select { |g| read(g, 'kind') == 'toposolid' }
       # Ground first: it may move or change, and its contours with it.
       apply(model, 'Follow Property Line', grounds.map { |g| Follow.job_for(g) }.compact + twins(groups))
+      check_labels(model)
       contours = model.entities.grep(Sketchup::Group).select { |g| read(g, 'owner_pid') } # rubocop:disable SketchupSuggestions/ModelEntities
       return if contours.empty?
       jobs = grounds.select { |g| read(g, 'contours_pid') }.map { |g| job_for(g, contours) }.compact
       apply(model, 'Contours', jobs + orphans(model, contours))
+    end
+
+    # Arrows of coordinate labels stay on their points. Inside an open group, places
+    # read differently: then it waits.
+    def check_labels(model)
+      return if model.active_path
+      labels = Labels.all
+      jobs = labels.map { |g| Labels.safely { Labels.job_for(g, labels) } }.compact
+      apply(model, 'Coordinate Labels', jobs.map { |job| -> { Labels.safely(&job) } })
     end
 
     # A copied subdivision becomes one of its own.
@@ -84,6 +100,7 @@ module SiteSurveyTools
     def apply(model, name, jobs)
       return if jobs.empty?
       @busy = true
+      Looks.look_again
       begin
         model.start_operation(name, true, false, true)
         jobs.each(&:call)

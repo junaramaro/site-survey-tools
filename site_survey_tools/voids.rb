@@ -20,6 +20,12 @@
 module SiteSurveyTools
   module Voids
     MARK = 'void'
+    # Marks on the user's own solids are kept apart from Builder::DICT: other
+    # extensions, such as JNR Align & Distribute, take whatever has that one for
+    # something this extension draws. See rule.md.
+    MARKS = 'SiteSurveyVoid'
+    # What JNR Text Editor writes on its texts, tags and symbols: never something to dig.
+    NOTES = %w[TextTypes TT_TextEditor].freeze
     ROLES = %w[stays removed empty].freeze
     FILLS = %w[soil concrete lean gravel].freeze
     DEFAULTS = { 'role' => 'stays', 'open' => false, 'working' => 0.0, 'slope' => 0.0,
@@ -32,7 +38,7 @@ module SiteSurveyTools
     end
 
     def find(pid)
-      entity = Builder.model.find_entity_by_persistent_id(pid)
+      entity = pid && Builder.model.find_entity_by_persistent_id(pid)
       entity && entity.valid? ? entity : nil
     end
 
@@ -40,9 +46,13 @@ module SiteSurveyTools
       entity.is_a?(Sketchup::Group) || entity.is_a?(Sketchup::ComponentInstance)
     end
 
-    # Groups and components that are not made by this extension.
+    # Groups and components that are not made by this extension, and not a text.
     def candidate?(entity)
-      container?(entity) && entity.get_attribute(dict, 'kind').nil? && entity.get_attribute(dict, 'owner_pid').nil?
+      container?(entity) && entity.get_attribute(dict, 'kind').nil? && entity.get_attribute(dict, 'owner_pid').nil? && !note?(entity)
+    end
+
+    def note?(entity)
+      NOTES.any? { |name| entity.attribute_dictionary(name) || entity.definition.attribute_dictionary(name) }
     end
 
     def name_of(entity)
@@ -559,7 +569,27 @@ module SiteSurveyTools
     # --- how a void looks ----------------------------------------------------------
 
     def marked?(entity)
-      entity.get_attribute(dict, MARK) ? true : false
+      mark_of(entity) ? true : false
+    end
+
+    # Up to version 3.7.0 the mark was in Builder::DICT.
+    def mark_of(entity)
+      entity.get_attribute(MARKS, MARK) || entity.get_attribute(dict, MARK)
+    end
+
+    # Moves marks of older versions, so that other extensions leave the solid alone.
+    def tidy_mark(entity)
+      return unless entity && entity.valid? && entity.attribute_dictionary(dict) && candidate?(entity)
+      old = entity.get_attribute(dict, MARK)
+      entity.set_attribute(MARKS, MARK, old) if old
+      drop_old_mark(entity)
+    end
+
+    # The dictionary goes as well, unless there is something else in it.
+    def drop_old_mark(entity)
+      entity.delete_attribute(dict, MARK)
+      left = entity.attribute_dictionary(dict)
+      entity.delete_attribute(dict) if left && left.keys.empty?
     end
 
     # A void only cuts: see-through, on its own tag and without a shadow.
@@ -567,7 +597,7 @@ module SiteSurveyTools
       return if marked?(entity)
       before = { 'material' => entity.material && entity.material.name, 'tag' => entity.layer && entity.layer.name,
                  'shadow' => entity.casts_shadows? }
-      entity.set_attribute(dict, MARK, JSON.generate(before))
+      entity.set_attribute(MARKS, MARK, JSON.generate(before))
       glass = Builder.material('Survey Void', [230, 120, 40])
       glass.alpha = 0.3
       entity.material = glass
@@ -576,14 +606,15 @@ module SiteSurveyTools
     end
 
     def unmark(entity)
-      text = entity.get_attribute(dict, MARK)
+      text = mark_of(entity)
       return unless text
       before = JSON.parse(text)
       entity.material = before['material'] && Builder.model.materials[before['material']]
       tag = before['tag'] && Builder.model.layers[before['tag']]
       entity.layer = tag if tag
       entity.casts_shadows = before['shadow'] != false
-      entity.delete_attribute(dict, MARK)
+      entity.delete_attribute(MARKS)
+      drop_old_mark(entity)
     end
 
     # --- drawing voids ---------------------------------------------------------------

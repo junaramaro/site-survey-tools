@@ -16,9 +16,23 @@ module SiteSurveyTools
     # coordinate label. Letters have edges and faces too, but nobody means those.
     def self.text?(path)
       owner = path.rindex { |e| e.is_a?(Sketchup::Group) && e.get_attribute(Builder::DICT, 'kind') == 'property_line' }
-      return true if owner && path[owner + 1].is_a?(Sketchup::Group)
+      return true if owner && [Sketchup::Group, Sketchup::Text].any? { |c| path[owner + 1].is_a?(c) }
       tag = Looks::DEFAULTS['text_tag'] # text that was taken out of its line
       path.any? { |e| Labels.label?(e) || (e.respond_to?(:layer) && e.layer && e.layer.name == tag) }
+    end
+
+    # A place on the screen as a point of the model, on the plane through a point that
+    # faces the viewer. nil if the point is behind the viewer.
+    def self.facing(view, point, x, y)
+      eye, dir = view.pickray(x, y)
+      look = view.camera.direction
+      look = [look.x.to_f, look.y.to_f, look.z.to_f]
+      ray = [dir.x.to_f, dir.y.to_f, dir.z.to_f]
+      slant = Attach.dot(ray, look)
+      return nil if slant.abs < 1e-6
+      t = Attach.dot(Attach.arrow(eye, point), look) / slant
+      return nil if t <= 0 && view.camera.perspective?
+      Attach.along(eye, [ray], [t])
     end
 
     def self.metres(inches)
@@ -145,8 +159,23 @@ module SiteSurveyTools
       LABEL_ALL = 150      # with more points than this, only label those near the cursor
       LABEL_PIXELS = 110
 
+      # How high new points go. 'by': 'ground' (value is an offset from the ground) or
+      # 'level' (value is measured from the base). 'base': 'set' (the coordinates that
+      # were set), 'zero' (height 0 of SketchUp) or 'own' (the elevation 'own').
+      PLACING = { 'by' => 'ground', 'offset' => 0.0, 'level' => nil, 'base' => 'set', 'own' => nil }.freeze
+
       class << self
         attr_accessor :active # the tool in use, so the dialog can talk to it
+
+        # Kept while working on the same ground. Another one starts afresh, so that an
+        # elevation is not carried over by accident.
+        def placing_for(group)
+          return @placing if @placing && @placing_of == group.persistent_id
+          @placing_of = group.persistent_id
+          @placing = PLACING
+        end
+
+        attr_writer :placing
       end
 
       attr_reader :mode, :radius, :step, :selected
@@ -196,6 +225,7 @@ module SiteSurveyTools
 
       def tell_mode
         Dialog.tool_changed('edit_points', @mode)
+        Dialog.placing_changed(placing.merge('text' => placing_text)) if @mode == 'add' && @group.valid?
       end
 
       def enableVCB?
@@ -206,7 +236,7 @@ module SiteSurveyTools
         hint = {
           'move' => 'Click a point (Ctrl+click for more), then type its height (12.500, +0.050, -0.050), ' \
                     'drag it, or press the Up/Down arrows.',
-          'add' => 'Click on the surface to add a point, then type its height.',
+          'add' => "Click on the ground to add a point. #{placing_text} Then type another height if it needs one.",
           'delete' => 'Click an inside point to delete it.'
         }[@mode]
         soft = @radius > 0 ? " Soft radius #{@radius} m." : ''
@@ -382,20 +412,101 @@ module SiteSurveyTools
 
       def add_at(position)
         x, y, = local_metres(position)
-        new_data, index = TopoEdit.add(data, x, y)
+        put(x, y, new_height(ground_height(x, y)))
+      end
+
+      # x, y and z in the ground's own metres; z nil is on the ground.
+      def put(x, y, z)
+        ground = ground_height(x, y)
+        return if z && ground && !sensible?(z, ground)
+        new_data, index = TopoEdit.add(data, x, y, z)
         commit(new_data, 'Add Topo Point')
         @selected = [index]
         changed
+      end
+
+      # Asks about heights that are probably a slip, such as a missing point.
+      def sensible?(z, ground)
+        low, high = data['points'].map { |p| p[2] }.minmax
+        off = z - ground
+        return true if off.abs <= [10.0, (high - low) * 2.0].max
+        text = format('This point would be %.2f m %s the ground (elevation %.3f). Add it anyway?', off.abs,
+                      off > 0 ? 'above' : 'below', survey_height(z))
+        UI.messagebox(text, MB_OKCANCEL) == IDOK
+      end
+
+      # --- how high new points go
+
+      def placing
+        EditPoints.placing_for(@group)
+      end
+
+      def place_by(settings)
+        EditPoints.placing_for(@group)
+        EditPoints.placing = PLACING.merge(settings)
+        changed
+      end
+
+      # Height of the ground at a place in its own metres, or nil outside it.
+      def ground_height(x, y)
+        now = data
+        if @looked != @text
+          @looked = @text
+          @grid = Earth::Grid.new(now['points'], now['triangles'])
+        end
+        i = @grid.near([x - 1e-6, y - 1e-6, x + 1e-6, y + 1e-6]).find do |k|
+          Detail.holds?(now['triangles'][k].map { |v| now['points'][v] }, [x, y], 1e-6)
+        end
+        i && Earth.height(Earth.plane(*now['triangles'][i].map { |v| now['points'][v] }), [x, y])
+      end
+
+      # The elevation new points get when they are not measured from the ground.
+      def level
+        value = placing['level']
+        raise ArgumentError, 'First type the elevation for new points in the window' unless value
+        case placing['base']
+        when 'zero' then value + Builder.origin_z
+        when 'own'
+          raise ArgumentError, 'First type the elevation that heights are measured from' unless placing['own']
+          value + placing['own']
+        else value
+        end
+      end
+
+      # In the ground's own metres, or nil for on the ground.
+      def new_height(ground)
+        if placing['by'] == 'ground'
+          return nil if placing['offset'].zero? || ground.nil?
+          return ground + placing['offset']
+        end
+        to_own(level)
+      end
+
+      # From an elevation to the ground's own height, and back. The ground stands level.
+      def to_own(elevation)
+        local_metres(Geom::Point3d.new(*world_points[0].to_a[0, 2], Builder.height_of(elevation)))[2]
+      end
+
+      def survey_height(own)
+        p = data['points'][0]
+        Builder.elevation_of(Geom::Point3d.new(p[0] * Builder::M, p[1] * Builder::M, own * Builder::M).transform(@group.transformation).z)
+      end
+
+      def placing_text
+        if placing['by'] == 'ground'
+          return 'It goes on the ground.' if placing['offset'].zero?
+          return format('It goes %.3f m %s the ground.', placing['offset'].abs, placing['offset'] > 0 ? 'above' : 'below')
+        end
+        format('It gets elevation %.3f.', level)
+      rescue ArgumentError => e
+        "#{e.message}."
       end
 
       # Adds a point at survey coordinates; on the surface if elevation is nil.
       def add_at_coordinates(east, north, elevation = nil)
         target = Builder.to_model(east, north, elevation || Builder.origin_z)
         x, y, z = local_metres(target)
-        new_data, index = TopoEdit.add(data, x, y, elevation ? z : nil)
-        commit(new_data, 'Add Topo Point')
-        @selected = [index]
-        changed
+        put(x, y, elevation ? z : new_height(ground_height(x, y)))
       end
 
       def delete_at(index)
@@ -417,9 +528,27 @@ module SiteSurveyTools
       def attempt(view)
         yield
       rescue ArgumentError => e
-        UI.messagebox(e.message)
+        Dialog.tell(e.message)
       ensure
         view.invalidate
+      end
+
+      # Where a new point goes: on a point or edge that the mouse snaps to, and else on
+      # the ground itself, also when something stands in front of it.
+      def aim(view, x, y)
+        @ip.pick(view, x, y)
+        return @ip.position if @ip.valid? && @ip.degrees_of_freedom < 2
+        helper = view.pick_helper
+        helper.do_pick(x, y)
+        found = (0...helper.count).find do |i|
+          path = helper.path_at(i)
+          path.include?(@group) && path.last.is_a?(Sketchup::Face) && path.last.normal.z > 0.001
+        end
+        return @ip.position unless found
+        tr = helper.transformation_at(found)
+        face = helper.path_at(found).last
+        corners = face.outer_loop.vertices.first(3).map { |v| v.position.transform(tr) }
+        Geom.intersect_line_plane(view.pickray(x, y), Geom.fit_plane_to_points(corners)) || @ip.position
       end
 
       # --- events --------------------------------------------------------------
@@ -434,7 +563,7 @@ module SiteSurveyTools
           drag_to(view, x, y) if @drag[:moving]
         else
           @hover = nearest(view, x, y)
-          @ip.pick(view, x, y) if @mode == 'add'
+          @aim = @mode == 'add' && @hover.nil? ? aim(view, x, y) : nil
         end
         view.invalidate
       end
@@ -454,8 +583,14 @@ module SiteSurveyTools
         attempt(view) do
           case @mode
           when 'add'
-            @ip.pick(view, x, y)
-            add_at(@ip.position)
+            there = nearest(view, x, y)
+            if there
+              select(there)
+              Sketchup.status_text = 'There is already a point here. It is selected: type its height.'
+            else
+              add_at(aim(view, x, y))
+              @aim = nil
+            end
           when 'delete'
             i = nearest(view, x, y)
             delete_at(i) if i
@@ -596,7 +731,7 @@ module SiteSurveyTools
         chosen = @selected.map { |i| points[i] }.compact
         view.draw_points(chosen, 11, 2, 'blue') unless chosen.empty?
         draw_labels(view, points)
-        @ip.draw(view) if @mode == 'add' && @ip.valid?
+        draw_aim(view) if @mode == 'add' && @aim
         draw_drag(view, chosen) if @preview
       end
 
@@ -622,6 +757,29 @@ module SiteSurveyTools
           view.draw_text(view.screen_coords(points[i]), format('  %.3f', Builder.elevation_of(points[i].z)),
                          Tools.text_style(strong ? 'blue' : 'black', strong ? 12 : 8, strong))
         end
+      end
+
+      # The place, the ground there and the height the point will get.
+      def draw_aim(view)
+        @ip.draw(view) if @ip.valid? && @ip.degrees_of_freedom < 2
+        x, y, = local_metres(@aim)
+        ground = ground_height(x, y)
+        return unless ground
+        own = begin
+          new_height(ground)
+        rescue ArgumentError
+          nil
+        end
+        at = ->(z) { Geom::Point3d.new(x * Builder::M, y * Builder::M, z * Builder::M).transform(@group.transformation) }
+        text = format('   ground %.3f', survey_height(ground))
+        if own
+          view.line_width = 2
+          view.drawing_color = 'red'
+          view.draw(GL_LINES, [at.call(ground), at.call(own)]) if (own - ground).abs > 1e-3
+          text = format('   %.3f  (ground %.3f, %+.3f)', survey_height(own), survey_height(ground), own - ground)
+        end
+        view.draw_points([at.call(own || ground)], 11, 2, 'red')
+        view.draw_text(view.screen_coords(at.call(own || ground)), text, Tools.text_style('red', 12, true))
       end
 
       def draw_drag(view, chosen)
@@ -938,6 +1096,9 @@ module SiteSurveyTools
     class PlaceLabel < PointTool
       include LockingPoints
 
+      NOTHING = 'There is nothing at this point. A label must be on something, so that it can follow it: ' \
+                'click a corner, a line, a face or a guide point. To mark an empty spot, put a guide point there first.'
+
       def initialize
         super
         @point = nil
@@ -949,7 +1110,7 @@ module SiteSurveyTools
       end
 
       def hint
-        @point ? 'Click where the text goes. Arrow keys or Shift lock the direction. Esc: pick another point.' : 'Click a point to label. Esc to finish.'
+        @point ? 'Click where the text goes. Arrow keys or Shift lock the direction. Esc: pick another point.' : 'Click a corner, line, face or guide point to label. Esc to finish.'
       end
 
       def lock_start
@@ -966,7 +1127,11 @@ module SiteSurveyTools
 
       def onMouseMove(flags, x, y, view)
         lock_seen(flags, x, y)
-        return super unless @point
+        unless @point
+          super
+          view.tooltip = 'Nothing here to attach a label to' unless Attach.anything?(@ip)
+          return
+        end
         @text_at = beside(view, x, y) || @text_at
         view.invalidate
       end
@@ -975,25 +1140,55 @@ module SiteSurveyTools
         return super unless @point
         text_at = beside(view, x, y)
         return UI.beep unless text_at
-        Builder.operation('Coordinate Label') { Labels.add(@point, text_at) }
+        Builder.operation('Coordinate Label') { Labels.add(@point, text_at, Labels.current, @link) }
         restart(view)
       end
 
       def clicked(position, _view)
+        return Dialog.tell('Close the open group first. Labels stay outside groups.') if Sketchup.active_model.active_path
+        @link = Attach.from_pick(@ip)
+        return Dialog.tell(NOTHING) unless @link
         @point = position
         @text_at = nil
         update_status
       end
 
-      # Mouse position on the level plane through the point.
+      # Where the text goes: at the mouse, and as far from the viewer as the point, as
+      # with a text of SketchUp. On a level plane it would run far off in a 3D view.
       def beside(view, x, y)
-        eye, dir = view.pickray(x, y)
-        return nil if dir.z.abs < 1e-3
-        t = (@point.z - eye.z) / dir.z
-        return nil if t < 0 && view.camera.perspective? # above the horizon
+        here = Tools.facing(view, @point, x, y)
+        return nil unless here
         @lock_z = @point.z.to_f
-        # Only when asked: a label may stand anywhere, also almost straight.
-        lock_world(steer(view, lock_plan(Geom::Point3d.new(eye.x + dir.x * t, eye.y + dir.y * t, @point.z)), false))
+        steer(view, lock_plan(here), false) # Shift holds the direction that this has
+        return along_lock(view, x, y) || here if lock.way
+        flat = Labels.types[Labels.current]['style'] == 'flat'
+        flat ? on_level(view, x, y, here) : here
+      end
+
+      # The place on the locked line that is closest to the mouse.
+      def along_lock(view, x, y)
+        eye, dir = view.pickray(x, y)
+        way = [lock.way[0], lock.way[1], 0.0]
+        ray = [dir.x.to_f, dir.y.to_f, dir.z.to_f]
+        off = Attach.arrow(eye, @point)
+        a = Attach.dot(way, way)
+        b = Attach.dot(way, ray)
+        c = Attach.dot(ray, ray)
+        whole = a * c - b * b
+        return nil if whole < 1e-4 * a * c # looking along the line
+        Attach.along(@point, [way], [(b * Attach.dot(ray, off) - c * Attach.dot(way, off)) / whole])
+      end
+
+      # Letters on the ground stay level with the point, but not much further away
+      # than they look.
+      def on_level(view, x, y, here)
+        near = Geom::Point3d.new(here.x, here.y, @point.z)
+        eye, dir = view.pickray(x, y)
+        return near if dir.z.abs < 1e-3
+        t = (@point.z - eye.z).to_f / dir.z
+        return near if t < 0 && view.camera.perspective?
+        level = Geom::Point3d.new(eye.x + dir.x * t, eye.y + dir.y * t, @point.z)
+        level.distance(@point).to_f > here.distance(@point).to_f * 3 ? near : level
       end
 
       def restart(view)

@@ -11,11 +11,20 @@ module SiteSurveyTools
       'line_color' => '#c81e1e', 'line_type' => 'Solid Basic', 'line_tag' => 'Survey - Property Line', 'marks' => true, 'face' => false,
       'text' => true, 'font' => 'Arial', 'bold' => false, 'text_color' => '#1e1e1e', 'text_height' => '',
       'corner_height' => '', 'area_height' => '', 'fit' => false,
+      'text_style' => 'auto', 'paper_height' => '2', # see TEXTS
+      # The name and the area: 'same' as the bearings, or a text of their own.
+      'name_style' => 'same', 'name_paper' => '2', 'name_font' => 'Arial', 'name_bold' => false, 'name_color' => '#1e1e1e',
       'text_tag' => 'Survey - Labels', 'bearings' => true, 'corners' => true, 'lot_corners' => false, 'caption' => '', 'area' => true, 'area_as' => 'auto',
       'minor_color' => '#785a32', 'major_color' => '#3c230a', 'contour_type' => 'Solid Basic',
       'contour_tag' => 'Survey - Contours', 'contour_text' => true
     }.freeze
-    COLORS = %w[line_color text_color minor_color major_color].freeze
+    # How high a text is. auto: as high as its side or lot allows. paper: in mm on paper, at
+    # the drawing scale of the model. flat: in metres of the model. Bearings always run along
+    # their lines. The name can also be a text of SketchUp ('screen'), which has one size at
+    # any zoom but is always level, or be the 'same' as the bearings.
+    TEXTS = %w[auto paper flat].freeze
+    NAMES = (TEXTS + %w[screen same]).freeze
+    COLORS = %w[line_color text_color name_color minor_color major_color].freeze
     TAGS = %w[line_tag text_tag contour_tag].freeze
     TYPES = %w[line_type contour_type].freeze
     TAG_COLORS = { 'line_tag' => [200, 30, 30], 'text_tag' => [30, 30, 30], 'contour_tag' => [120, 80, 30] }.freeze
@@ -47,7 +56,72 @@ module SiteSurveyTools
     def styles(part)
       saved = JSON.parse(model.get_attribute(Builder::DICT, 'styles') || '{}')[part] || {}
       known = { STANDARD => {} }.merge(library[part] || {}).merge(saved)
-      known.map { |name, look| [name, standard(part).merge(look)] }.to_h
+      known.map { |name, look| [name, standard(part).merge(part == 'lines' ? modern(look) : look)] }.to_h
+    end
+
+    # Settings of older versions in the words of this one.
+    def modern(look)
+      look = look.dup
+      own = look.delete('name_own') # a box to tick, in 3.7.3 to 3.7.5
+      look['name_style'] = 'same' if own == false
+      typed = ->(key) { !look[key].to_s.strip.empty? }
+      if look['text_style'] == 'screen' # bearings that did not follow their lines, until 3.7.6
+        look['text_style'] = 'paper'
+        look = look.merge(name_as_bearings(look)).merge('name_style' => 'screen') if look.fetch('name_style', 'same') == 'same'
+      end
+      if look.fetch('text_style', 'flat') == 'flat'
+        look = look.merge(name_as_bearings(look)).merge('name_style' => 'flat') if typed.call('area_height') && look.fetch('name_style', 'same') == 'same'
+        look['text_style'] = typed.call('text_height') ? 'flat' : 'auto'
+      end
+      look['name_style'] = 'auto' if look['name_style'] == 'flat' && !typed.call('area_height')
+      look
+    end
+
+    def name_as_bearings(look)
+      { 'name_paper' => 'paper_height', 'name_font' => 'font', 'name_bold' => 'bold', 'name_color' => 'text_color' }
+        .select { |_, key| look.key?(key) }.map { |name, key| [name, look[key]] }.to_h
+    end
+
+    # --- drawing scale ---------------------------------------------------------------
+
+    SCALES = [1, 2, 5, 10, 20, 25, 50, 75, 100, 125, 150, 200, 250, 300, 400, 500, 750, 1000, 1250, 1500, 2000, 2500, 5000, 10_000].freeze
+
+    # One for the whole model, so that all texts fit together. Up to version 3.7.6 every
+    # style had its own; that one counts until the scale is set.
+    def drawing_scale(look = {})
+      known = model.get_attribute(Builder::DICT, 'drawing_scale') || SurveyMath.field(look['paper_scale'], 'Drawing scale', 0.0)
+      known.to_f > 0 ? known.to_f : suggested_scale
+    end
+
+    def scale_set?
+      !model.get_attribute(Builder::DICT, 'drawing_scale').nil?
+    end
+
+    def drawing_scale=(scale)
+      model.set_attribute(Builder::DICT, 'drawing_scale', scale.to_f)
+    end
+
+    # Before one was set: that of a style from an older version, or what fits the view.
+    def suggested_scale
+      old = styles('lines').values.find { |look| on_paper?(look) && look['paper_scale'] }
+      return SurveyMath.number(old['paper_scale']).to_f if old
+      scale_of_view(model.active_view)[0].to_f
+    rescue ArgumentError
+      100.0
+    end
+
+    # The usual drawing scale closest to how big the model is on the screen now.
+    # Text drawn for it looks as big as a text of SketchUp does.
+    def scale_of_view(view)
+      # 96 to the inch: SketchUp counts the scaling of the screen in already.
+      shown = view.pixels_to_model(1000, view.camera.target).to_f * 96.0 / 1000.0
+      raise ArgumentError, 'The scale of this view cannot be measured. Zoom to the drawing first.' unless shown > 0 && shown < 1e6
+      [SCALES.min_by { |s| (Math.log(s) - Math.log(shown)).abs }, shown]
+    end
+
+    # Whether the drawing scale matters to a look; for SketchUp text, to centre it.
+    def on_paper?(look)
+      look['text_style'] == 'paper' || %w[paper screen].include?(look['name_style'])
     end
 
     # Name of the style for new lines.
@@ -69,7 +143,7 @@ module SiteSurveyTools
     # Encoded, because the registry on Windows does not take every character.
     def library
       text = Sketchup.read_default('SiteSurveyTools', 'styles')
-      text.to_s.empty? ? {} : JSON.parse(text.unpack1('m0').force_encoding('UTF-8'))
+      text.to_s.empty? ? {} : JSON.parse(text.unpack('m0')[0].force_encoding('UTF-8'))
     rescue ArgumentError, JSON::ParserError # damaged: go without
       {}
     end
@@ -89,7 +163,7 @@ module SiteSurveyTools
 
     def stored(entity)
       text = entity.get_attribute(Builder::DICT, 'look')
-      text ? DEFAULTS.merge(JSON.parse(text)) : DEFAULTS.dup
+      text ? DEFAULTS.merge(modern(JSON.parse(text))) : DEFAULTS.dup
     end
 
     # Lines, or contours, in the model that use a style.
@@ -114,6 +188,49 @@ module SiteSurveyTools
       entity.set_attribute(Builder::DICT, 'look', JSON.generate(look))
     end
 
+    def check_paper(look)
+      { 'text_style' => TEXTS, 'name_style' => NAMES }.each do |k, known|
+        raise ArgumentError, "Unknown text: #{look[k]}" unless known.include?(look[k])
+      end
+      raise ArgumentError, 'Enter a font name' if look['name_font'].to_s.strip.empty?
+      check_height(look['paper_height'], 'on paper', 100) if look['text_style'] == 'paper'
+      check_height(look['name_paper'], 'on paper', 100) if %w[paper screen].include?(look['name_style'])
+      check_height(look['text_height'], 'of the bearings in metres, or choose Automatic', 1000) if look['text_style'] == 'flat'
+      check_height(look['area_height'], 'of the name in metres, or choose Automatic', 1000) if look['name_style'] == 'flat'
+    end
+
+    def check_height(typed, what, most)
+      value = SurveyMath.field(typed, 'Text height', 0.0)
+      raise ArgumentError, "Enter a text height #{what}" unless value > 0
+      raise ArgumentError, "A text height of #{typed} is too much: #{most} #{most == 100 ? 'mm' : 'm'} at most" if value > most
+    end
+
+    # Heights that are not in use are left out, so that they never come back by surprise.
+    def tidy(look)
+      look = look.merge('text_height' => '', 'corner_height' => '') unless look['text_style'] == 'flat'
+      look = look.merge('area_height' => '') unless look['name_style'] == 'flat'
+      %w[paper_height name_paper].each { |k| look = look.merge(k => DEFAULTS[k]) if SurveyMath.field(look[k], 'Text height', 0.0) <= 0 }
+      look
+    end
+
+    # The look for the name and the area.
+    def of_name(look)
+      return look if look['name_style'] == 'same'
+      look.merge('text_style' => look['name_style'], 'paper_height' => look['name_paper'], 'font' => look['name_font'],
+                 'text_height' => look['area_height'], 'bold' => look['name_bold'], 'text_color' => look['name_color'])
+    end
+
+    # The look with the height of its text in metres of the model; blank for automatic.
+    def in_metres(look)
+      case look['text_style']
+      when 'flat' then look
+      when 'paper'
+        height = SurveyMath.number(look['paper_height']) * drawing_scale(look) / 1000.0
+        look.merge('text_height' => height.to_s, 'corner_height' => '')
+      else look.merge('text_height' => '', 'corner_height' => '')
+      end
+    end
+
     # Checks what was typed.
     def clean(values)
       look = DEFAULTS.merge(values.select { |k, _| DEFAULTS.key?(k) })
@@ -123,6 +240,8 @@ module SiteSurveyTools
         raise ArgumentError, 'Enter a tag name' if look[k].empty?
       end
       raise ArgumentError, 'Enter a font name' if look['font'].to_s.strip.empty?
+      check_paper(look)
+      look = tidy(look)
       %w[text_height corner_height area_height].each do |k|
         raise ArgumentError, 'Text height cannot be negative' if SurveyMath.field(look[k], 'Text height', 0.0) < 0
       end
@@ -157,7 +276,44 @@ module SiteSurveyTools
     def set_type(layer, name)
       return unless layer.respond_to?(:line_style=) && types.include?(name)
       now = layer.line_style ? layer.line_style.name : 'Solid Basic'
-      layer.line_style = model.line_styles[name] unless now == name
+      return if now == name || shared?(layer)
+      layer.line_style = model.line_styles[name]
+    end
+
+    # Whether something that is not ours is on a tag. A line type belongs to the whole
+    # tag, so it would change there too. Only asked when a line type is to change.
+    def shared?(layer)
+      return false if DEFAULTS.values_at(*TAGS).include?(layer.name)
+      @shared ||= {}
+      return @shared[layer.name] if @shared.key?(layer.name)
+      @shared[layer.name] = others.any? { |e| e.layer == layer }
+    end
+
+    # Looking through a big model takes time: once in each step is enough.
+    def look_again
+      @shared = nil
+    end
+
+    # Everything in the model that this extension did not draw, once for each definition.
+    def others(entities = model.entities, seen = {}, &block)
+      return enum_for(:others, entities, seen) unless block
+      entities.each do |e|
+        next if e.get_attribute(Builder::DICT, 'kind') || e.get_attribute(Builder::DICT, 'owner_pid')
+        yield e if e.is_a?(Sketchup::Drawingelement)
+        next unless Attach.holder?(e) && !seen[e.definition]
+        seen[e.definition] = true
+        others(e.definition.entities, seen, &block)
+      end
+    end
+
+    # Tags whose line type cannot be set, among those of a look.
+    def refused_types(look)
+      [%w[line_tag line_type], %w[contour_tag contour_type]].map do |tag, type|
+        layer = look[tag] && model.layers[look[tag]]
+        next unless layer && layer.respond_to?(:line_style) && look[tag] != 'Untagged' && types.include?(look[type])
+        now = layer.line_style ? layer.line_style.name : 'Solid Basic'
+        layer.name if now != look[type] && shared?(layer)
+      end.compact.uniq
     end
 
     # rubocop:enable SketchupSuggestions/Compatibility
@@ -293,8 +449,24 @@ module SiteSurveyTools
       model.rendering_options['EdgeColorMode'] == 0
     end
 
-    def show_colors
-      model.rendering_options['EdgeColorMode'] = 0
+    ONE_COLOR = 1
+
+    # The setting is one for all edges of the model, not only for ours.
+    def show_colors(on = true)
+      model.rendering_options['EdgeColorMode'] = on ? 0 : ONE_COLOR
+    end
+
+    # How many other things show a colour of their own on their edges then: painted
+    # edges, and painted groups or components, whose edges take their colour.
+    def painted_others
+      edges = 0
+      objects = 0
+      others.each do |e|
+        next unless e.material
+        edges += 1 if e.is_a?(Sketchup::Edge)
+        objects += 1 if Attach.holder?(e)
+      end
+      [edges, objects]
     end
   end
 end

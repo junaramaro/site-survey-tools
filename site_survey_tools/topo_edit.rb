@@ -103,21 +103,31 @@ module SiteSurveyTools
       end
     end
 
-    # Adds a point inside the outline, on the surface unless z is given.
+    # Adds a point inside the outline or on its edge, on the surface unless z is given.
     # Returns [data, index_of_new_point].
     def add(data, x, y, z = nil)
       points = data['points']
       ring = rim_loop(data['triangles'])
       outline = ring.map { |i| points[i] }
-      raise ArgumentError, 'Click inside the toposolid' unless Tin.inside?([x, y], outline)
+      side = outline.each_index.min_by { |i| to_segment(x, y, outline[i - 1], outline[i]) }
+      on_edge = to_segment(x, y, outline[side - 1], outline[side]) < MIN_GAP
+      raise ArgumentError, 'That is outside the toposolid. Click on the ground itself.' unless on_edge || Tin.inside?([x, y], outline)
+      if on_edge
+        a = outline[side - 1]
+        b = outline[side]
+        x, y, = onto([x, y], a, b)
+        on_side = a[2] + (b[2] - a[2]) * SurveyMath.distance(a, [x, y]) / SurveyMath.distance(a, b)
+      end
       if points.any? { |p| Math.hypot(p[0] - x, p[1] - y) < MIN_GAP }
         raise ArgumentError, 'There is already a point there'
       end
-      edge_distance = outline.each_with_index.map { |a, i| to_segment(x, y, outline[i - 1], a) }.min
-      raise ArgumentError, 'Too close to the edge. Move an edge point instead.' if edge_distance < MIN_GAP
-      z ||= Tin.elevation_at(x, y, points, data['triangles'])
+      z ||= on_edge ? on_side : Tin.elevation_at(x, y, points, data['triangles'])
       added = [x, y, z]
       inner = (0...points.size).to_a - ring
+      if on_edge # one more point on that side; the outline keeps its shape
+        outline = side.zero? ? outline + [added] : outline[0...side] + [added] + outline[side..-1]
+        return with_index(rebuild(data, outline, inner.map { |i| points[i] }), added)
+      end
       with_index(rebuild(data, outline, inner.map { |i| points[i] } + [added]), added)
     end
 

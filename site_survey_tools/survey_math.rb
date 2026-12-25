@@ -8,6 +8,11 @@ module SiteSurveyTools
 
     module_function
 
+    # 200.0 as "200", 187.5 as "187.5".
+    def plain(number)
+      number == number.to_i ? number.to_i.to_s : number.to_s
+    end
+
     def unit_factor(unit)
       UNIT_TO_M[unit.to_s] || 1.0
     end
