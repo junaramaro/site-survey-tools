@@ -921,7 +921,8 @@
     part('button').onclick = function () { tr.parentNode.removeChild(tr); refresh(); };
     $('courses').appendChild(tr);
   }
-  function clearRows() { $('courses').innerHTML = ''; addRow(); addRow(); addRow(); addRow(); refresh(); }
+  function clearRows() {
+    if ($('start_e').getAttribute('data-file')) { $('start_e').value = $('start_n').value = ''; $('start_e').removeAttribute('data-file'); } $('courses').innerHTML = ''; addRow(); addRow(); addRow(); addRow(); refresh(); }
   function courses() {
     return all('#courses tr').map(function (tr) {
       function v(c) { return tr.querySelector(c).value; }
@@ -945,7 +946,7 @@
   });
   var SLICERS = [
     ['slice', 'Slice', '<path d="M4 5h16v14H4z"/><path d="M14 2L9 22" stroke-dasharray="3 2"/>'],
-    ['change', 'Change lines', '<path d="M4 5h16v14H4z"/><path d="M12 5v14M7 12h10M7 12l2-2M7 12l2 2M17 12l-2-2M17 12l-2 2"/>']
+    ['change', 'Edit lines', '<path d="M4 5h16v14H4z"/><path d="M12 5v14M7 12h10M7 12l2-2M7 12l2 2M17 12l-2-2M17 12l-2 2"/>']
   ];
   function startSlicer(how) { run('slice_start', { mode: how, all: $('s_all').checked }); }
   // Called by SketchUp when something is chosen with the slicing tool.
@@ -1710,6 +1711,12 @@
     if (r.courses) {
       $('courses').innerHTML = '';
       r.courses.forEach(function (c) { addRow(c); });
+      // Corners come with a start point. It goes again with the next file.
+      if (r.start || $('start_e').getAttribute('data-file')) {
+        $('start_e').value = r.start ? r.start[0] : '';
+        $('start_n').value = r.start ? r.start[1] : '';
+        r.start ? $('start_e').setAttribute('data-file', '1') : $('start_e').removeAttribute('data-file');
+      }
     }
     if (r.cut !== undefined) cut = r.cut;
     if (r.divided) cmds.subdivide = 'slice';

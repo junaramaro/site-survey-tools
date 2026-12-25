@@ -157,8 +157,13 @@ module SiteSurveyTools
 
     def load_courses(p)
       data = Readers.boundary_from_csv(Readers.read_text(require_file(p)))
-      raise ArgumentError, 'This CSV holds coordinates. Use the CSV source to create it.' unless data['kind'] == 'courses'
-      { 'courses' => data['courses'], 'message' => "Loaded #{data['courses'].size} courses." }
+      if data['kind'] == 'coords'
+        courses = Readers.courses_of(data['points'])
+        return { 'courses' => courses, 'start' => data['points'][0].map { |v| format('%.4f', v) },
+                 'message' => "Loaded #{data['points'].size} corners as #{courses.size} courses. The start point was filled in under More options." }
+      end
+      note = data['skipped'] > 0 ? " #{data['skipped']} row(s) without a bearing were left out." : ''
+      { 'courses' => data['courses'], 'message' => "Loaded #{data['courses'].size} courses.#{note}" }
     end
 
     MAX_RELIEF = 1000.0 # metres; a DXF with more height difference is misread

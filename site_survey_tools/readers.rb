@@ -107,55 +107,96 @@ module SiteSurveyTools
       { 'points' => points, 'format' => used, 'skipped' => skipped }
     end
 
+    BEARING_NAMES = %w[bearing bearings azimuth azimuths brg direction].freeze
+    DISTANCE_NAMES = %w[distance distances dist length chord chordlength].freeze
+    HEADER_ROWS = 15 # titles and notes may come first
+
     # A property CSV holds either courses or corner coordinates.
-    # Returns { 'kind' => 'courses', 'courses' => [...] } or
+    # Returns { 'kind' => 'courses', 'courses' => [...], 'skipped' => Integer } or
     #         { 'kind' => 'coords', 'points' => [[e, n]] }
     def boundary_from_csv(text)
-      data = rows(text)
+      if text.start_with?('PK') || text.start_with?("\u00D0\u00CF")
+        raise ArgumentError, 'This is an Excel workbook. In Excel, use Save As and choose CSV, then load that file.'
+      end
+      data = rows(text).reject { |row| row.all? { |c| c.to_s.strip.empty? } }
       raise ArgumentError, 'The file is empty' if data.empty?
-      header = data.first.map { |c| clean_header(c) }
-      b = header.index { |h| %w[bearing azimuth brg direction].include?(h) }
-      x = header.index { |h| X_NAMES.include?(h) }
-      y = header.index { |h| Y_NAMES.include?(h) }
+      names = data.first(HEADER_ROWS).map { |row| row.map { |c| clean_header(c) } }
+      has = ->(row, *lists) { lists.all? { |list| row.any? { |h| list.include?(h) } } }
+      at = names.index { |row| has.call(row, BEARING_NAMES, DISTANCE_NAMES) }
+      return courses_below(names[at], data.drop(at + 1)) if at
+      at = names.index { |row| has.call(row, X_NAMES + %w[eastings], Y_NAMES + %w[northings]) }
+      return corners_below(names[at], data.drop(at + 1)) if at
+      raise ArgumentError, 'No Distance column found' if has.call(names[0], BEARING_NAMES)
+      courses_without_names(data)
+    end
 
-      if b
-        d = header.index { |h| %w[distance dist length chord chordlength].include?(h) }
-        m = header.index { |h| %w[measure curveby by].include?(h) }
-        raise ArgumentError, 'No Distance column found' unless d
-        t = header.index { |h| %w[type course].include?(h) }
-        r = header.index { |h| %w[radius r].include?(h) }
-        s = header.index { |h| %w[side turn lr].include?(h) }
-        courses = data.drop(1).map do |row|
-          course(t && row[t], row[b], row[d], r && row[r], s && row[s], m && row[m])
-        end
-        return { 'kind' => 'courses', 'courses' => courses }
-      end
+    def courses_below(header, data)
+      col = ->(*list) { header.index { |h| list.include?(h) } }
+      b = col.call(*BEARING_NAMES)
+      d = col.call(*DISTANCE_NAMES)
+      t, r, s, m = [%w[type course], %w[radius r], %w[side turn lr], %w[measure curveby by]].map { |l| col.call(*l) }
+      # A row without bearing, radius and length is a note. Without a length only, it
+      # stays, so that the gap shows.
+      kept = data.reject { |row| [b, r].compact.all? { |i| row[i].to_s.strip.empty? } }
+      raise ArgumentError, 'There are no courses below the column names' if kept.empty?
+      courses = kept.map { |row| course(t && row[t], row[b], row[d], r && row[r], s && row[s], m && row[m]) }
+      { 'kind' => 'courses', 'courses' => courses, 'skipped' => data.size - kept.size }
+    end
 
-      if x && y
-        pts = data.drop(1).map { |row| [SurveyMath.number(row[x]), SurveyMath.number(row[y])] }
-        pts = pts.select(&:all?)
-        raise ArgumentError, 'Need at least 2 coordinate rows' if pts.size < 2
-        return { 'kind' => 'coords', 'points' => pts }
-      end
+    def corners_below(header, data)
+      x = header.index { |h| (X_NAMES + %w[eastings]).include?(h) }
+      y = header.index { |h| (Y_NAMES + %w[northings]).include?(h) }
+      pts = data.map { |row| [SurveyMath.number(row[x]), SurveyMath.number(row[y])] }.select(&:all?)
+      raise ArgumentError, 'Need at least 2 coordinate rows' if pts.size < 2
+      { 'kind' => 'coords', 'points' => pts }
+    end
 
-      # No header: [type,] bearing, distance [, radius, side, measure]
-      need_header = 'Add a header row: Bearing,Distance  or  Point,Northing,Easting'
-      # Point numbers 1, 2, 3... would otherwise pass for azimuths.
-      if data.size > 1 && data.each_with_index.all? { |row, i| row[0] == (data[0][0].to_i + i).to_s && row[2] }
-        raise ArgumentError, need_header
-      end
-      first = data.first
-      begin
-        SurveyMath.parse_bearing(first[0] =~ /\A(line|curve|tie)\z/i ? first[1] : first[0])
-      rescue ArgumentError
-        raise ArgumentError, need_header
+    # No names: looks for a bearing like N 45 30 E with a length right after it, or
+    # reads [type,] azimuth, distance [, radius, side, measure].
+    def courses_without_names(data)
+      quadrant = /\A\s*(?:DUE\s+)?[NS](?:ORTH|OUTH)?[\s.]*\d.*[EW](?:AST|EST)?[\s.]*\z/i
+      found = data.map { |row| row.index { |c| c.to_s =~ quadrant } }
+      place = found.compact.first
+      if place
+        first = found.index(place)
+        # A row may also say N or East only.
+        data = data.drop(first).select { |row| row[place].to_s =~ quadrant || row[place].to_s =~ /\A\s*(?:DUE\s+)?(?:N|S|E|W|NORTH|SOUTH|EAST|WEST)\s*\z/i || row[0].to_s =~ TYPED }
+      else
+        # Point numbers 1, 2, 3... would otherwise pass for azimuths.
+        counted = data.size > 1 && data.each_with_index.all? { |row, i| row[0] == (data[0][0].to_i + i).to_s && row[2] }
+        place = data[0][0].to_s =~ TYPED ? 1 : 0
+        raise ArgumentError, unclear(data) if counted || !azimuth?(data[0][place])
       end
       courses = data.map do |row|
-        typed = row[0].to_s =~ /\A(line|curve|tie)\z/i
-        o = typed ? 1 : 0
-        course(typed ? row[0] : nil, row[o], row[o + 1], row[o + 2], row[o + 3], row[o + 4])
+        type = place > 0 && row[place - 1].to_s =~ TYPED ? row[place - 1] : nil
+        course(type, *(0..4).map { |k| row[place + k] })
       end
-      { 'kind' => 'courses', 'courses' => courses }
+      { 'kind' => 'courses', 'courses' => courses, 'skipped' => 0 }
+    end
+
+    TYPED = /\A\s*(line|curve|tie)\s*\z/i.freeze
+
+    def azimuth?(cell)
+      SurveyMath.parse_bearing(cell)
+      true
+    rescue ArgumentError
+      false
+    end
+
+    def unclear(data)
+      seen = data[0].reject { |c| c.to_s.strip.empty? }.first(4).join(', ')
+      "This file does not say what its columns are. It starts with: #{seen[0, 60]}\n" \
+        "Put a header row of column names above the data: Bearing, Distance or Point, Northing, Easting."
+    end
+
+    # Corners as courses, for the table. The last one goes back to the first.
+    def courses_of(points)
+      points = points[0...-1] if points.size > 3 && SurveyMath.distance(points[0], points[-1]) < 0.001
+      points.each_index.map do |i|
+        a = points[i]
+        b = points[(i + 1) % points.size]
+        course('line', SurveyMath.format_bearing(SurveyMath.azimuth(a, b), 2), format('%.4f', SurveyMath.distance(a, b)), nil, nil)
+      end
     end
 
     def course(type, bearing, dist, radius, side, measure = nil)
