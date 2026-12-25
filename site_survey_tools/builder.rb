@@ -166,6 +166,7 @@ module SiteSurveyTools
       own['face'] = options['face'] == true if options.key?('face')
       own['caption'] = options['caption'] if options['caption']
       own[options['labels_inside'] ? 'lot_corners' : 'corners'] = options['corners'] == true if options.key?('corners')
+      own['bearings'] = options['bearings'] == true if options.key?('bearings')
       look = look.merge(own).merge('own' => own)
       height = SurveyMath.field(look['text_height'], 'Text height', 0.0)
       height = [[perimeter / 180.0, 0.15].max, 5.0].min if height <= 0
@@ -921,7 +922,10 @@ module SiteSurveyTools
         name = names[id] || (group ? group.name : free_name(used))
         used << name
         unless group && group.name == name && same_outline?(group, lot, plan) && !names[:redraw]
-          group = draw_lot(group, lot, name, plan, home, sub && sub['local'])
+          # A new lot looks like the one it was cut from.
+          cut = group.nil? && slices.find { |s| s['new'] == id }
+          kin = cut && (have[cut['of']] || have.values.first)
+          group = draw_lot(group, lot, name, plan, home, sub && sub['local'], kin && Looks.of(kin))
         end
         group.set_attribute(DICT, 'subdivision', JSON.generate({ 'id' => plan['id'], 'index' => id }))
       end
@@ -930,14 +934,14 @@ module SiteSurveyTools
       box
     end
 
-    def draw_lot(group, lot, name, plan, home, place)
+    def draw_lot(group, lot, name, plan, home, place, look = nil)
       fresh = group.nil?
       o = origin || [0.0, 0.0]
       group = property_line(
         { 'points' => lot['points'].map { |x, y| [x + o[0], y + o[1]] }, 'bulges' => lot['bulges'], 'closed' => true, 'tie' => [],
           'in_place' => true },
         { 'name' => name, 'title' => name.upcase, 'labels' => plan['options']['labels'] != false, 'labels_inside' => true,
-          'elevation' => elevation_of(plan['z']), 'group' => group, 'entities' => home }.merge(plan['options'].select { |k, _| %w[face caption corners].include?(k) })
+          'elevation' => elevation_of(plan['z']), 'group' => group, 'look' => look, 'entities' => home }.merge(plan['options'].select { |k, _| %w[face caption corners bearings].include?(k) })
       )
       group.transform!(place) if fresh && place
       group

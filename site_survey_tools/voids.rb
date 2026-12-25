@@ -146,9 +146,26 @@ module SiteSurveyTools
       if loops
         loops = loops.map { |l| straighten(l.map { |k| place[k] }) }
         total = loops.inject(0.0) { |s, l| s + SurveyMath.signed_area(l, Array.new(l.size, 0.0)) }
-        return loops if loops.all? { |l| l.size > 2 } && (total - area).abs < 1e-3 * area + 1e-6
+        return whole(loops) if loops.all? { |l| l.size > 2 } && (total - area).abs < 1e-3 * area + 1e-6
       end
       [hull(place.values)] # parts above each other: dig around all of it
+    end
+
+    # The same without what lies inside something else, such as a column that is a
+    # solid of its own on its footing.
+    def whole(loops)
+      turn = loops.map { |l| SurveyMath.signed_area(l, Array.new(l.size, 0.0)) }
+      solid, open = loops.each_index.partition { |i| turn[i] > 0 }
+      # How often a place is covered: a courtyard takes one away.
+      cover = lambda do |p, but|
+        solid.count { |i| i != but && Tin.inside?(p, loops[i]) } - open.count { |i| Tin.inside?(p, loops[i]) }
+      end
+      places = ->(i) { loops[i] + loops[i].each_cons(2).map { |a, b| [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0] } }
+      covered = solid.map { |i| places.call(i).count { |p| cover.call(p, i) > 0 } }
+      return loops if covered.all?(&:zero?)
+      kept = solid.each_index.reject { |k| covered[k] == places.call(solid[k]).size }.map { |k| solid[k] }
+      return [hull(loops.flatten(1))] if kept.empty? || kept.any? { |i| places.call(i).any? { |p| (kept - [i]).any? { |j| Tin.inside?(p, loops[j]) } } }
+      (kept + open).map { |i| loops[i] }
     end
 
     def chain(edges)
@@ -334,7 +351,45 @@ module SiteSurveyTools
       row['overcut'] = over ? volume(sums, bed + meshes) - volume(sums, meshes) : 0.0
       solid = row['role'] == 'removed' ? [] : below_level(meshes, row['keep_to'], group)
       row['stays'] = solid.empty? ? 0.0 : volume(sums, solid)
+      row['inside'] = row['open'] && row['role'] == 'stays' ? enclosed(solid, points, triangles) : 0.0
       { 'hole' => holes, 'solid' => solid, 'fill' => row['over_fill'] == 'soil' ? [] : bed }
+    end
+
+    # About how much room a solid has all around it on the level, like the inside of
+    # a basement. It is dug, and counts as backfill unless something is drawn in it.
+    def enclosed(meshes, points, triangles)
+      corners = meshes.flat_map { |m| m['points'] }
+      return 0.0 if corners.empty?
+      box = Earth.box(corners)
+      low, high = corners.map { |p| p[2] }.minmax
+      high = [high, Tin.elevation_at((box[0] + box[2]) / 2.0, (box[1] + box[3]) / 2.0, points, triangles)].min
+      return 0.0 if high <= low
+      step = (high - low) / 16.0
+      (0...16).inject(0.0) { |sum, i| sum + openings(meshes, low + step * (i + 0.4871)) * step }
+    end
+
+    # Area of the holes in a level section.
+    def openings(meshes, z)
+      place = {}
+      edges = meshes.flat_map { |m| m['triangles'].map { |t| section(t.map { |i| m['points'][i] }, z) } }.compact.map do |ends|
+        ends.map { |p| k = [(p[0] * 1e4).round, (p[1] * 1e4).round]; place[k] ||= p; k }
+      end
+      loops = chain(edges.reject { |a, b| a == b })
+      return 0.0 unless loops
+      loops.inject(0.0) { |sum, l| sum + [-SurveyMath.signed_area(l.map { |k| place[k] }, Array.new(l.size, 0.0)), 0.0].max }
+    end
+
+    # Where a triangle passes a level, with the solid on the left.
+    def section(corners, z)
+      up = corners.map { |p| p[2] > z }
+      return nil if up.uniq.size == 1
+      ends = corners.each_index.select { |i| up[i] != up[(i + 1) % 3] }.map do |i|
+        a = corners[i]
+        b = corners[(i + 1) % 3]
+        t = (z - a[2]) / (b[2] - a[2])
+        [up[i], [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]]
+      end
+      ends.sort_by { |down, _| down ? 0 : 1 }.map(&:last)
     end
 
     # Height of the lowest face that looks up.
@@ -410,7 +465,61 @@ module SiteSurveyTools
       tagged = cutters.map { |i, m| m.merge('tags' => [i] * m['triangles'].size) }
       mesh, failed = MeshCut.cut_all(ground, tagged)
       failed.each { |k| rows[cutters[k][0]]['state'] = 'failed' }
-      [data.merge('voids' => rows, 'totals' => totals(rows, parts, sums)), mesh]
+      holes = parts.compact.flat_map { |part| part['hole'] }.map { |m| Earth::Solid.new(m).box }
+      [data.merge('voids' => rows, 'totals' => totals(rows, parts, sums), 'holes' => holes), mesh]
+    end
+
+    # Solids that stand in what is dug but are not in the list, so that nothing is
+    # deducted for them: [{ 'pid', 'name', 'volume' }]. No volume if it leaks.
+    def unlisted(group, data)
+      listed = (data['voids'] || []).map { |v| v['pid'] }
+      found = group.parent.entities.select do |e|
+        candidate?(e) && !listed.include?(e.persistent_id) && !faces_camera?(e) && in_holes?(e, group, data['holes'] || [])
+      end
+      return [] if found.empty?
+      key = [group.persistent_id, data.hash, found.map { |e| [e.persistent_id, signature(e, group)] }]
+      return @unlisted[1] if @unlisted && @unlisted[0] == key
+      @unlisted = [key, not_deducted(group, data, found)]
+      @unlisted[1]
+    end
+
+    def faces_camera?(entity)
+      entity.definition.respond_to?(:behavior) && entity.definition.behavior.always_face_camera?
+    end
+
+    def in_holes?(entity, group, holes)
+      return false if holes.empty?
+      box = entity.bounds
+      back = group.transformation.inverse
+      corners = [box.min, box.max].map(&:to_a).transpose.reduce { |a, b| a.product(b) }.map(&:flatten)
+      points = corners.map { |c| Geom::Point3d.new(*c).transform(back).to_a.map { |v| v.to_f / Builder::M } }
+      low, high = points.transpose.map(&:minmax).transpose
+      holes.any? do |h|
+        low[0] < h[2] - 0.001 && high[0] > h[0] + 0.001 && low[1] < h[3] - 0.001 && high[1] > h[1] + 0.001 &&
+          low[2] < h[5] - 0.001 && high[2] > h[4] + 0.001
+      end
+    end
+
+    def not_deducted(group, data, entities)
+      _, parts, _, sums = prepare(group, data)
+      parts = parts.compact
+      solids = ->(meshes) { meshes.map { |m| Earth::Solid.new(m) } }
+      dug = solids.call(parts.flat_map { |x| x['hole'] })
+      taken = solids.call(parts.flat_map { |x| x['solid'] + x['fill'] })
+      all_dug = sums.together(dug)
+      all_taken = sums.together(taken)
+      entities.map do |e|
+        row = { 'pid' => e.persistent_id, 'name' => name_of(e), 'volume' => nil }
+        meshes = shells(e, group)
+        next row if meshes.nil? || meshes.empty?
+        own = solids.call(meshes)
+        size = sums.together(own)
+        in_hole = all_dug + size - sums.together(dug + own)
+        there = all_taken + size - sums.together(taken + own)
+        row.merge('volume' => in_hole - there) if in_hole - there > 0.0005
+      end.compact
+    rescue Earth::Sums::TooMany
+      entities.map { |e| { 'pid' => e.persistent_id, 'name' => name_of(e), 'volume' => nil } }
     end
 
     # Volumes of everything together. Soil in two holes is dug once, and room taken

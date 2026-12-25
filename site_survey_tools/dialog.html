@@ -88,6 +88,7 @@
   #sums .less { color: #55635b; }
   #sums .less b { font-weight: normal; }
   #sums .main { color: #1f4d36; font-weight: 600; }
+  #sums .missed { display: block; margin: 0 -12px; padding: 8px 12px; background: #fff4e0; color: #6b4a00; }
   #sums input { width: 56px; height: 26px; margin: 0 4px; }
   /* Drawing shapes and ways to shape the ground */
   .icons { display: flex; flex-wrap: wrap; margin: 0 -5px 4px 0; }
@@ -372,6 +373,7 @@
 <div id="labelbox" data-if="g_label">
   <label id="g_title"></label>
   <div class="seg" id="g_caption"><button data-value="both">Name and area</button><button data-value="name">Name</button><button data-value="area">Area</button><button data-value="none">None</button></div>
+  <label class="check"><input type="checkbox" id="g_bearings">Bearings and distances</label>
   <label class="check"><input type="checkbox" id="g_corners">Corner numbers</label>
   <div data-if="g_named"><label>Name of the line</label><input id="g_name"></div>
 </div>
@@ -1438,6 +1440,34 @@
     b.onclick = function () { cutRun('cut_show', { show: b.getAttribute('data-value') }); };
   });
 
+  // What makes the backfill look larger than it is.
+  function notCounted() {
+    function names(list, text) { return list.slice(0, 6).map(text).join(', ') + (list.length > 6 ? ' and ' + (list.length - 6) + ' more' : ''); }
+    function note(text) {
+      var d = document.createElement('div');
+      d.className = 'missed';
+      d.textContent = text;
+      $('sums').appendChild(d);
+      return d;
+    }
+    var bad = cut.voids.filter(function (v) { return v.state !== 'ok' && v.state !== 'outside'; });
+    if (bad.length) note('Not deducted, because it could not be measured: ' + names(bad, function (v) { return v.name + ' (' + (STATES[v.state] || v.state) + ')'; }) + '.');
+    var rooms = cut.voids.filter(function (v) { return v.inside > 0.1; });
+    var inside = rooms.reduce(function (sum, v) { return sum + v.inside; }, 0);
+    if (inside && cut.totals.empty < inside * 0.5) {
+      note('The inside of ' + names(rooms, function (v) { return v.name; }) + ' (about ' + volume(inside) + ') counts as backfill. If it is a room, draw a solid in it, add it to the list and choose "Kept empty".');
+    }
+    if (!cut.unlisted || !cut.unlisted.length) return;
+    var d = note('In the hole but not in the list, so not deducted: ' +
+      names(cut.unlisted, function (u) { return u.name + ' (' + (u.volume === null ? 'not a closed solid' : volume(u.volume)) + ')'; }) + '. ');
+    var b = document.createElement('button');
+    b.className = 'act small';
+    b.id = 'v_unlisted';
+    b.textContent = 'Add to the list';
+    b.onclick = function () { cutRun('cut_unlisted', {}); };
+    d.appendChild(b);
+  }
+
   // The sum from what is dug down to what has to leave the site.
   function showSums() {
     var t = cut.totals;
@@ -1459,6 +1489,7 @@
       if (t[k[0]] > 0.0005) line('− ' + k[1], volume(t[k[0]]), 'less');
     });
     line('= Backfill', volume(t.backfill), 'main');
+    notCounted();
     var away = t.dug - t.backfill, graded = cut.shape_cut !== undefined;
     if (graded) {
       line('Reshaping the ground: cut', volume(cut.shape_cut), 'less');
@@ -1575,9 +1606,16 @@
     $('g_title').textContent = l.lots ? 'Label in each lot' : 'Label of the selected property line';
     all('#g_caption button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-value') === l.caption); });
     $('g_corners').checked = l.corners;
+    $('g_bearings').checked = l.bearings;
     if (document.activeElement !== $('g_name')) $('g_name').value = l.name || '';
   }
-  function setLabels() { run('set_labels', { caption: ctx.label.caption, corners: ctx.label.corners, name: ctx.label.lots ? '' : val('g_name') }); }
+  // Bearings go along only when they are changed; otherwise the style decides.
+  function setLabels(bearings) {
+    var p = { caption: ctx.label.caption, corners: ctx.label.corners, name: ctx.label.lots ? '' : val('g_name') };
+    if (typeof bearings === 'boolean') p.bearings = bearings;
+    run('set_labels', p);
+  }
+  $('g_bearings').onchange = function () { ctx.label.bearings = this.checked; setLabels(this.checked); };
   all('#g_caption button').forEach(function (b) {
     b.onclick = function () { ctx.label.caption = b.getAttribute('data-value'); refresh(); setLabels(); };
   });

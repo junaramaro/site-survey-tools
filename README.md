@@ -81,7 +81,7 @@ Saving a style updates everything that uses it.
 
 ## Install
 
-1. Download `dist/site_survey_tools_3.4.0.rbz`. Older versions stay in the same folder.
+1. Download `dist/site_survey_tools_3.4.1.rbz`. Older versions stay in the same folder.
 2. In SketchUp, open **Extension Manager > Install Extension** and choose the file.
 3. Restart SketchUp and open **Extensions > Site Survey Tools**.
 
@@ -101,12 +101,16 @@ Your models are not affected. Later updates install normally.
 - Save your model first, or try it on a copy.
 - Check one result by hand before using areas or volumes for quantities, and have
   boundaries confirmed by a licensed surveyor.
-- Every command of version 3.3.1 has been tested inside SketchUp 2020. The direction
-  lock of 3.4.0 has only been tested outside SketchUp so far. Newer versions of
+- Every command of version 3.3.1 has been tested inside SketchUp 2020. What came
+  after it (the direction lock, and the backfill checks of 3.4.1) has only been
+  tested outside SketchUp so far. Newer versions of
   SketchUp have not been confirmed yet; the code is also tested outside SketchUp on
   Ruby 2.5, 3.2 and 3.4, the versions in SketchUp 2020 to 2027.
 - Big jobs take a while and SketchUp does not respond meanwhile: about half a
   minute for ground from 20,000 points.
+- Backfill deducts only solids that are in the Cut list. Solids left out are named
+  under the total. The inside of a basement counts as backfill until a solid in it
+  is set to "Kept empty".
 - If [Solid Doctor](https://github.com/junaramaro/solid-doctor) is installed, it
   explains why a solid cannot be used for cutting.
 

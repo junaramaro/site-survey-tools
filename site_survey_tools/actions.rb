@@ -515,9 +515,23 @@ module SiteSurveyTools
       name = p['name'].to_s
       name = nil unless Looks.styles(part)[name] == values
       Sketchup.active_model.select_tool(nil)
-      Builder.operation('Change Survey Style') { found.each { |g| restyle(part, g, values, name) } }
+      Builder.operation('Change Survey Style') do
+        found.each { |g| restyle(part, g, values, name) }
+        forget_bearings(found) if part == 'lines'
+      end
       note = name ? "Style \"#{name}\" given to" : 'Changed'
       style_done("#{note} #{found.size} #{part == 'contours' ? 'contour group(s)' : 'line(s) or lot(s)'}.", p['name'])
+    end
+
+    # Lots that were all given a style show bearings as that style says.
+    def forget_bearings(lots)
+      boxes = lots.map { |g| g.parent.instances[0] if Builder.lot_data(g) && g.parent.respond_to?(:instances) }.compact.uniq.select { |g| Builder.subdivision_box(g) }
+      boxes.each do |box|
+        plan = JSON.parse(box.get_attribute(Builder::DICT, 'plan'))
+        next unless plan['options'].key?('bearings') && (Builder.lots_in(box) - lots).empty?
+        plan['options'].delete('bearings')
+        box.set_attribute(Builder::DICT, 'plan', JSON.generate(plan))
+      end
     end
 
     # own: settings that this line has for itself.
@@ -572,6 +586,7 @@ module SiteSurveyTools
       old = !rows.empty? && !data.key?('totals')
       rows = rows.map { |r| Voids.settings_of(r).merge('changed' => true, 'dug' => r['cut'].to_f, 'stays' => 0.0, 'overcut' => 0.0) } if old
       state = { 'target' => group.persistent_id, 'name' => group.name, 'voids' => rows, 'totals' => data['totals'],
+                'unlisted' => Voids.unlisted(group, data),
                 'show' => data['show'] || 'dug', 'swell' => data['swell'].to_f, 'doctor' => Voids.doctor? }
       original = data['original']
       return state if original.nil? || original['points'] == data['points']
@@ -649,6 +664,14 @@ module SiteSurveyTools
 
     def cut_add(p)
       add_voids(require_target(p), Sketchup.active_model.selection.to_a)
+    end
+
+    # Adds the solids that stand in the hole, as they stay in the ground.
+    def cut_unlisted(p)
+      group = require_target(p)
+      found = Voids.unlisted(group, Builder.topo_data(group)).map { |r| Voids.find(r['pid']) }.compact
+      raise ArgumentError, 'Everything that stands in the hole is in the list' if found.empty?
+      add_voids(group, found)
     end
 
     def cut_copies(p)
@@ -959,37 +982,49 @@ module SiteSurveyTools
       sub = Builder.subdivision
       if sub
         o = sub['plan']['options']
-        return { 'lots' => true, 'caption' => o['caption'] || 'both', 'corners' => o['corners'] == true }
+        on = o['labels'] != false
+        return { 'lots' => true, 'caption' => on ? o['caption'] || 'both' : 'none', 'corners' => on && o['corners'] == true, 'bearings' => on && lot_bearings?(sub) }
       end
       lines = numbered_lines
       return nil if lines.empty?
       look = Looks.of(lines[0])
       area = look['area'] && look['area_as'] != 'none'
       caption = look['caption'].to_s.empty? ? (area ? 'area' : 'none') : look['caption']
-      { 'lots' => false, 'caption' => look['text'] ? caption : 'none', 'corners' => look['text'] && look['corners'], 'name' => lines.size == 1 ? lines[0].name : nil }
+      { 'lots' => false, 'caption' => look['text'] ? caption : 'none', 'corners' => look['text'] && look['corners'],
+        'bearings' => look['text'] && look['bearings'], 'name' => lines.size == 1 ? lines[0].name : nil }
     end
 
+    # Chosen for the subdivision, or else as the style of its lots says.
+    def lot_bearings?(sub)
+      chosen = sub['plan']['options']['bearings']
+      lot = sub['lots'].values.first
+      chosen.nil? ? lot.nil? || Looks.of(lot)['bearings'] != false : chosen
+    end
+
+    # 'bearings' only comes along when it was changed: otherwise the style decides.
     def set_labels(p)
       Builder.step_out
       caption = p['caption']
       raise ArgumentError, "Unknown label: #{caption}" unless Builder::CAPTIONS.include?(caption)
       sub = Builder.subdivision
-      return label_lots(sub, caption, p['corners'] == true) if sub
+      chosen = { 'caption' => caption, 'corners' => p['corners'] == true }
+      chosen['bearings'] = p['bearings'] == true if p.key?('bearings')
+      return label_lots(sub, chosen) if sub
       lines = require_numbered
       name = p['name'].to_s.strip
       Builder.operation('Change Labels') do
         lines.each do |line|
           line.name = name unless name.empty? || lines.size > 1
           look = Looks.of(line)
-          own = (look['own'] || {}).merge('text' => true, 'caption' => caption, 'corners' => p['corners'] == true)
+          own = (look['own'] || {}).merge('text' => true).merge(chosen)
           Looks.redraw_line(line, look.merge(own).merge('own' => own))
         end
       end
       { 'quiet' => true, 'context' => context }
     end
 
-    def label_lots(sub, caption, corners)
-      plan = sub['plan'].merge('options' => sub['plan']['options'].merge('labels' => true, 'caption' => caption, 'corners' => corners))
+    def label_lots(sub, chosen)
+      plan = sub['plan'].merge('options' => sub['plan']['options'].merge('labels' => true).merge(chosen))
       save_plan({ 'sub' => sub }, plan, 'Change Labels', { redraw: true })
       Tools::Slicer.active.reload if Tools::Slicer.active
       { 'quiet' => true, 'context' => context }

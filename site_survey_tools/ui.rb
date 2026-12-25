@@ -14,7 +14,7 @@ module SiteSurveyTools
                  inspect_points place_labels save_label_type new_label_type
                  delete_label_type assign_label_type update_labels
                  sketch_shape sketch_edit sketch_finish slope_ground support_ground edit_outline unlink_topo about looks_get looks_save looks_duplicate looks_rename looks_delete looks_use looks_apply looks_colors match_color
-                 cut_info cut_add cut_copies cut_pick cut_draw cut_set cut_remove cut_update
+                 cut_info cut_add cut_copies cut_unlisted cut_pick cut_draw cut_set cut_remove cut_update
                  cut_mark cut_show cut_swell cut_select open_doctor].freeze
 
     # Tells the dialog when something else is selected.
