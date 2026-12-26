@@ -10,7 +10,7 @@ module SiteSurveyTools
     module_function
 
     # Whether each command can be used with this selection: see kind.
-    NEEDS = { 'slice' => %w[line face lots], 'lines' => %w[lots], 'points' => %w[ground], 'outline' => %w[ground] }.freeze
+    NEEDS = { 'slice' => %w[line face lots], 'divide' => %w[line face], 'lines' => %w[lots line], 'points' => %w[ground], 'outline' => %w[ground] }.freeze
 
     # What is selected: 'line', 'lots', 'ground', 'solid', 'face' or nil. SketchUp
     # asks often, so this has to be quick.
@@ -56,7 +56,96 @@ module SiteSurveyTools
     end
 
     def slice(mode)
-      run('slice_start', 'mode' => mode)
+      with(mode == 'change' ? 'lines' : 'slice', mode == 'change' ? 'to edit' : 'to slice') { run('slice_start', 'mode' => mode) if closed? }
+    end
+
+    # The lines between lots, or the corners of a property line: whatever is selected.
+    def edit_lines
+      with('lines', 'to edit') { kind == 'line' ? run('edit_line') : run('slice_start', 'mode' => 'change') }
+    end
+
+    def divide
+      with('divide', 'to divide') { run('divide_lot') if closed? }
+    end
+
+    # An open property line is fine, until a lot is needed. Then the missing side is
+    # offered. false if it stays open.
+    def closed?
+      open = Actions.numbered_lines.reject { |g| g.get_attribute(Builder::DICT, 'closed') }
+      return true if open.empty?
+      begin
+        side = Actions.closing(open[0]).last
+        what = side ? "a straight side of #{format('%.2f', side[1])} m, #{side[0]}" : 'nothing to add, as its two ends are at the same place'
+        answer = UI.messagebox("This property line is open: a side is missing.\n\nYes: close it with #{what}, and go on.\nNo: draw the missing side yourself, straight or curved.\nCancel: leave it open.", MB_YESNOCANCEL)
+      rescue ArgumentError => e # a straight side will not do
+        answer = UI.messagebox("This property line is open: a side is missing.\n\n#{e.message}\n\nDraw the missing side yourself?", MB_YESNO) == IDYES ? IDNO : IDCANCEL
+      end
+      run('close_line') if answer == IDYES
+      run('draw_missing') if answer == IDNO
+      answer == IDYES && Actions.numbered_lines.all? { |g| g.get_attribute(Builder::DICT, 'closed') }
+    end
+
+    def with(need, what, &command)
+      return command.call if can?(need)
+      ground = NEEDS[need] == %w[ground] && the_ground
+      if ground
+        Actions.select_only([ground])
+        return command.call
+      end
+      return UI.messagebox(NEEDS[need] == %w[ground] ? 'There is no ground to see yet. Draw it, or import survey points.' : 'There is no lot to see here. Draw one first with Draw Lot.') unless anything?(NEEDS[need])
+      @asked = need
+      Sketchup.active_model.select_tool(Tools::Choose.new(NEEDS[need], what, &command))
+    end
+
+    # The only ground in the model, or nil.
+    def the_ground
+      found = Sketchup.active_model.active_entities.grep(Sketchup::Group).select { |g| kind_of(g) == 'ground' && seen?(g) }
+      found.size == 1 ? found[0] : nil
+    end
+
+    def anything?(kinds)
+      look_again
+      kinds.any? { |k| here[k] }
+    end
+
+    # Hidden things cannot be clicked, such as the property line that was divided.
+    def seen?(entity)
+      return false unless entity.visible?
+      tag = entity.layer
+      return true if tag.nil?
+      return false unless tag.visible?
+      folder = tag.respond_to?(:folder) ? tag.folder : nil # since SketchUp 2021
+      while folder
+        return false unless folder.visible?
+        folder = folder.folder
+      end
+      true
+    end
+
+    # Somebody opened one of our groups, as with a double-click. What is changed by
+    # hand in there is lost when it is drawn again, so its own tool is offered.
+    def opened(model)
+      inside = model.active_path && model.active_path.last
+      found = inside && kind_of(inside)
+      return if Builder.lot_data(inside) || !%w[line ground].include?(found) || (@told ||= {})[found]
+      @told[found] = true
+      offer(inside, found)
+    end
+
+    def offer(group, found)
+      title = found == 'ground' ? 'Edit Points' : 'Options'
+      thing = found == 'ground' ? 'ground' : 'property line'
+      note = UI::Notification.new(EXTENSION, "This #{thing} is drawn by Site Survey Tools. Changes made inside it by hand are lost when it is drawn again.")
+      note.on_accept(title) do
+        if group.valid?
+          Builder.leave_groups
+          Actions.select_only([group])
+          found == 'ground' ? run('edit_topo') : Dialog.show('property')
+        end
+      end
+      note.on_dismiss('Go On') { |_| nil }
+      note.show
+      (@notes ||= []) << note # kept, or it is swept away
     end
 
     # Cuts with the selected solids, or lets you click them. The window shows the
@@ -103,11 +192,23 @@ module SiteSurveyTools
     end
 
     def line_menu(menu)
-      item(menu, 'Slice into Lots') { slice('slice') }
-      item(menu, 'Divide Automatically...') { Dialog.show('subdivide') }
+      state = Actions.numbered_state || {}
+      # Only what can be done: an open line has nothing to divide yet.
+      if state['open']
+        sub = menu.add_submenu('Close the Lot')
+        item(sub, 'With a Straight Side') { run('close_line') }
+        item(sub, 'With a Curve') { run('draw_missing', 'shape' => 'arc') }
+        item(sub, 'Draw the Missing Sides') { run('draw_missing') }
+      end
+      unless state['open'] && !state['closed']
+        item(menu, 'Slice into Lots') { slice('slice') }
+        item(menu, 'Divide into Equal Lots') { divide }
+      end
       label_menu(menu)
       menu.add_separator
-      item(menu, 'Pick Corner 1') { run('pick_corner') }
+      item(menu, 'Pick Corner 1') { run('pick_corner') } if state['closed']
+      item(menu, 'Edit Corners') { run('edit_line') }
+      item(menu, 'Edit Bearings and Lengths...') { Dialog.show('property/table') }
       item(menu, 'Reverse Direction') { run('reverse_corners') }
       item(menu, 'Options...') { Dialog.show('property') }
     end
@@ -150,23 +251,81 @@ module SiteSurveyTools
 
     # --- toolbar --------------------------------------------------------------------
 
-    # [title, icon, tip, what it needs, block], in the order of the toolbar.
+    # [title, icon, tip, tool it runs, block], in the order of the toolbar. Grey only when
+    # the model has nothing to use it on; otherwise it asks you to click that.
     def commands
       [
-        ['Slice Lots', 'slice', 'Cut the selected parcel or lots with a line', 'slice', -> { slice('slice') }],
-        ['Edit Lines', 'lines', 'Move, turn or delete the lines between the selected lots', 'lines', -> { slice('change') }],
-        ['Edit Points', 'points', 'Raise, lower, add or delete points of the selected toposolid', 'points', -> { run('edit_topo') }],
-        ['Cut and Backfill', 'cut', 'Cut the toposolid with footings and other solids, and see the volumes', nil, -> { cut }],
-        ['Inspect Coordinates', 'inspect', 'Read the northing, easting and elevation of any point', nil, -> { run('inspect_points') }],
-        ['Place Labels', 'label', 'Put coordinate labels in the model', nil, -> { run('place_labels') }]
+        ['Draw Lot', 'draw', 'Click the corners of a lot, or type lengths and bearings', 'draw', -> { run('draw_lot') }],
+        ['Slice Lots', 'slice', 'Cut a lot in two with a line', 'slice', -> { slice('slice') }],
+        ['Divide into Equal Lots', 'divide', 'Point at the road side, type how many lots, click', 'divide', -> { divide }],
+        ['Edit Lines', 'lines', 'Move the lines between lots, or the corners of a property line', 'lines', -> { edit_lines }],
+        nil,
+        ['Draw Ground', 'ground', 'Click the outline of the ground', 'ground', -> { run('sketch_shape', 'purpose' => 'new', 'shape' => 'line') }],
+        ['Edit Points', 'points', 'Raise, lower, add or delete points of the ground', 'points', -> { with('points', 'to shape') { run('edit_topo') } }],
+        ['Cut and Backfill', 'cut', 'Cut the ground with footings and other solids, and see the volumes', 'cut', -> { cut }],
+        nil,
+        ['Place Labels', 'label', 'Click a point, then click where its northing and easting go', 'label', -> { run('place_labels') }],
+        ['Inspect Coordinates', 'inspect', 'Read the northing, easting and elevation under the mouse', 'inspect', -> { run('inspect_points') }]
       ]
     end
 
-    # Pressed in while its tool runs, grey while it cannot be used.
-    def state_of(need)
-      tool = Tools::Slicer.active
-      return MF_CHECKED if tool && need == { 'slice' => 'slice', 'change' => 'lines' }[tool.mode]
-      need.nil? || tool || can?(need) ? MF_ENABLED : MF_GRAYED
+    TOOLS = { 'draw' => 'DrawLot', 'divide' => 'DivideLot', 'points' => 'EditPoints', 'label' => 'PlaceLabel', 'inspect' => 'InspectPoints', 'cut' => 'Cut' }.freeze
+
+    USES = { 'slice' => %w[line lots face], 'divide' => %w[line face], 'lines' => %w[lots line], 'points' => %w[ground], 'cut' => %w[ground] }.freeze
+    CROWD = 20_000 # with more than this in the model it is not counted
+
+    # Whether the model has something that a command can work on.
+    def useful?(icon)
+      uses = USES[icon]
+      uses.nil? || uses.any? { |k| here[k] } || uses.include?(kind)
+    rescue StandardError # never in the way of the toolbar
+      true
+    end
+
+    # What there is where the user is working: { 'line' => true, ... }. SketchUp asks
+    # many times a second, so it is kept until the model changes.
+    def here
+      model = Sketchup.active_model
+      return {} unless model
+      now = Time.now.to_f
+      # Looked at again after a while too, in case a change went unseen.
+      @here = nil if @here_of != model.object_id || (@here && now - @here_at > 5.0)
+      @here ||= begin
+        @here_of = model.object_id
+        @here_at = now
+        list = model.active_entities
+        list.size > CROWD ? Hash.new(true) : find_kinds(list)
+      end
+    end
+
+    def find_kinds(list)
+      found = list.each_with_object({}) do |e, all|
+        if e.is_a?(Sketchup::Face) then all['face'] ||= seen?(e)
+        elsif e.is_a?(Sketchup::Group)
+          k = Labels.label?(e) ? 'label' : kind_of(e)
+          all[k] ||= seen?(e) if k
+        end
+      end
+      found.merge('any' => list.size > 0)
+    end
+
+    def look_again
+      @here = nil
+    end
+
+    # Pressed in while its tool runs.
+    def state_of(need, icon = need)
+      return MF_GRAYED unless useful?(icon)
+      return MF_CHECKED if Guide.tool == 'Choose' && @asked == need # waiting for a click
+      slicer = Tools::Slicer.active
+      sketch = Tools::SketchTool.active
+      on = case need
+           when 'slice' then slicer && slicer.mode == 'slice'
+           when 'lines' then (slicer && slicer.mode == 'change') || Guide.tool == 'EditLine'
+           when 'ground' then sketch && sketch.purpose == 'new'
+           else Guide.tool && Guide.tool == TOOLS[need]
+           end
+      on ? MF_CHECKED : MF_ENABLED
     end
   end
 end

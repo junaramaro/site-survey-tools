@@ -17,7 +17,7 @@ module SiteSurveyTools
       end
 
       def resume(view)
-        Sketchup.status_text = 'Click footings, slabs or other solids to cut with. Click one again to take it away. Esc to finish.'
+        Guide.say 'Click footings, slabs or other solids to cut with. Click one again to take it away. Esc to finish.'
         view.invalidate
       end
 
@@ -73,6 +73,7 @@ module SiteSurveyTools
       end
 
       def draw(view)
+        Guide.draw(view)
         return unless @group.valid?
         view.line_width = 3
         found = linked.map { |pid| Voids.find(pid) }.compact
@@ -135,11 +136,11 @@ module SiteSurveyTools
 
       def update_status
         round = @shape != 'rectangle'
-        Sketchup.status_text = {
+        Guide.say({
           first: round ? 'Click the centre.' : 'Click the first corner.',
           second: round ? 'Click for the radius, or type it. Arrow keys or Shift lock the direction.' : 'Click the opposite corner, or type 20,15.',
           depth: 'Move down and click for the depth, or type it. Enter accepts. Type =9.5 for a bottom level.'
-        }[@stage]
+        }[@stage])
         Sketchup.vcb_label = { first: '', second: round ? 'Radius (m)' : 'Size (m)', depth: 'Depth (m)' }[@stage]
         Sketchup.vcb_value = @stage == :depth ? format('%.2f', depth) : ''
       end
@@ -351,6 +352,7 @@ module SiteSurveyTools
       end
 
       def draw(view)
+        Guide.draw(view)
         @ip.draw(view) if @stage != :depth && @ip.valid?
         return unless @a
         ring = @ring || outline

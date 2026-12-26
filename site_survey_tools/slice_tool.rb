@@ -109,10 +109,10 @@ module SiteSurveyTools
 
       def status
         if @mode == 'slice'
-          Sketchup.status_text = @first ? "Click where the slice ends. Esc to start again. #{KEYS_HINT}" : 'Click where the slice starts. Type a distance to measure along a side from its corner.'
+          Guide.say @first ? "Click where the slice ends. Esc to start again. #{KEYS_HINT}" : 'Click where the slice starts. Type a distance to measure along a side from its corner.'
           Sketchup.vcb_label = 'From corner (m)'
         else
-          Sketchup.status_text = 'Drag a line to move it, or its end to turn it. Delete removes it. Click a lot to type its area.'
+          Guide.say 'Drag a line to move it, or its end to turn it. Delete removes it. Click a lot to type its area.'
           Sketchup.vcb_label = @line ? 'Move by (m)' : 'Area (sq.m)'
           Sketchup.vcb_value = (@lot && @line.nil?) ? format('%.2f', @lots[@lot]['area']) : ''
         end
@@ -360,6 +360,18 @@ module SiteSurveyTools
         save(Slices.remove(@plan, index), 'Remove Division Line')
       end
 
+      def getMenu(menu)
+        { 'slice' => 'Slice', 'change' => 'Edit Lines' }.each do |key, title|
+          item = menu.add_item(title) { set(key, @all) }
+          menu.set_validation_proc(item) { @mode == key ? MF_CHECKED : MF_ENABLED }
+        end
+        menu.add_separator
+        all = menu.add_item('Cut Every Lot the Line Crosses') { set(@mode, !@all) }
+        menu.set_validation_proc(all) { @all ? MF_CHECKED : MF_ENABLED }
+        menu.add_item('Remove This Line') { attempt(@model.active_view) { remove_line } } if @mode == 'change' && @line
+        menu.add_item('Done') { @model.select_tool(nil) }
+      end
+
       def onUserText(text, view)
         attempt(view) do
           value = SurveyMath.number(text.to_s.strip.sub(/\s*(sq\.?\s*m|m2|m)\z/i, ''))
@@ -412,6 +424,7 @@ module SiteSurveyTools
       end
 
       def draw(view)
+        Guide.draw(view)
         return unless ready?
         slices = (@trial || @plan)['slices']
         slices.each_with_index do |s, i|

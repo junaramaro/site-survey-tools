@@ -15,7 +15,7 @@ module SiteSurveyTools
       PICKS = %w[pick_edges pick_line pick_face].freeze
 
       class << self
-        attr_accessor :active
+        include Running
       end
 
       attr_reader :sketch, :purpose, :shape, :source, :group
@@ -81,7 +81,7 @@ module SiteSurveyTools
       }.freeze
 
       def update_status
-        Sketchup.status_text = "#{HINTS[@shape]} Backspace: undo. Enter: finish. Esc: cancel. #{KEYS_HINT if lock_start}"
+        Guide.say "#{HINTS[@shape]} Backspace: undo. Enter: finish. Esc: cancel. #{KEYS_HINT if lock_start}"
         Sketchup.vcb_label = { 'line' => 'Length (m)', 'rectangle' => 'Size (m)', 'turned' => 'Length (m)' }[@shape] || 'Radius (m)'
         Sketchup.vcb_value = ''
       end
@@ -143,7 +143,10 @@ module SiteSurveyTools
       # A click near the first corner closes the outline.
       def closing(view)
         first = @sketch.points.first
-        return nil unless first && !@sketch.closed && @sketch.points.size > 2
+        # Two corners are enough for a curve back to the first one. The bend of an arc
+        # is not a corner.
+        least = %w[arc tangent].include?(@shape) ? 2 : 3
+        return nil if first.nil? || @sketch.closed || @sketch.points.size < least || (@shape == 'arc' && @sketch.clicks.size == 1)
         s = view.screen_coords(world(first))
         first.dup if yield(s.x.to_f, s.y.to_f) < PICK_PIXELS
       end
@@ -229,6 +232,7 @@ module SiteSurveyTools
         end
         lock_done
         tell
+        Dialog.sketch_done if @purpose == 'new' && @sketch.closed && !Dialog.open?
       end
 
       def onReturn(view)
@@ -258,6 +262,22 @@ module SiteSurveyTools
         @sketch.clicks.empty? ? @sketch.clear : @sketch.clicks.clear
         tell
         view.invalidate
+      end
+
+      TITLES = { 'line' => 'Straight Sides', 'rectangle' => 'Rectangle', 'polygon' => 'Polygon', 'circle' => 'Circle', 'arc' => 'Arc',
+                 'tangent' => 'Tangent Arc', 'curve' => 'Smooth Curve', 'pick_edges' => 'Pick Edges', 'pick_line' => 'Pick a Property Line',
+                 'pick_face' => 'Pick a Face' }.freeze
+
+      def getMenu(menu)
+        TITLES.each do |key, title|
+          item = menu.add_item(title) { change_shape(key, @sketch.settings) }
+          menu.set_validation_proc(item) { @shape == key ? MF_CHECKED : MF_ENABLED }
+        end
+        menu.add_separator
+        view = Sketchup.active_model.active_view
+        menu.add_item('Take Back the Last Step') { onKeyDown(8, 1, 0, view) } unless @sketch.points.empty?
+        menu.add_item('Finish') { onReturn(view) } if @sketch.points.size > 1
+        menu.add_item('Cancel') { Sketchup.active_model.select_tool(nil) }
       end
 
       # Typed sizes.
@@ -323,7 +343,7 @@ module SiteSurveyTools
         @sketch.clear if @sketch.closed # picking again starts a new outline
         case @shape
         when 'pick_line'
-          raise ArgumentError, 'That property line does not close' unless entity.get_attribute(Builder::DICT, 'closed')
+          raise ArgumentError, Builder::OPEN_LINE unless entity.get_attribute(Builder::DICT, 'closed')
           data = JSON.parse(entity.get_attribute(Builder::DICT, 'boundary'))
           corners = data['points'].map { |p| Geom::Point3d.new(*p).transform(tr) }
           mirrored = (tr.xaxis * tr.yaxis) % tr.zaxis < 0
@@ -343,6 +363,7 @@ module SiteSurveyTools
           @sketch.append(points, [0.0] * (closed ? points.size : points.size - 1), closed)
         end
         tell
+        Dialog.sketch_done if @purpose == 'new' && @sketch.closed && !Dialog.open?
       end
 
       # The line that was picked, if the outline is still just that.
@@ -381,6 +402,7 @@ module SiteSurveyTools
       end
 
       def draw(view)
+        Guide.draw(view)
         return if @group && !@group.valid?
         view.line_width = 3
         points = @sketch.points
@@ -460,8 +482,21 @@ module SiteSurveyTools
         read
       end
 
+      def stored
+        @group.get_attribute(Builder::DICT, 'topo')
+      end
+
+      def closed?
+        true
+      end
+
+      # Numbers of the sides.
+      def sides
+        (0...(closed? ? @corners.size : @corners.size - 1)).to_a
+      end
+
       def read
-        @text = @group.get_attribute(Builder::DICT, 'topo')
+        @text = stored
         @data = Builder.topo_data(@group)
         @heights = {}
         sketch = TopoEdit.sketch_of(@data)
@@ -470,13 +505,17 @@ module SiteSurveyTools
         @hover = @chosen = @drag = nil
       end
 
+      def tool_name
+        'edit_outline'
+      end
+
       def activate
-        Dialog.tool_changed('edit_outline')
+        Dialog.tool_changed(tool_name)
         resume(Sketchup.active_model.active_view)
       end
 
       def resume(view)
-        Sketchup.status_text = 'Drag a corner. Click the middle of a side to add one. Click a corner and press Delete to take it away. Arrow keys or Shift lock the direction. Esc to finish.'
+        Guide.say 'Drag a corner. Click the middle of a side to add one. Click a corner and press Delete to take it away. Arrow keys or Shift lock the direction. Esc to finish.'
         Sketchup.vcb_label = 'Move by E,N (m)'
         view.invalidate
       end
@@ -519,8 +558,8 @@ module SiteSurveyTools
       def lock_sides
         return [] unless @chosen
         n = @corners.size
-        sides = [[(@chosen + 1) % n, @chosen], [@chosen - 1, @chosen - 1]].reject { |_, side| @bulges[side].abs > 1e-9 }
-        sides.map { |i, _| [@corners[i], lock_start] }
+        near = [[(@chosen + 1) % n, @chosen], [@chosen - 1, (@chosen - 1) % n]].select { |_, side| sides.include?(side) && @bulges[side].abs < 1e-9 }
+        near.map { |i, _| [@corners[i], lock_start] }
       end
 
       def middle(i)
@@ -534,8 +573,8 @@ module SiteSurveyTools
         near = ->(p) { s = view.screen_coords(world(p)); Math.hypot(s.x - x, s.y - y) }
         i = @corners.each_index.min_by { |k| near.call(@corners[k]) }
         return [:corner, i] if near.call(@corners[i]) < PICK_PIXELS
-        i = @corners.each_index.min_by { |k| near.call(middle(k)) }
-        near.call(middle(i)) < PICK_PIXELS ? [:side, i] : nil
+        i = sides.min_by { |k| near.call(middle(k)) }
+        i && near.call(middle(i)) < PICK_PIXELS ? [:side, i] : nil
       end
 
       # Position on the level plane through a corner.
@@ -553,7 +592,7 @@ module SiteSurveyTools
       def onMouseMove(flags, x, y, view)
         return view.model.select_tool(nil) unless @group.valid?
         lock_seen(flags, x, y)
-        read if @group.get_attribute(Builder::DICT, 'topo') != @text # after Undo
+        read if stored != @text # after Undo
         if @drag
           p = on_plane(view, x, y, @start)
           @corners[@drag] = steer(view, p, true) if p
@@ -614,13 +653,13 @@ module SiteSurveyTools
 
       def onKeyDown(key, repeat, _flags, view)
         return lock_key(key, repeat, view) unless [46, 8].include?(key) && @chosen # Delete, Backspace
-        if @corners.size < 4
-          Dialog.tell('The outline needs at least 3 corners')
+        if @corners.size <= (closed? ? 3 : 2)
+          Dialog.tell(closed? ? 'The outline needs at least 3 corners' : 'A line needs at least 2 corners')
         else
           # The sides on both sides of the corner become one straight side.
           i = @chosen
           @corners.delete_at(i)
-          @bulges[i - 1] = 0.0
+          @bulges[i - 1] = 0.0 if closed? || i > 0
           @bulges.delete_at(i)
           @chosen = nil
           apply(view)
@@ -661,18 +700,71 @@ module SiteSurveyTools
       end
 
       def draw(view)
+        Guide.draw(view)
         return unless @group.valid?
-        line = SurveyMath.outline(@corners, @bulges, true).map { |p| world(p) }
+        line = SurveyMath.outline(@corners, @bulges, closed?).map { |p| world(p) }
         view.line_width = 3
         view.drawing_color = 'blue'
-        view.draw(GL_LINE_STRIP, line + [line[0]])
-        view.draw_points(@corners.each_index.map { |i| world(middle(i)) }, 6, 1, 'gray')
+        view.draw(GL_LINE_STRIP, closed? ? line + [line[0]] : line)
+        view.draw_points(sides.map { |i| world(middle(i)) }, 6, 1, 'gray')
         view.draw_points(@corners.map { |p| world(p) }, 10, 2, 'blue')
         view.draw_points([world(@corners[@chosen])], 13, 2, 'red') if @chosen
         draw_lock(view)
         return unless @hover
         spot = @hover[0] == :corner ? @corners[@hover[1]] : middle(@hover[1])
         view.draw_points([world(spot)], 13, 2, 'orange') if spot
+      end
+    end
+
+    # The same for a property line, open or closed.
+    class EditLine < EditOutline
+      def stored
+        [@group.get_attribute(Builder::DICT, 'boundary'), @group.get_attribute(Builder::DICT, 'closed')]
+      end
+
+      def closed?
+        @text[1] == true
+      end
+
+      def tool_name
+        'edit_line'
+      end
+
+      def read
+        @text = stored
+        data = JSON.parse(@text[0])
+        @level = data['points'][0][2] / Builder::M
+        @corners = data['points'].map { |p| [p[0] / Builder::M, p[1] / Builder::M] }
+        @bulges = @corners.each_index.map { |i| (data['bulges'][i] || 0.0).to_f }
+        @hover = @chosen = @drag = nil
+      end
+
+      def height(_p)
+        @level
+      end
+
+      # The two sides that change, with the lengths they get.
+      def draw(view)
+        super
+        return unless @group.valid? && @chosen
+        around = [@chosen, closed? ? (@chosen - 1) % @corners.size : @chosen - 1] & sides
+        around.each do |i|
+          a, b = [i, (i + 1) % @corners.size].map { |k| world(@corners[k]) }
+          text = format('%.2f m', a.distance(b).to_f / Builder::M)
+          view.draw_text(view.screen_coords(world(middle(i))), text, Tools.text_style('red', 12, true))
+        end
+      end
+
+      def apply(view)
+        chosen = @chosen && @corners[@chosen].dup
+        Actions.move_corners(@group, @corners, @bulges, closed?, @level)
+        read
+        @chosen = chosen && @corners.index { |p| SurveyMath.distance(p, chosen) < 1e-6 }
+      rescue ArgumentError => e
+        read
+        Dialog.tell(e.message)
+      ensure
+        view.invalidate
       end
     end
 
@@ -692,7 +784,7 @@ module SiteSurveyTools
       end
 
       def resume(view)
-        Sketchup.status_text = @first ? "Click where the slope ends. #{KEYS_HINT}" : 'Click where the slope starts.'
+        Guide.say @first ? "Click where the slope ends. #{KEYS_HINT}" : 'Click where the slope starts.'
         view.invalidate
       end
 
@@ -759,6 +851,7 @@ module SiteSurveyTools
       end
 
       def draw(view)
+        Guide.draw(view)
         @ip.draw(view) if @ip.valid?
         return unless @first && @at
         draw_lock(view)
@@ -783,7 +876,7 @@ module SiteSurveyTools
       end
 
       def resume(view)
-        Sketchup.status_text = 'Click a face or an edge, such as the underside of a slab. The ground follows it. Esc to finish.'
+        Guide.say 'Click a face or an edge, such as the underside of a slab. The ground follows it. Esc to finish.'
         view.invalidate
       end
 
@@ -836,6 +929,7 @@ module SiteSurveyTools
       end
 
       def draw(view)
+        Guide.draw(view)
         draw_hover(view) if @hover && @hover[0].valid?
       end
     end

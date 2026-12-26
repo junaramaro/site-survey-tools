@@ -246,6 +246,31 @@ module SiteSurveyTools
       { 'points' => points, 'bulges' => bulges, 'tie' => tie }
     end
 
+    # The sides of a line as rows of the table. exact: with all decimals, in units of
+    # factor metres.
+    def rows_of(points, bulges, closed, factor = 1.0, exact = false)
+      (0...(closed ? points.size : points.size - 1)).map do |i|
+        a = points[i]
+        b = points[(i + 1) % points.size]
+        bulge = bulges[i] || 0.0
+        number = ->(v) { format(exact ? '%.10f' : '%.3f', v / factor) }
+        row = { 'type' => 'line', 'bearing' => exact ? format('%.10f', azimuth(a, b)) : format_bearing(azimuth(a, b)), 'distance' => number.call(distance(a, b)) }
+        next row if bulge.abs < 1e-9
+        # The chord tells an arc only up to half a circle.
+        wide = bulge.abs > 0.95
+        row['distance'] = number.call(segment_length(a, b, bulge)) if wide
+        row.merge('type' => 'curve', 'radius' => number.call(arc_radius(a, b, bulge)), 'side' => bulge > 0 ? 'L' : 'R', 'measure' => wide ? 'arc' : 'chord')
+      end
+    end
+
+    # The straight side that would close an open line: [bearing, length], or nil when
+    # there is nothing to close.
+    def missing_side(points)
+      gap = distance(points.last, points.first)
+      return nil if points.size < 3 || gap < 0.001
+      [format_bearing(azimuth(points.last, points.first)), gap]
+    end
+
     # Closes a traverse. The last point is expected to return to the first.
     # Returns { points (without the repeated end), bulges, closed, misclosure, precision }.
     # A gap larger than 1/100 of the perimeter is treated as an open line.

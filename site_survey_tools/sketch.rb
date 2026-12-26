@@ -9,7 +9,7 @@ module SiteSurveyTools
                'arc' => 3, 'centre_arc' => 3, 'tangent' => 1, 'fillet' => 1, 'curve' => nil }.freeze
     WHOLE = %w[rectangle turned polygon circle ellipse].freeze # closed by themselves
 
-    attr_reader :points, :bulges, :closed, :clicks, :shape
+    attr_reader :points, :bulges, :closed, :clicks, :shape, :steps
     attr_accessor :settings
 
     # settings: 'sides', 'across' ('corner' or 'side'), 'radius' (for fillets)

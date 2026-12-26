@@ -78,6 +78,8 @@ module SiteSurveyTools
         lines << "Shown as: #{Builder.area_text(area, units)}" if %w[ft2 acre m2_ft2].include?(units)
       else
         lines << 'Open line (does not close, so no area)'
+        side = SurveyMath.missing_side(b['points'])
+        lines << "Missing to close it: #{side[0]}, #{format('%.3f', side[1])} m" if side
       end
       if b['misclosure']
         lines << "Closure error: #{format('%.4f', b['misclosure'])} m"
@@ -88,7 +90,174 @@ module SiteSurveyTools
     end
 
     def check_boundary(p)
-      { 'message' => boundaries(p).map { |b| describe(b, p['area_as']) }.join("\n\n") }
+      list = boundaries(p)
+      { 'message' => list.map { |b| describe(b, p['area_as']) }.join("\n\n") }.merge(missing_row(p, list))
+    end
+
+    # For the table: the row that is missing, in the units of the table.
+    def missing_row(p, list)
+      open = p['source'] == 'table' && !list[0]['closed']
+      side = open && SurveyMath.missing_side(list[0]['points'])
+      { 'missing' => side ? { 'bearing' => side[0], 'distance' => format('%.3f', side[1] / SurveyMath.unit_factor(p['units'])) } : nil }
+    end
+
+    MOST_ROWS = 200 # more sides than this are better edited in the model
+
+    # The sides of the selected property line, for the table; nil unless there is one.
+    def sides_state
+      lines = numbered_lines
+      return nil unless lines.size == 1
+      line = lines[0]
+      points, bulges = shape_of(line)
+      closed = line.get_attribute(Builder::DICT, 'closed') == true
+      count = closed ? points.size : points.size - 1
+      { 'pid' => line.persistent_id, 'name' => line.name, 'closed' => closed, 'count' => count,
+        'area' => closed ? SurveyMath.signed_area(points, bulges).abs : nil,
+        'rows' => count > MOST_ROWS ? nil : SurveyMath.rows_of(points, bulges, closed) }
+    end
+
+    def shape_of(line)
+      Builder.real_shape(JSON.parse(line.get_attribute(Builder::DICT, 'boundary')), Builder.world_of(line))
+    end
+
+    # What was typed over the sides of the selected line. Rows that were not touched have
+    # 'keep', their number, and stay exactly as they are. When the sides do not meet, the
+    # person chooses: 'last', 'spread' or 'open'.
+    def update_line(p)
+      line = numbered_lines.find { |g| g.persistent_id == p['pid'] }
+      raise ArgumentError, 'That property line is not selected any more. Select it again.' unless line && numbered_lines.size == 1
+      points, bulges = shape_of(line)
+      was = line.get_attribute(Builder::DICT, 'closed') == true
+      typed = SurveyMath.traverse(kept_rows(p, points, bulges, was), points[0], SurveyMath.unit_factor(p['units']))
+      made = met(typed['points'], typed['bulges'], was, p['how'])
+      return made if made['unmet']
+      text = describe(made, Looks.of(line)['area_as'])
+      return { 'message' => text, 'unmet' => nil } if p['check']
+      place_line(line, made, 'Edit Property Line')
+      { 'message' => "Changed.\n\n#{text}", 'unmet' => nil, 'context' => context }
+    end
+
+    def kept_rows(p, points, bulges, closed)
+      exact = SurveyMath.rows_of(points, bulges, closed, SurveyMath.unit_factor(p['units']), true)
+      rows = (p['courses'] || []).reject { |c| c['bearing'].to_s.strip.empty? && c['distance'].to_s.strip.empty? && c['keep'].nil? }
+      raise ArgumentError, 'All sides are taken away. Use Put back, or delete the line in the model.' if rows.empty?
+      raise ArgumentError, 'A tie belongs to a new line. Choose Line or Curve here.' if rows.any? { |c| c['type'] == 'tie' }
+      rows.map { |c| c['keep'].is_a?(Integer) && exact[c['keep']] || c }
+    end
+
+    MEETS = 0.005 # metres; bearings are typed in whole seconds
+
+    def met(points, bulges, was, how)
+      side = SurveyMath.missing_side(points)
+      gap = SurveyMath.distance(points.first, points.last)
+      if points.size > 2 && gap < MEETS
+        made = { 'points' => points[0...-1], 'bulges' => bulges, 'closed' => true }
+      elsif !was || how == 'open'
+        made = { 'points' => points, 'bulges' => bulges + [0.0], 'closed' => false }
+      elsif how == 'spread'
+        made = SurveyMath.close_traverse(points, bulges, true)
+      elsif how == 'last' && points.size > 3
+        made = { 'points' => points[0...-1], 'bulges' => bulges, 'closed' => true }
+      else
+        far = gap > SurveyMath.perimeter(points, bulges, false) / 100.0
+        return { 'unmet' => { 'gap' => format('%.3f', gap), 'bearing' => side ? side[0] : '', 'spread' => !far, 'last' => points.size > 3 },
+                 'warn' => true, 'message' => "Not changed yet: the last side ends #{format('%.3f', gap)} m away from corner 1. Choose how to close the lot." }
+      end
+      sound(made)
+    end
+
+    # Refuses what cannot be a property line.
+    def sound(made)
+      shape = Sketch.new
+      shape.append(made['points'].map(&:dup), made['bulges'].first(made['closed'] ? made['points'].size : made['points'].size - 1), made['closed'])
+      raise ArgumentError, 'Not changed: the sides would cross each other' unless shape.crossings.empty?
+      raise ArgumentError, 'Not changed: these corners enclose nothing' if made['closed'] && SurveyMath.signed_area(made['points'], made['bulges']).abs < 0.01
+      made
+    end
+
+    # made: in survey metres, where the line is in the model.
+    def place_line(line, made, title)
+      place = Builder.world_of(line)
+      back = place.inverse
+      height = JSON.parse(line.get_attribute(Builder::DICT, 'boundary'))['points'][0]
+      z = Geom::Point3d.new(*height).transform(place).z
+      points = made['points'].map do |q|
+        at = Builder.to_model(q[0], q[1])
+        Geom::Point3d.new(at.x, at.y, z).transform(back).to_a.map(&:to_f)
+      end
+      flipped = (place.xaxis * place.yaxis) % place.zaxis < 0
+      Builder.operation(title) { Builder.close_line(line, points, flipped ? made['bulges'].map { |b| -b } : made['bulges'], made['closed']) }
+      select_only([line])
+    end
+
+    # For dragging corners in the model.
+    def edit_line(_p)
+      lines = require_numbered
+      raise ArgumentError, 'Select one property line at a time to edit its corners' unless lines.size == 1
+      Sketchup.active_model.select_tool(Tools::EditLine.new(lines[0]))
+      { 'quiet' => true }
+    end
+
+    # Corners in metres within the group of the line, from the tool that drags them.
+    def move_corners(line, corners, bulges, closed, level)
+      sound('points' => corners, 'bulges' => bulges, 'closed' => closed)
+      points = corners.map { |q| [q[0] * Builder::M, q[1] * Builder::M, level * Builder::M] }
+      Builder.operation('Move Corner') { Builder.close_line(line, points, bulges, closed) }
+    end
+
+    def deselect(_p)
+      Sketchup.active_model.selection.clear
+      { 'quiet' => true, 'context' => context }
+    end
+
+    # Closes the selected open property lines with a straight side.
+    def close_line(_p)
+      lines = require_numbered.reject { |g| g.get_attribute(Builder::DICT, 'closed') }
+      raise ArgumentError, 'That property line is closed already' if lines.empty?
+      made = lines.map { |line| closing(line) }
+      Builder.operation('Close the Lot') do
+        lines.zip(made).each { |line, (points, bulges, _)| Builder.close_line(line, points, bulges) }
+      end
+      sides = made.map(&:last).compact
+      told = sides.map { |bearing, long| "#{bearing}, #{format('%.3f', long)} m" }.join('; ')
+      { 'message' => (sides.empty? ? 'Closed: its ends were at the same place.' : "Closed with a straight side: #{told}. If your survey has another side there, press Undo and add that one instead."),
+        'context' => context }
+    end
+
+    # For drawing the missing sides by hand; shape 'arc' for one curve between the ends.
+    def draw_missing(p)
+      lines = require_numbered.reject { |g| g.get_attribute(Builder::DICT, 'closed') }
+      raise ArgumentError, lines.empty? ? 'That property line is closed already' : 'Select one property line at a time to draw its missing side' unless lines.size == 1
+      Sketchup.active_model.select_tool(Tools::CompleteLot.new(lines[0], p['shape'] == 'arc' ? 'arc' : 'line'))
+      { 'quiet' => true }
+    end
+
+    # Puts the drawn sides into the property line, in one undo step.
+    def complete(line, points, bulges, closed)
+      Builder.operation(closed ? 'Close the Lot' : 'Extend Property Line') { Builder.close_line(line, points, bulges, closed) }
+      select_only([line])
+      area = line.get_attribute(Builder::DICT, 'area_m2')
+      Dialog.tell(area ? format('Lot closed: %.2f sq.m.', area) : 'Sides added. The line is still open.')
+    end
+
+    # Corners and curves of an open line once it is closed, and the side that is added.
+    def closing(line)
+      data = JSON.parse(line.get_attribute(Builder::DICT, 'boundary'))
+      points = data['points']
+      raise ArgumentError, 'A line with one side cannot be closed. Draw at least two sides.' if points.size < 3
+      flat = points.map { |p| Builder.to_survey(Geom::Point3d.new(*p))[0, 2] }
+      side = SurveyMath.missing_side(flat)
+      unless side
+        points = points[0...-1]
+        flat = flat[0...-1]
+      end
+      bulges = data['bulges'].first(data['points'].size - 1)
+      bulges += [0.0] if side
+      shape = Sketch.new
+      shape.append(flat, bulges, true)
+      raise ArgumentError, 'A straight side between the ends would cross another side. Move or check the corners first.' unless shape.crossings.empty?
+      raise ArgumentError, 'These corners lie on one line, so there is no lot to close' if SurveyMath.signed_area(flat, bulges).abs < 0.01
+      [points, bulges, side]
     end
 
     def create_boundary(p)
@@ -107,6 +276,39 @@ module SiteSurveyTools
       shown << list.last if list.size > 5 && list.last['note']
       { 'message' => "Created #{groups.size} property line(s).\n\n" +
                      (shown.map { |b| describe(b, p['area_as']) } + [Builder.far_note(groups.first)]).compact.join("\n\n") }
+    end
+
+    # A property line that was drawn in the model. points: as they are there.
+    def draw_line(points, bulges, closed)
+      line = nil
+      Builder.operation('Draw Lot') do
+        height = Builder.elevation_of(points[0].z)
+        Builder.ensure_origin([0.0, 0.0], true)
+        line = Builder.property_line({ 'points' => points.map { |p| Builder.to_survey(p)[0, 2] }, 'bulges' => bulges, 'tie' => [],
+                                       'closed' => closed, 'in_place' => true }, { 'elevation' => height.to_s })
+      end
+      select_only([line])
+      line
+    end
+
+    # --- commands that start in the drawing
+
+    # From the first page of the window: the same as the buttons of the toolbar.
+    def start(p)
+      found = Quick.commands.compact.find { |c| c[1] == p['what'] }
+      raise ArgumentError, "There is no command called #{p['what']}" unless found
+      found[4].call
+      { 'quiet' => true }
+    end
+
+    def draw_lot(_p)
+      Sketchup.active_model.select_tool(Tools::DrawLot.new)
+      { 'quiet' => true }
+    end
+
+    def divide_lot(_p)
+      Sketchup.active_model.select_tool(Tools::DivideLot.new)
+      { 'quiet' => true }
     end
 
     # The selected property lines, whose corners can be numbered. Lots have none.
@@ -658,7 +860,8 @@ module SiteSurveyTools
 
     def about_text
       doctor = Voids.doctor? ? 'found' : 'not installed'
-      ["Site Survey Tools #{VERSION}", 'by JNR Site Survey Tools', '',
+      waiting = Update.waiting
+      ["Site Survey Tools #{VERSION}", 'by JNR Site Survey Tools', *(waiting && "Version #{waiting} is installed. Restart SketchUp to use it."), '',
        "SketchUp #{Sketchup.version}", "Ruby #{RUBY_VERSION}", "Solid Doctor: #{doctor}"].join("\n")
     end
 
@@ -1236,7 +1439,8 @@ module SiteSurveyTools
       face = picked.grep(Sketchup::Face).first
       topo = kind.call('toposolid')
       info = { 'detail' => Detail.state, 'styled' => { 'lines' => Looks.with_lots(picked).count { |e| Looks.line?(e) }, 'contours' => picked.map { |e| Looks.contours(e) }.compact.uniq.size },
-               'numbered' => numbered_state, 'label' => label_state, 'kind' => nil, 'edges' => Builder.boundary_edges.size, 'outline' => outline_state,
+               'numbered' => numbered_state, 'sides' => sides_state, 'here' => Quick.here,
+               'picked' => picked.size, 'guides' => picked.count { |e| e.is_a?(Sketchup::ConstructionPoint) }, 'label' => label_state, 'kind' => nil, 'edges' => Builder.boundary_edges.size, 'outline' => outline_state,
                'labels' => groups.count { |g| Labels.label?(g) }, 'clip' => !(line || face).nil?,
                'solids' => picked.count { |e| Voids.candidate?(e) }, 'pid' => picked.size == 1 && Voids.container?(picked[0]) ? picked[0].persistent_id : nil }
       box = groups.find { |g| Builder.subdivision_box(g) }
@@ -1244,7 +1448,7 @@ module SiteSurveyTools
       if box || lot
         info.merge(subdivision_state(box ? Builder.subdivision_in(box) : Builder.subdivision))
       elsif topo && !lot
-        info.merge('kind' => 'toposolid', 'name' => topo.name, 'follows' => Follow.name_of(topo))
+        info.merge('kind' => 'toposolid', 'name' => topo.name, 'follows' => Follow.name_of(topo), 'reshaped' => TopoEdit.reshaped?(Builder.topo_data(topo)))
       elsif line && !line.get_attribute(Builder::DICT, 'closed')
         info.merge('kind' => 'open_line', 'clip' => false)
       elsif line || face
@@ -1272,6 +1476,7 @@ module SiteSurveyTools
       lines = numbered_lines
       return nil if lines.empty?
       { 'count' => lines.size, 'closed' => lines.any? { |g| g.get_attribute(Builder::DICT, 'closed') },
+        'open' => lines.any? { |g| !g.get_attribute(Builder::DICT, 'closed') },
         'changed' => lines.any? { |g| g.get_attribute(Builder::DICT, 'numbered_first') } }
     end
 

@@ -6,14 +6,14 @@ require 'json'
 
 module SiteSurveyTools
   module Dialog
-    ALLOWED = %w[check_boundary create_boundary load_courses pick_corner reverse_corners reset_corners create_topo set_detail
+    ALLOWED = %w[check_boundary create_boundary load_courses pick_corner reverse_corners reset_corners close_line draw_missing update_line edit_line deselect create_topo set_detail
                  slice_start set_lot set_rest set_ground remove_slice slice_options set_labels
                  check_auto create_auto pick_direction remove_subdivision finish_tool edit_topo reset_topo
                  tool_options apply_point add_point set_placing
                  get_coordinates pick_reference set_north pick_north north_scenes show_north set_reference save_origin reset_origin
                  inspect_points place_labels save_label_type new_label_type
                  delete_label_type assign_label_type update_labels labels_one_size labels_near text_settings
-                 sketch_shape sketch_edit sketch_finish slope_ground support_ground edit_outline unlink_topo about help looks_get looks_save looks_duplicate looks_rename looks_delete looks_use looks_apply looks_colors scale_from_view set_scale match_color
+                 sketch_shape sketch_edit sketch_finish slope_ground support_ground edit_outline unlink_topo about help start draw_lot divide_lot looks_get looks_save looks_duplicate looks_rename looks_delete looks_use looks_apply looks_colors scale_from_view set_scale match_color
                  cut_info cut_add cut_copies cut_unlisted cut_pick cut_draw cut_set cut_remove cut_update
                  cut_mark cut_show cut_swell cut_select open_doctor].freeze
 
@@ -52,7 +52,7 @@ module SiteSurveyTools
       @dialog.set_file(File.join(PATH, 'dialog.html'))
 
       @dialog.add_action_callback('ready') do |_|
-        @dialog.execute_script("setVersion(#{VERSION.to_json})")
+        version_changed
         @dialog.execute_script("setFonts(#{Looks.fonts.to_json})")
         @dialog.execute_script("showTab(#{@tab.to_json})")
         start_watching
@@ -100,6 +100,11 @@ module SiteSurveyTools
       end
     end
 
+    # The version that runs, and one that waits for SketchUp to be restarted.
+    def version_changed
+      @dialog.execute_script("setVersion(#{VERSION.to_json}, #{Update.waiting.to_json})") if open?
+    end
+
     def send_context
       return unless @dialog && @dialog.visible?
       info = begin
@@ -112,6 +117,7 @@ module SiteSurveyTools
 
     # name: the running tool, or nil when it ends. mode: its variant, if any.
     def tool_changed(name, mode = nil)
+      Guide.running(name)
       return unless @dialog && @dialog.visible?
       @dialog.execute_script("setTool(#{JSON.generate({ 'name' => name, 'mode' => mode })})")
     end
@@ -134,8 +140,9 @@ module SiteSurveyTools
 
     # Enter was pressed in the model: the dialog finishes with its own values.
     def sketch_done
-      return unless @dialog && @dialog.visible?
-      @dialog.execute_script('finishSketch()')
+      return @dialog.execute_script('finishSketch()') if open?
+      tool = Tools::SketchTool.active
+      Quick.run('sketch_finish', {}) if tool && tool.purpose == 'new'
     end
 
     # A problem found by a tool: in the dialog if it is open.
@@ -246,32 +253,43 @@ module SiteSurveyTools
                             'Set, inspect and label the northing and easting of points')
 
       menu = UI.menu('Extensions').add_submenu('Site Survey Tools')
+      # What is drawn in the model first, and the window with everything else after it.
+      quick = Quick.commands.map do |title, icon, tip, need, block|
+        next menu.add_separator && nil unless title
+        cmd = command(title, nil, icon, tip) { block.call }
+        cmd.set_validation_proc { Quick.state_of(need, icon) }
+        menu.add_item(cmd)
+        cmd
+      end
+      menu.add_item('Edit Ground Outline') { Quick.with('outline', 'to change the outline of') { Quick.run('edit_outline') } }
+      menu.add_separator
       menu.add_item(property)
       menu.add_item(subdivide)
       menu.add_item(topo)
       menu.add_item(coordinates)
-      menu.add_separator
-      quick = Quick.commands.map do |title, icon, tip, need, block|
-        cmd = command(title, nil, icon, tip) { block.call }
-        cmd.set_validation_proc { Quick.state_of(need) }
-        menu.add_item(cmd)
-        cmd
-      end
-      menu.add_item('Edit Toposolid Outline') { Quick.run('edit_outline') }
 
       menu.add_separator
       menu.add_item('Style Settings') { Dialog.show('style') }
+      menu.add_item('Start Here') { Dialog.show('home') }
+      hints = menu.add_item('Show Hints in the Drawing') { Guide.on = !Guide.on? }
+      menu.set_validation_proc(hints) { Guide.on? ? MF_CHECKED : MF_ENABLED }
       menu.add_item('Help') { Dialog.help }
+      menu.add_item('Update from File...') { Update.start }
       menu.add_item('About Site Survey Tools') { UI.messagebox(Actions.about_text) }
 
       toolbar = UI::Toolbar.new('Site Survey Tools')
+      quick.each { |cmd| cmd ? toolbar.add_item(cmd) : toolbar.add_separator }
+      toolbar.add_separator
       toolbar.add_item(property)
       toolbar.add_item(subdivide)
       toolbar.add_item(topo)
       toolbar.add_item(coordinates)
-      toolbar.add_separator
-      quick.each { |cmd| toolbar.add_item(cmd) }
       toolbar.restore
+      # The very first time, somebody may not know where to begin.
+      unless Sketchup.read_default('SiteSurveyTools', 'welcomed', false)
+        Sketchup.write_default('SiteSurveyTools', 'welcomed', true)
+        UI.start_timer(1.5, false) { Dialog.show('home') }
+      end
 
       UI.add_context_menu_handler { |context| Quick.fill(context) }
 

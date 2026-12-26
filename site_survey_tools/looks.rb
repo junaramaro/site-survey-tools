@@ -14,16 +14,18 @@ module SiteSurveyTools
       'text_style' => 'auto', 'paper_height' => '2', # see TEXTS
       # The name and the area: 'same' as the bearings, or a text of their own.
       'name_style' => 'same', 'name_paper' => '2', 'name_font' => 'Arial', 'name_bold' => false, 'name_color' => '#1e1e1e',
+      # Which way texts run: 'along' their line or 'level'; the name 'level' or along the longest 'side'.
+      'bearing_turn' => 'along', 'name_turn' => 'level',
       'text_tag' => 'Survey - Labels', 'bearings' => true, 'corners' => true, 'lot_corners' => false, 'caption' => '', 'area' => true, 'area_as' => 'auto',
       'minor_color' => '#785a32', 'major_color' => '#3c230a', 'contour_type' => 'Solid Basic',
       'contour_tag' => 'Survey - Contours', 'contour_text' => true
     }.freeze
     # How high a text is. auto: as high as its side or lot allows. paper: in mm on paper, at
-    # the drawing scale of the model. flat: in metres of the model. Bearings always run along
-    # their lines. The name can also be a text of SketchUp ('screen'), which has one size at
+    # the drawing scale of the model. flat: in metres of the model. The name can also be a text of SketchUp ('screen'), which has one size at
     # any zoom but is always level, or be the 'same' as the bearings.
     TEXTS = %w[auto paper flat].freeze
     NAMES = (TEXTS + %w[screen same]).freeze
+    TURNS = { 'bearing_turn' => %w[along level], 'name_turn' => %w[level side] }.freeze
     COLORS = %w[line_color text_color name_color minor_color major_color].freeze
     TAGS = %w[line_tag text_tag contour_tag].freeze
     TYPES = %w[line_type contour_type].freeze
@@ -189,7 +191,7 @@ module SiteSurveyTools
     end
 
     def check_paper(look)
-      { 'text_style' => TEXTS, 'name_style' => NAMES }.each do |k, known|
+      { 'text_style' => TEXTS, 'name_style' => NAMES }.merge(TURNS).each do |k, known|
         raise ArgumentError, "Unknown text: #{look[k]}" unless known.include?(look[k])
       end
       raise ArgumentError, 'Enter a font name' if look['name_font'].to_s.strip.empty?
@@ -364,6 +366,8 @@ module SiteSurveyTools
     def redraw_line(group, look)
       data = JSON.parse(group.get_attribute(Builder::DICT, 'boundary'))
       corners = data['points'].map { |p| Builder.to_survey(Geom::Point3d.new(*p)) }
+      place = Builder.world_of(group)
+      real, bends = Builder.real_shape(data, place)
       lot = !Builder.lot_data(group).nil?
       # Lines from a monument are kept as they are.
       ties = group.entities.grep(Sketchup::ConstructionLine).map { |c| [c.start, c.end] }.select(&:all?)
@@ -371,7 +375,7 @@ module SiteSurveyTools
         { 'points' => corners.map { |p| p[0, 2] }, 'bulges' => data['bulges'], 'tie' => [], 'in_place' => true,
           'closed' => group.get_attribute(Builder::DICT, 'closed') },
         { 'group' => group, 'name' => group.name, 'elevation' => corners.first[2], 'look' => look, 'retag' => true,
-          'labels_inside' => lot, 'title' => lot ? group.name.upcase : nil }
+          'labels_inside' => lot, 'title' => lot ? group.name.upcase : nil, 'real' => { 'points' => real, 'bulges' => bends }, 'turned' => Builder.turn_of(place) }
       )
       ties.each do |a, b|
         line = group.entities.add_cline(a, b)

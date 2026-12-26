@@ -4,6 +4,19 @@
 # Interactive viewport tools. Heights shown and typed are in metres.
 module SiteSurveyTools
   module Tools
+    # For the class of a tool: the one in use, so that the window can talk to it.
+    module Running
+      # One that was left in another model does not count.
+      def active
+        @active if @active_in == Sketchup.active_model
+      end
+
+      def active=(tool)
+        @active = tool
+        @active_in = tool && Sketchup.active_model
+      end
+    end
+
     PICK_PIXELS = 12
 
     # Text size options. SketchUp 2025 replaced the platform-dependent :size.
@@ -66,7 +79,7 @@ module SiteSurveyTools
       end
 
       def update_status
-        Sketchup.status_text = "Click to place points (#{@points.size}). Type a height in metres for " \
+        Guide.say "Click to place points (#{@points.size}). Type a height in metres for " \
                                'the last point. Enter: create the toposolid. Esc: remove last point.'
         Sketchup.vcb_label = 'Height (m)'
         Sketchup.vcb_value = format('%.3f', @elevation)
@@ -143,6 +156,7 @@ module SiteSurveyTools
       end
 
       def draw(view)
+        Guide.draw(view)
         @ip.draw(view) if @ip.valid?
         return if @points.empty?
         view.draw_points(@points, 10, 2, 'red')
@@ -165,7 +179,7 @@ module SiteSurveyTools
       PLACING = { 'by' => 'ground', 'offset' => 0.0, 'level' => nil, 'base' => 'set', 'own' => nil }.freeze
 
       class << self
-        attr_accessor :active # the tool in use, so the dialog can talk to it
+        include Running
 
         # Kept while working on the same ground. Another one starts afresh, so that an
         # elevation is not carried over by accident.
@@ -240,7 +254,7 @@ module SiteSurveyTools
           'delete' => 'Click an inside point to delete it.'
         }[@mode]
         soft = @radius > 0 ? " Soft radius #{@radius} m." : ''
-        Sketchup.status_text = "#{hint}#{soft} Right-click for options."
+        Guide.say "#{hint}#{soft} Right-click for options."
         Sketchup.vcb_label = 'Elevation (m)'
         Sketchup.vcb_value = selection_elevation.to_s
       end
@@ -586,7 +600,7 @@ module SiteSurveyTools
             there = nearest(view, x, y)
             if there
               select(there)
-              Sketchup.status_text = 'There is already a point here. It is selected: type its height.'
+              Guide.say 'There is already a point here. It is selected: type its height.'
             else
               add_at(aim(view, x, y))
               @aim = nil
@@ -724,6 +738,7 @@ module SiteSurveyTools
       # --- drawing -------------------------------------------------------------
 
       def draw(view)
+        Guide.draw(view)
         return unless @group.valid?
         points = world_points
         view.draw_points(points, 7, 2, 'black')
@@ -947,6 +962,7 @@ module SiteSurveyTools
       end
 
       def draw(view)
+        Guide.draw(view)
         view.line_width = 5
         view.drawing_color = 'orange'
         view.draw(GL_LINES, @line) if @line
@@ -988,7 +1004,7 @@ module SiteSurveyTools
       end
 
       def update_status
-        Sketchup.status_text = hint
+        Guide.say hint
       end
 
       def onMouseMove(_flags, x, y, view)
@@ -1014,6 +1030,7 @@ module SiteSurveyTools
       end
 
       def draw(view)
+        Guide.draw(view)
         @ip.draw(view) if @ip.valid?
       end
 
@@ -1048,6 +1065,7 @@ module SiteSurveyTools
       end
 
       def draw(view)
+        Guide.draw(view)
         super
         draw_reading(view, @picked, 'red') if @picked
       end
@@ -1080,6 +1098,7 @@ module SiteSurveyTools
       end
 
       def draw(view)
+        Guide.draw(view)
         super
         @kept.each { |p| draw_reading(view, p, 'blue') }
         draw_reading(view, @ip.position, 'black') if @ip.valid?
@@ -1210,6 +1229,7 @@ module SiteSurveyTools
       end
 
       def draw(view)
+        Guide.draw(view)
         return super unless @point
         draw_reading(view, @text_at || @point, 'blue')
         return unless @text_at
@@ -1223,7 +1243,7 @@ module SiteSurveyTools
     # Shows lots over the model before they are created.
     class PreviewLots
       class << self
-        attr_accessor :active
+        include Running
       end
 
       def initialize(plan, frame)
@@ -1243,7 +1263,7 @@ module SiteSurveyTools
       end
 
       def resume(view)
-        Sketchup.status_text = 'Preview only: nothing is created yet. Click or press Esc to close it.'
+        Guide.say 'Preview only: nothing is created yet. Click or press Esc to close it.'
         view.invalidate
       end
 
@@ -1273,6 +1293,11 @@ module SiteSurveyTools
       end
 
       def draw(view)
+        Guide.draw(view)
+        draw_lots(view)
+      end
+
+      def draw_lots(view)
         view.line_width = 4
         view.drawing_color = 'orange'
         @cuts.each { |ends| view.draw(GL_LINES, ends) }
@@ -1294,7 +1319,7 @@ module SiteSurveyTools
       end
 
       def resume(view)
-        Sketchup.status_text = 'Click the corner that becomes corner 1. Esc to cancel.'
+        Guide.say 'Click the corner that becomes corner 1. Esc to cancel.'
         view.invalidate
       end
 
@@ -1352,6 +1377,7 @@ module SiteSurveyTools
       end
 
       def draw(view)
+        Guide.draw(view)
         points = corners
         return if points.empty?
         view.draw_points(points, 10, 2, 'blue')
@@ -1369,7 +1395,7 @@ module SiteSurveyTools
       end
 
       def resume(_view)
-        Sketchup.status_text = 'Click something in the model to take its colour. Esc to cancel.'
+        Guide.say 'Click something in the model to take its colour. Esc to cancel.'
       end
 
       def deactivate(view)

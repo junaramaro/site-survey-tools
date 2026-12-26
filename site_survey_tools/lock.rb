@@ -189,7 +189,7 @@ module SiteSurveyTools
           @lock_redo = true
           onMouseMove(*@lock_mouse, view)
         end
-        Sketchup.status_text = lock.way ? "Locked to #{SAID[lock.name]}. #{lock.held ? 'Let go of Shift' : 'Press the key again'} to release." : KEYS_HINT
+        Guide.say lock.way ? "Locked to #{SAID[lock.name]}. #{lock.held ? 'Let go of Shift' : 'Press the key again'} to release." : KEYS_HINT
         view.invalidate
       ensure
         @lock_redo = false

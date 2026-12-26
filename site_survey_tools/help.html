@@ -31,7 +31,7 @@
   @media print { aside { display: none; } main { margin: 0; max-width: none; } }
 </style></head><body>
 <aside><b>Site Survey Tools</b><small id="version">Help</small>
-<input id="find" type="text" placeholder="Search" aria-label="Search the help"><a href="#start">Start here</a><a href="#property">Property lines</a><a href="#subdivide">Subdivide into lots</a><a href="#ground">Make ground</a><a href="#shape">Shape the ground</a><a href="#cut">Cut, volumes and backfill</a><a href="#coordinates">Set your coordinates</a><a href="#labels">Coordinate labels</a><a href="#text">Text size and LayOut</a><a href="#keys">Keys while drawing</a><a href="#problems">If something goes wrong</a></aside>
+<input id="find" type="text" placeholder="Search" aria-label="Search the help"><a href="#start">Start here</a><a href="#first">First steps</a><a href="#property">Property lines</a><a href="#subdivide">Subdivide into lots</a><a href="#ground">Make ground</a><a href="#shape">Shape the ground</a><a href="#cut">Cut, volumes and backfill</a><a href="#coordinates">Set your coordinates</a><a href="#labels">Coordinate labels</a><a href="#text">Text size and LayOut</a><a href="#keys">Keys while drawing</a><a href="#problems">If something goes wrong</a></aside>
 <main><section id="start"><h2>Start here</h2><p>Site Survey Tools draws property lines, divides lots, makes ground with cuts and volumes, and labels real coordinates.</p>
 <ol>
 <li><b>Save your model</b>, or work on a copy.</li>
@@ -40,16 +40,48 @@
 <li>Draw the <a href="#property">property line</a>, then <a href="#subdivide">divide it</a> or make <a href="#ground">ground</a>.</li>
 </ol>
 <table><tr><th>I want to</th><th>Go to</th></tr>
+<tr><td>Draw a lot by clicking</td><td><b>Draw Lot</b></td></tr>
 <tr><td>Draw a lot from bearings and distances</td><td><b>Property Line &gt; From table</b></td></tr>
-<tr><td>Divide a parcel into lots</td><td>Select it, then <b>Subdivide</b></td></tr>
+<tr><td>Divide a parcel into lots</td><td><b>Slice Lots</b> or <b>Divide into Equal Lots</b></td></tr>
 <tr><td>Make ground from survey points</td><td><b>Toposolid &gt; Import</b></td></tr>
 <tr><td>Work out digging and backfill</td><td><b>Toposolid &gt; Cut</b></td></tr>
 <tr><td>Show northing and easting</td><td><b>Coordinates &gt; Labels</b></td></tr>
 <tr><td>Change colours or text size</td><td><b>Style</b></td></tr></table>
 <p class="tip">Most things are also on the <b>right-click menu</b>: select a line, a lot or ground, right-click, and choose <b>Site Survey Tools</b>.</p>
-<p>The window shows only what fits what you selected. If a button is missing, select the line, lots or ground first.</p></section><section id="property"><h2>Property lines</h2><h3>From bearings and distances</h3>
+<p>The window shows only what fits what you selected. If a button is missing there, select the line, lots or ground first. A button on the toolbar is grey only when the model shows nothing it can work on, such as no ground yet. It looks pressed while its tool runs.</p></section><section id="first"><h2>First steps</h2><p>Every button on the toolbar starts a tool. A dark box in the corner of the drawing tells you the next step. You do not have to select anything first: the tool asks you to click it.</p>
+<h3>Your first lot, in five steps</h3>
+<ol><li>Press <b>Draw Lot</b> and click the first corner.</li>
+<li>Move the mouse, type <code>40</code> and press <kbd>Enter</kbd>. That side is now 40 m long. For an exact bearing type <code>40; N 45 E</code>.</li>
+<li>Go on, and click the first corner again to close it. The bearings, distances and area appear.</li>
+<li>Press <b>Divide into Equal Lots</b> and click your lot. Point at the side along the road, type <code>4</code> and click.</li>
+<li>Not what you wanted? Type <code>5</code> straight away, or <code>500 m2</code> for lots of that size.</li></ol>
+<p class="tip">Made a mistake? <kbd>Ctrl</kbd> <kbd>Z</kbd> takes back one whole command.</p>
+<h3>If you know SketchUp</h3>
+<ul><li>Type a size at any time, as with the Line tool. No need to click the box.</li>
+<li>Arrow keys and <kbd>Shift</kbd> lock directions.</li>
+<li><b>Divide</b> works like copies in a row: type another number right after it.</li>
+<li>Right-click while a tool runs for its options. Press <kbd>Space</kbd> for the Select tool.</li>
+<li>Do not open these groups to edit them by hand. Use the tools, or your change is lost when they are drawn again.</li></ul>
+<h3>If you know Revit</h3>
+<table><tr><th>Revit</th><th>Here</th></tr>
+<tr><td>Property Line, by sketching</td><td><b>Draw Lot</b></td></tr>
+<tr><td>Property Line, by distances and bearings</td><td><b>Property Line &gt; From table</b></td></tr>
+<tr><td>Toposolid</td><td><b>Draw Ground</b>, or <b>Toposolid &gt; Import</b></td></tr>
+<tr><td>Modify Sub Elements, Add Point, Add Split Line</td><td><b>Edit Points</b>, <b>Split line</b></td></tr>
+<tr><td>Excavate</td><td><b>Cut and Backfill</b></td></tr>
+<tr><td>Spot Coordinate</td><td><b>Place Labels</b></td></tr>
+<tr><td>Specify Coordinates at Point</td><td><b>Coordinates &gt; Set point</b></td></tr>
+<tr><td>True North and Project North</td><td><b>Coordinates &gt; North</b></td></tr>
+<tr><td>Type Properties</td><td><b>Style</b>: Save style changes everything that uses it</td></tr>
+<tr><td>View scale</td><td><b>Drawing scale of this model</b>, under Style</td></tr></table>
+<p>The hints can be turned off: <b>Extensions &gt; Site Survey Tools &gt; Show Hints in the Drawing</b>.</p></section><section id="property"><h2>Property lines</h2><h3>Draw it</h3>
+<p>Press <b>Draw Lot</b> and click the corners, or type each length and bearing, like <code>40; N 45 E</code>. Click the first corner again to close it. Right-click for arcs and rectangles.</p>
+<p><i>To change a property line</i>, select it. Its sides appear in the table under <b>From table</b>: type over a bearing or a length and press <b>Update property line</b>. Sides you do not touch stay exactly as they are. If the sides no longer meet, nothing changes until you choose: <b>Fit the last side</b>, <b>Spread it over all sides</b> or <b>Leave it open</b>. Or right-click the line and choose <b>Edit Corners</b> to drag its corners. When you turn a line with Rotate, its bearings follow.</p>
+<p><i>A button is grey?</i> It cannot do anything yet. The reason is written beside it, or shows when you point at it.</p>
+<p><i>A side is missing?</i> The property line still works, with its bearings and distances, but it has no area. Close it when you need to: right-click it and choose <b>Close the Lot</b>, then a straight side, a curve (click how far it bends, or type its radius), or draw the missing sides yourself. Slice and Divide offer this too. In a table, <b>Check closure</b> gives the bearing and length of the side that is missing, and <b>Add this side</b> puts it in. A large gap can also be a typing mistake, so compare it with your survey first.</p>
+<h3>From bearings and distances</h3>
 <ol><li>Open <b>Property Line &gt; From table</b>.</li>
-<li>Type one row for each side. Press <b>Add course</b> for more rows.</li>
+<li>Type one row for each side. Press <b>Add a side</b> for more rows.</li>
 <li>Press <b>Check closure</b> to see how far the end misses the start.</li>
 <li>Press <b>Create property line</b>.</li></ol>
 <table><tr><th>Bearing</th><th>How to type it</th></tr>
@@ -74,17 +106,18 @@ Curve,S 36 30 00 E,14.142,10,R,Chord</pre>
 
 <p>Only the parcel or lots you selected are divided.</p>
 <h3>Slice, one line at a time</h3>
-<ol><li>Select the property line and open <b>Subdivide &gt; Slice</b>.</li>
-<li>Press <b>Start slicing</b>, then click two points of the line. It can go in any direction.</li>
+<ol><li>Press <b>Slice Lots</b> and click your lot.</li>
+<li>Click two points of the line. It can go in any direction.</li>
 <li>To cut only one lot, turn off <b>Cut every lot the line crosses</b>.</li></ol>
 <h3>Equal lots, or lots of one area</h3>
+<p>Press <b>Divide into Equal Lots</b>, point at the side along the road, type how many, and click. Type another number to change it. The window has the same, with more choices:</p>
 <ol><li>Open <b>Divide automatically</b> and choose <b>Equal lots</b> or <b>Lots of a set area</b>.</li>
 <li>Give the direction: type it, or use <b>Follow a line</b> or <b>Click 2 points</b>.</li>
 <li>Press <b>Preview in model</b>, then <b>Divide</b>.</li></ol>
 <h3>Unequal lots and remainders</h3>
 <p>In the list of lots, type the area of a lot. Tick the lots that take <b>what is left</b>: they share it, and the others keep their area.</p>
 <h3>Change it later</h3>
-<ul><li><b>Move a line:</b> right-click, <b>Edit Lines</b>, then drag the line or one of its ends.</li>
+<ul><li><b>Move a line:</b> right-click, <b>Edit Lines</b>, then drag the line or one of its ends. The toolbar button does the same, and on a property line it moves the corners.</li>
 <li><b>Take a line out:</b> click it and press <b>Remove this line</b>.</li>
 <li><b>Rename a lot:</b> type in the list.</li>
 <li><b>Undo it all:</b> <b>Remove subdivision</b> brings the original property line back.</li></ul>
@@ -94,7 +127,7 @@ Curve,S 36 30 00 E,14.142,10,R,Chord</pre>
 <li>Set the <b>Contour interval (m)</b> and the thickness, then press <b>Create toposolid</b>.</li></ol>
 <p>To fit the ground to a lot, select the property line first and tick <b>Clip to the selected property line or face</b>. The ground then follows that line when you move or change it.</p>
 <h3>Draw it</h3>
-<p><b>Toposolid &gt; Draw</b> has lines, rectangles, circles, arcs and curves, and can pick edges, a face or a property line. Click the outline, then press <b>Create toposolid</b>.</p>
+<p>Press <b>Draw Ground</b> and click the outline. <b>Toposolid &gt; Draw</b> has lines, rectangles, circles, arcs and curves, and can pick edges, a face or a property line. Click the outline, then press <b>Create toposolid</b>.</p>
 <h3>Detail, for slow computers</h3>
 <p><b>Detail</b> is kept on each computer. <b>Automatic</b> tests the speed and chooses for you.</p>
 <table><tr><th>Setting</th><th>Points used</th></tr>
@@ -128,7 +161,7 @@ Curve,S 36 30 00 E,14.142,10,R,Chord</pre>
 <p>Everything uses this: property lines, ground, labels and readings. It is saved in the model. Your drawing does not move.</p>
 <p><b>Inspect</b> reads the coordinates of any point under the mouse.</p>
 <h3>True north and project north</h3>
-<p>Under <b>North</b>, follow a line, click <b>2 points</b>, or type an angle. <b>Save as scenes</b> makes a top view for each. Bearings are always counted from the green axis.</p></section><section id="labels"><h2>Coordinate labels</h2><ol><li>Open <b>Coordinates &gt; Labels</b> and press <b>Place labels</b>.</li>
+<p>Under <b>North</b>, follow a line, click <b>2 points</b>, or type an angle. <b>Save as scenes</b> makes a top view for each. Bearings are always counted from the green axis.</p></section><section id="labels"><h2>Coordinate labels</h2><ol><li>Press <b>Place Labels</b>.</li>
 <li>Click a <b>corner, line, face or guide point</b>.</li>
 <li>Click where the text goes.</li></ol>
 <table><tr><th>If you</th><th>Then</th></tr>
@@ -138,14 +171,18 @@ Curve,S 36 30 00 E,14.142,10,R,Chord</pre>
 <tr><td>Click empty space</td><td>Nothing is placed. Put a guide point there first</td></tr></table>
 <ul><li><b>Bring texts near their points</b> pulls in texts that are far away, for the present view.</li>
 <li><b>Update all</b> refreshes every label, and selects those that are no longer on anything.</li>
-<li><b>Edit type</b> changes prefixes, units, decimals and size, for all labels of that type.</li></ul></section><section id="text"><h2>Text size and LayOut</h2><p>Choose the height under <b>Style &gt; Property lines and lots</b>. Bearings have one choice, the name and area another.</p>
-<table><tr><th>Choice</th><th>Use it for</th></tr>
+<li><b>Edit type</b> changes prefixes, units, decimals and size, for all labels of that type.</li></ul></section><section id="text"><h2>Text size and LayOut</h2><p>Under <b>Style &gt; Property lines and lots</b>, bearings have a font, size, colour and direction. The name and area use the same, unless you take away the tick at <b>Same font, size and colour as the bearings</b>.</p>
+<table><tr><th>Size</th><th>Use it for</th></tr>
 <tr><td><b>Automatic</b></td><td>Quick work. Text fits its side or lot</td></tr>
-<tr><td><b>Millimetres on paper</b></td><td>Printed drawings. Needs the drawing scale</td></tr>
-<tr><td><b>Metres in the model</b></td><td>A fixed height in the model</td></tr>
-<tr><td><b>SketchUp text</b></td><td>Names and labels that keep one size at any zoom</td></tr></table>
+<tr><td><b>mm on paper</b></td><td>Printed drawings. Needs the drawing scale</td></tr>
+<tr><td><b>m in the model</b></td><td>A fixed height in the model</td></tr></table>
+<table><tr><th>Direction</th><th>What it does</th></tr>
+<tr><td><b>Along the line</b></td><td>Bearings run along their lines</td></tr>
+<tr><td><b>Level</b></td><td>Text is always level with the sheet</td></tr>
+<tr><td><b>Along the longest side</b></td><td>The name is turned like the longest side of its lot</td></tr>
+<tr><td><b>Always faces you (SketchUp text)</b></td><td>The name keeps one size at any zoom</td></tr></table>
 <h3>To print text 2 mm high</h3>
-<ol><li>Choose <b>Millimetres on paper</b> and type <code>2</code>.</li>
+<ol><li>Choose <b>mm on paper</b> and type <code>2</code>.</li>
 <li>Under <b>Drawing scale of this model</b>, type the scale of your LayOut view, such as <code>200</code> for 1:200. Every text changes at once.</li>
 <li>Press <b>Save style</b>.</li></ol>
 <p>In LayOut, set the view to the same scale. If you need another scale, change it here first.</p>
@@ -166,6 +203,8 @@ Curve,S 36 30 00 E,14.142,10,R,Chord</pre>
 <dt>Lines are all black</dt><dd>Press <b>Show line colours</b> under Style.</dd>
 <dt>The line type did not change</dt><dd>Other objects are on the same tag. Give the lines a tag of their own.</dd>
 <dt>Text is too big or too small</dt><dd>Check the drawing scale under Style, or choose Automatic.</dd>
+<dt>To install a newer version</dt><dd>Choose <b>Extensions &gt; Site Survey Tools &gt; Update from File...</b> and pick the <code>.rbz</code> file you downloaded. Then restart SketchUp: the new version works from then on. Your drawings, styles and settings stay.</dd>
+<dt>I installed a new version but nothing changed</dt><dd>Restart SketchUp. Close all its windows, not only one. Until then the window shows <i>restart</i> at the top right.</dd>
 <dt>A label shows old coordinates</dt><dd>Press <b>Update all</b> under Coordinates, Labels.</dd>
 <dt>Volumes look old</dt><dd>Press <b>Update cuts</b>.</dd>
 <dt>SketchUp does not respond</dt><dd>Large ground takes a while: wait. Next time choose a lighter Detail.</dd>

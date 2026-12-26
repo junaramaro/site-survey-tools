@@ -155,8 +155,10 @@ module SiteSurveyTools
       raise ArgumentError, 'Need at least 2 corners' if points.size < 2
 
       z = SurveyMath.field(options['elevation'], 'Elevation', origin_z) # blank: height 0 in the model
-      perimeter = SurveyMath.perimeter(points, bulges, closed)
-      area = closed ? SurveyMath.signed_area(points, bulges).abs : nil
+      # Where the line really is, when its group was turned or scaled.
+      real = options['real'] || { 'points' => points, 'bulges' => bulges }
+      perimeter = SurveyMath.perimeter(real['points'], real['bulges'], closed)
+      area = closed ? SurveyMath.signed_area(real['points'], real['bulges']).abs : nil
       group = options['group']
       look = (options['look'] || (group ? Looks.of(group) : Looks.current)).dup
       # What the form says for this one line goes before its style.
@@ -187,6 +189,7 @@ module SiteSurveyTools
         group.layer = layer
       end
       Looks.store(group, look)
+      group.set_attribute(DICT, 'laid', JSON.generate(options['real'] ? way_of(world_of(group)) : [1.0, 0.0, 0.0, 1.0]))
       group.name = options['name'].to_s.empty? ? 'Property Line' : options['name']
       ents = group.entities
       colour = Looks.paint(look['line_color'])
@@ -214,7 +217,7 @@ module SiteSurveyTools
 
       add_inside_face(ents) if closed && look['face']
       # Text at the height of a face would flicker, so it goes a little higher.
-      add_labels(ents, points, bulges, closed, height, z + 0.02, options.merge('look' => sized, 'name_look' => Looks.in_metres(Looks.of_name(look)), 'usual' => usual, 'title' => options['title'] || group.name.upcase)) if look['text']
+      add_labels(ents, points, bulges, closed, height, z + 0.02, options.merge('real' => real, 'look' => sized, 'name_look' => Looks.in_metres(Looks.of_name(look)), 'usual' => usual, 'title' => options['title'] || group.name.upcase)) if look['text']
 
       outline = SurveyMath.outline(points, bulges, closed).map do |p|
         q = to_model(p[0], p[1], z)
@@ -246,6 +249,16 @@ module SiteSurveyTools
       now == first ? group.delete_attribute(DICT, 'numbered_first') : group.set_attribute(DICT, 'numbered_first', first)
     end
 
+    OPEN_LINE = 'That property line is open: a side is missing. Right-click it and choose Close the Lot.'
+
+    # Draws an open line anew with the sides that were missing.
+    def close_line(group, points, bulges, closed = true)
+      group.set_attribute(DICT, 'boundary', JSON.generate({ 'points' => points, 'bulges' => bulges }))
+      group.set_attribute(DICT, 'closed', closed)
+      group.delete_attribute(DICT, 'numbered_first')
+      Looks.redraw_line(group, Looks.of(group))
+    end
+
     # Corners in the opposite direction; corner 1 of a closed line stays.
     def reversed(points, bulges, closed)
       turned = bulges.reverse.map { |b| -b }
@@ -269,15 +282,15 @@ module SiteSurveyTools
       typed = SurveyMath.field(look['text_height'], 'Text height', 0.0) > 0
       own = ->(key) { SurveyMath.field(look[key], 'Text height', 0.0) }
       fit = !typed || look['fit'] == true
-      add_side_labels(ents, points, bulges, closed, height, z, look, inside, fit) if look['bearings']
+      add_side_labels(ents, points, bulges, closed, height, z, look, inside, fit, options) if look['bearings']
       number = own.call('corner_height')
-      add_corner_numbers(ents, points, closed, number > 0 ? number : height, z, look, inside) if look[inside ? 'lot_corners' : 'corners']
+      add_corner_numbers(ents, points, closed, number > 0 ? number : height, z, look, inside, -(options['turned'] || 0.0)) if look[inside ? 'lot_corners' : 'corners']
       return unless closed
       look = options['name_look'] || look
       typed = own.call('text_height')
       fit = typed <= 0 || look['fit'] == true
       size = typed > 0 ? typed : (options['usual'] || height) * 1.4
-      add_area(ents, points, bulges, size, z, look, caption_of(look, options['title'], inside), fit)
+      add_area(ents, points, bulges, size, z, look, caption_of(look, options['title'], inside), fit, options)
     end
 
     CAPTIONS = %w[both name area none].freeze
@@ -299,7 +312,8 @@ module SiteSurveyTools
     WIDE_CAPITALS = 0.73
 
     # fit: make text smaller where it is longer than its side.
-    def add_side_labels(ents, points, bulges, closed, height, z, look, inside, fit)
+    def add_side_labels(ents, points, bulges, closed, height, z, look, inside, fit, options = {})
+      real = options['real'] || { 'points' => points, 'bulges' => bulges }
       ccw = SurveyMath.signed_area(points, bulges) >= 0
       ccw = !ccw if inside
       count = closed ? points.size : points.size - 1
@@ -311,11 +325,13 @@ module SiteSurveyTools
         next if chord < 1e-6
         az = SurveyMath.azimuth(a, b)
         curved = bulge.abs >= 1e-9
-        lines = ["#{SurveyMath.format_bearing(az)}   #{format('%.2f', chord)} m"]
+        from, to = [real['points'][i], real['points'][(i + 1) % points.size]]
+        way = SurveyMath.azimuth(from, to)
+        lines = ["#{SurveyMath.format_bearing(way)}   #{format('%.2f', SurveyMath.distance(from, to))} m"]
         mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0]
         if curved
           radius = SurveyMath.arc_radius(a, b, bulge)
-          lines = [format('R=%.2f  L=%.2f', radius, SurveyMath.segment_length(a, b, bulge)), "CH #{lines[0]}"]
+          lines = [format('R=%.2f  L=%.2f', SurveyMath.arc_radius(from, to, real['bulges'][i]), SurveyMath.segment_length(from, to, real['bulges'][i])), "CH #{lines[0]}"]
           seg = SurveyMath.segment_points(a, b, bulge, SurveyMath.sweep(bulge).abs * 45.0 / Math::PI)
           mid = seg[seg.size / 2]
         end
@@ -328,18 +344,41 @@ module SiteSurveyTools
           gap += radius - Math.sqrt(radius * radius - half * half)
         end
         angle = (90.0 - az) % 360.0
-        angle -= 180.0 if angle > 90.0 && angle <= 270.0
+        reads = (90.0 - way) % 360.0
+        angle -= 180.0 if reads > 90.0 + 1e-6 && reads <= 270.0 + 1e-6
+        # Outward is to the right of travel on a counter-clockwise boundary.
+        outward = az + (ccw ? 90.0 : -90.0)
+        if look['bearing_turn'] == 'level'
+          angle = -(options['turned'] || 0.0)
+          next lay_level(ents, lines, SurveyMath.offset(mid, outward, level_gap(lines, h, outward - angle)), h, z, angle, look)
+        end
         lines.each_with_index do |line, k|
-          # Outward is to the right of travel on a counter-clockwise boundary.
-          out = SurveyMath.offset(mid, az + (ccw ? 90.0 : -90.0), gap + k * h * 1.6)
+          out = SurveyMath.offset(mid, outward, gap + k * h * 1.6)
           add_label(ents, line, to_model(out[0], out[1], z), h, angle, look)
         end
       end
     end
 
+    # How far the middle of a level text has to be from its line, to stay clear of it.
+    def level_gap(lines, h, outward)
+      wide = lines.map(&:length).max * WIDE * h
+      high = h * (1 + (lines.size - 1) * 1.6)
+      a = outward * Math::PI / 180.0
+      Math.sin(a).abs * wide / 2.0 + Math.cos(a).abs * high / 2.0 + h * 0.6
+    end
+
+    # Lines of text below each other around a point, turned by angle degrees.
+    def lay_level(ents, lines, middle, size, z, angle, look, step = 1.6)
+      a = angle * Math::PI / 180.0
+      lines.each_with_index do |line, i|
+        up = ((lines.size - 1) / 2.0 - i) * size * step
+        add_label(ents, line, to_model(middle[0] - Math.sin(a) * up, middle[1] + Math.cos(a) * up, z), size, angle, look)
+      end
+    end
+
     # Each number stands where the corner leaves most room: outside, or inside at
     # a corner that points inwards. Those of lots are always inside.
-    def add_corner_numbers(ents, points, closed, height, z, look, inside = false)
+    def add_corner_numbers(ents, points, closed, height, z, look, inside = false, angle = 0.0)
       ccw = SurveyMath.signed_area(points, [0.0] * points.size) >= 0
       n = points.size
       points.each_with_index do |p, i|
@@ -355,25 +394,80 @@ module SiteSurveyTools
           away = away.map(&:-@) if (turn < 0) == ccw || turn.zero? # not where it points inwards already
         end
         at = [p[0] + away[0] / length * height * 1.5, p[1] + away[1] / length * height * 1.5]
-        add_label(ents, (i + 1).to_s, to_model(at[0], at[1], z), height, 0.0, look)
+        add_label(ents, (i + 1).to_s, to_model(at[0], at[1], z), height, angle, look)
       end
     end
 
     # caption: see caption_of
-    def add_area(ents, points, bulges, size, z, look, caption, fit)
+    def add_area(ents, points, bulges, size, z, look, caption, fit, options = {})
       title, with_area = caption
       lines = []
       lines << title if title
-      lines << "AREA = #{area_text(SurveyMath.signed_area(points, bulges).abs, look['area_as'] == 'none' ? nil : look['area_as'])}" if with_area
+      lines << "AREA = #{area_text(real_area(points, bulges, options), look['area_as'] == 'none' ? nil : look['area_as'])}" if with_area
       return if lines.empty?
       letters = lines.map(&:length).max * WIDE_CAPITALS
       return add_level_text(ents, lines, roomiest(points, bulges, letters / (lines.size * 1.8)), z, look) if look['text_style'] == 'screen'
-      middle, room = roomiest(points, bulges, letters / (lines.size * 1.8))
+      angle = name_angle(points, look, options)
+      middle, room = roomiest(spun(points, points[0], -angle), bulges, letters / (lines.size * 1.8))
+      middle = spun([middle], points[0], angle)[0]
       size = [size, [room * 0.9 / letters, size * 0.3].max].min if fit
-      lines.each_with_index do |line, i|
-        up = (lines.size - 1) / 2.0 - i
-        add_label(ents, line, to_model(middle[0], middle[1] + up * size * 1.8, z), size, 0.0, look)
+      lay_level(ents, lines, middle, size, z, angle, look, 1.8)
+    end
+
+    # Lots keep the area of their plan, so that it is the same as in the table.
+    def real_area(points, bulges, options)
+      real = options['labels_inside'] ? nil : options['real']
+      SurveyMath.signed_area(*(real ? real.values_at('points', 'bulges') : [points, bulges])).abs
+    end
+
+    # Degrees by which the name is turned within its group.
+    def name_angle(points, look, options)
+      turned = options['turned'] || 0.0
+      return -turned unless look['name_turn'] == 'side'
+      a, b = points.each_index.map { |i| [points[i - 1], points[i]] }.max_by { |p, q| SurveyMath.distance(p, q).round(3) }
+      angle = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180.0 / Math::PI
+      reads = (angle + turned) % 360.0
+      reads > 90.0 + 1e-6 && reads <= 270.0 + 1e-6 ? angle - 180.0 : angle
+    end
+
+    # Points turned around another one.
+    def spun(points, centre, degrees)
+      return points if degrees.abs < 1e-9
+      c = Math.cos(degrees * Math::PI / 180.0)
+      s = Math.sin(degrees * Math::PI / 180.0)
+      points.map do |p|
+        x = p[0] - centre[0]
+        y = p[1] - centre[1]
+        [centre[0] + x * c - y * s, centre[1] + x * s + y * c]
       end
+    end
+
+    # --- lines whose group was turned or scaled with SketchUp's own tools
+
+    # Corners and curves where they are in the model, in survey metres.
+    def real_shape(data, place)
+      flipped = (place.xaxis * place.yaxis) % place.zaxis < 0
+      [data['points'].map { |p| to_survey(Geom::Point3d.new(*p).transform(place))[0, 2] },
+       flipped ? data['bulges'].map { |b| -b } : data['bulges']]
+    end
+
+    # Direction and size of a place, without where it is.
+    def way_of(place)
+      a = place.to_a.map(&:to_f)
+      scale = a[15].zero? ? 1.0 : a[15]
+      [0, 1, 4, 5].map { |i| (a[i] / scale).round(6) + 0.0 }
+    end
+
+    def turn_of(place)
+      way = way_of(place)
+      Math.atan2(way[1], way[0]) * 180.0 / Math::PI
+    end
+
+    # Whether the texts of a line still tell its bearings and lengths. Lines of older
+    # versions do not know how they were.
+    def laid_right?(line)
+      was = line.get_attribute(DICT, 'laid')
+      was.nil? || JSON.parse(was).zip(way_of(world_of(line))).all? { |a, b| (a - b).abs < 1e-5 }
     end
 
     # The middle of the property counts, unless it is outside it, as in an L, or much
@@ -796,7 +890,7 @@ module SiteSurveyTools
           return line.map { |p| to_survey(plan_point(plan, p).transform(sub['transformation']))[0, 2] }
         end
         if e.is_a?(Sketchup::Group) && e.get_attribute(DICT, 'kind') == 'property_line'
-          raise ArgumentError, 'The selected property line is not closed' unless e.get_attribute(DICT, 'closed')
+          raise ArgumentError, OPEN_LINE unless e.get_attribute(DICT, 'closed')
           outline = JSON.parse(e.get_attribute(DICT, 'outline'))
           return outline.map { |p| to_survey(Geom::Point3d.new(*p).transform(world_of(e)))[0, 2] }
         end
@@ -814,7 +908,7 @@ module SiteSurveyTools
       chosen.each do |e|
         raise ArgumentError, 'That is already subdivided' if subdivision_box(e) || lot_data(e)
         if e.is_a?(Sketchup::Group) && e.get_attribute(DICT, 'kind') == 'property_line'
-          raise ArgumentError, 'The selected property line is not closed' unless e.get_attribute(DICT, 'closed')
+          raise ArgumentError, OPEN_LINE unless e.get_attribute(DICT, 'closed')
           data = JSON.parse(e.get_attribute(DICT, 'boundary'))
           tr = local_of(e)
           corners = data['points'].map { |p| to_survey(Geom::Point3d.new(*p).transform(tr)) }

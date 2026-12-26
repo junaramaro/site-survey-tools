@@ -148,6 +148,12 @@ module SiteSurveyTools
       rebuild(data, ring.map { |i| points[i] }, inner.map { |i| points[i] }, lines)
     end
 
+    # Whether there is something to reset.
+    def reshaped?(data)
+      first = data['original']
+      !first.nil? && (data['points'] != first['points'] || (data['lines'] || []) != (first['lines'] || []) || data['sketch'] != first['sketch'])
+    end
+
     def reset(data)
       original = data['original']
       raise ArgumentError, 'The original shape was not saved' unless original

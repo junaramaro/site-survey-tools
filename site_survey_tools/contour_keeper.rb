@@ -9,21 +9,28 @@ module SiteSurveyTools
     # Called after every finished change to a model.
     class Watcher < Sketchup::ModelObserver
       def onTransactionCommit(model)
+        Quick.look_again
         ContourKeeper.check_soon(model)
         Dialog.context_changed
       end
 
       # What was moved inside a group shows once the group is closed.
       def onActivePathChanged(model)
+        Quick.look_again
         ContourKeeper.check_soon(model)
+        Quick.opened(model)
+      rescue StandardError => e # a hint, never in the way
+        puts "SiteSurveyTools: opened: #{e.message}" if Dialog.debug
       end
 
       # The window shows areas and volumes that these change as well.
       def onTransactionUndo(_model)
+        Quick.look_again
         Dialog.context_changed
       end
 
       def onTransactionRedo(_model)
+        Quick.look_again
         Dialog.context_changed
       end
     end
@@ -44,6 +51,7 @@ module SiteSurveyTools
     end
 
     def watch(model)
+      Quick.look_again
       @watcher ||= Watcher.new
       model.remove_observer(@watcher)
       model.add_observer(@watcher)
@@ -70,11 +78,26 @@ module SiteSurveyTools
       grounds = groups.select { |g| read(g, 'kind') == 'toposolid' }
       # Ground first: it may move or change, and its contours with it.
       apply(model, 'Follow Property Line', grounds.map { |g| Follow.job_for(g) }.compact + twins(groups))
+      check_bearings(model, groups)
       check_labels(model)
       contours = model.entities.grep(Sketchup::Group).select { |g| read(g, 'owner_pid') } # rubocop:disable SketchupSuggestions/ModelEntities
       return if contours.empty?
       jobs = grounds.select { |g| read(g, 'contours_pid') }.map { |g| job_for(g, contours) }.compact
       apply(model, 'Contours', jobs + orphans(model, contours))
+    end
+
+    # Lines that were turned, scaled or mirrored get the bearings and lengths they have now.
+    def check_bearings(model, groups)
+      return if model.active_path
+      lines = groups.select { |g| g.valid? && read(g, 'laid') } + groups.select { |g| g.valid? && Builder.subdivision_box(g) }.flat_map { |box| Builder.lots_in(box) }
+      lines = lines.reject { |g| Builder.laid_right?(g) }
+      apply(model, 'Bearings', lines.map { |g| -> { lay_again(g) } })
+    end
+
+    def lay_again(line)
+      Looks.redraw_line(line, Looks.of(line))
+    rescue ArgumentError # squeezed flat, for example: leave it, and do not try each time
+      line.set_attribute(Builder::DICT, 'laid', JSON.generate(Builder.way_of(Builder.world_of(line))))
     end
 
     # Arrows of coordinate labels stay on their points. Inside an open group, places
