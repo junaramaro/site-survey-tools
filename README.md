@@ -11,8 +11,10 @@ footings. Rendered outside SketchUp from the shapes the extension creates.*
 ## What it does
 
 - **Property Line** draws a boundary from bearings and distances, a CSV or DXF
-  file, or edges in the model. It handles curves, checks closure and labels every
-  course. Any corner can be made corner 1, at any time. Choose whether the label
+  file, edges in the model, or by clicking its corners. It handles curves, checks closure
+  and labels every course. Select a line to edit its sides in the table, or drag its corners.
+  A line with a side missing still works, and can be closed later: with a straight side, a
+  curve, or sides you draw. Any corner can be made corner 1, at any time. Choose whether the label
   shows the name, the area, both or neither.
 - **Subdivide** cuts a parcel with lines, one after the other and in any direction,
   or divides it into equal lots or lots of a set area. Afterwards, move or remove
@@ -37,17 +39,27 @@ footings. Rendered outside SketchUp from the shapes the extension creates.*
 - **Style** sets colours, line types, tags, fonts and which text shows, for lines,
   lots and contours. Styles have names and are shared between your models.
 
+The toolbar starts tools directly in the drawing, and a small box there tells the next
+step. A button is grey only when it has nothing to work on.
+
 **Help** is built in and works offline: press **?** at the top right of the window, or F1.
 
 Click the version number at the top right of the window, or open
 **Extensions > Site Survey Tools > About Site Survey Tools**, to see which version
 you have.
 
+## Start page
+
+<img src="docs/window-home.png" width="420" alt="Start page with cards such as Draw a lot, Slice a lot and Draw ground">
+
 ## Property lines
 
-Type the courses, load a file, or use edges that are already drawn.
+Type the courses, load a file, draw, or use edges that are already drawn. Select a property
+line and its sides are in the table: type over one and press **Update property line**. Sides you
+do not touch stay exactly as they are. If the sides no longer meet, you choose how to close them.
+When a line is turned with Rotate, its bearings follow.
 
-<img src="docs/window-property-line.png" width="420" alt="Property Line tab with a table of bearings and distances"> <img src="docs/window-property-label.png" width="420" alt="Label, name and corner settings of the selected property line">
+<img src="docs/window-property-line.png" width="420" alt="Property Line tab with the sides of the selected line in the table"> <img src="docs/window-property-label.png" width="420" alt="Label, name and corner settings of the selected property line">
 
 ## Subdividing
 
@@ -76,10 +88,11 @@ side slopes and overcut are set per solid.
 ## Style
 
 Saving a style updates everything that uses it. Text can fit its side, have a height in
-the model, or a height in millimetres on paper at the drawing scale of the model. The name
-and area can have a text style of their own.
+the model, or a height in millimetres on paper at the drawing scale of the model. One
+tick gives the name and area the same text as the bearings; without it they have their own font,
+size and colour. Both can be level or turned.
 
-<img src="docs/window-style.png" width="420" alt="Style panel with the text height of the bearings and of the name">
+<img src="docs/window-style.png" width="420" alt="Style panel with font, size, colour and direction of the bearings, and a tick for the name">
 
 ## Coordinates
 
@@ -94,9 +107,13 @@ new coordinates. Move the label, and only its text moves.
 
 ## Install
 
-1. Download `dist/site_survey_tools_3.7.8.rbz`. Older versions stay in the same folder.
+1. Download `dist/site_survey_tools_4.2.0.rbz`. Older versions stay in the same folder.
 2. In SketchUp, open **Extension Manager > Install Extension** and choose the file.
 3. Restart SketchUp and open **Extensions > Site Survey Tools**.
+
+From 4.2.0 on, install a newer version with **Extensions > Site Survey Tools > Update from
+File...**, then restart SketchUp. Until the restart the old version goes on, and the window shows
+*restart* at the top right.
 
 The extension is not signed. If it does not load, change the loading policy with
 the gear icon in Extension Manager. Install it separately in each SketchUp version.
@@ -114,11 +131,11 @@ Your models are not affected. Later updates install normally.
 - Save your model first, or try it on a copy.
 - Check one result by hand before using areas or volumes for quantities, and have
   boundaries confirmed by a licensed surveyor.
-- The commands of version 3.7.7 were run inside SketchUp 2020, and text of 2 mm measured
-  2.00 mm in a LayOut PDF. The faults found there are fixed in 3.7.8. Its help window and
-  "Fit this view" have only been tested outside SketchUp so far. Other versions of SketchUp
-  have not been confirmed; the code is also tested outside SketchUp on Ruby 2.2, 2.5, 3.2
-  and 3.4, the versions in SketchUp 2017 to 2027.
+- Tested: the commands of version 3.7.7 were run inside SketchUp 2020, and text of 2 mm
+  measured 2.00 mm in a LayOut PDF. Version 4.2.0 loads there and its toolbar was checked, but
+  the tools that are new since 3.7.8 (drawing and closing lots, editing sides and corners, Update
+  from File) have so far only been tested outside SketchUp, on Ruby 2.2, 2.5, 3.2 and 3.4, the
+  versions in SketchUp 2017 to 2027. Other versions of SketchUp have not been confirmed.
 - On a slow computer, leave **Detail** on Automatic: it uses fewer ground points if needed.
 - Big jobs take a while and SketchUp does not respond meanwhile: about half a
   minute for ground from 20,000 points.
