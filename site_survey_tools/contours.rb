@@ -134,29 +134,57 @@ module SiteSurveyTools
 
     # --- drawing
 
-    # What to draw for all contours of a ground: [[level, chains, main, strips], ...], and
-    # which of them would be too much to draw thick: nil, 'sub' or 'all'.
-    def plan(lines, interval, every, look)
-      list = lines.map do |level, segments|
+    # What to draw for all contours of a ground: [[level, chains, main, { scale => strips
+    # }], ...], and which of them would be too much to draw thick: nil, 'sub' or 'all'.
+    def plan_all(lines, interval, every, look)
+      lines = lines.map { |level, segments| [level, Tin.chains(segments)] }
+      scales = wide?(look) ? Scales.sets : []
+      scales = [nil] if scales.empty?
+      plans = scales.map { |s| Looks.at_scale(s) { plan(lines, interval, every, look, MOST_PIECES / scales.size) } }
+      list = lines.each_index.map do |i|
+        level, chains, main = plans[0][0][i]
+        [level, chains, main, scales.zip(plans.map { |p| p[0][i][3] }).to_h]
+      end
+      thin = plans.map(&:last).compact
+      [list, thin.include?('all') ? 'all' : thin[0]]
+    end
+
+    # The same for one scale.
+    def plan(lines, interval, every, look, most)
+      list = lines.map do |level, chains|
         main = main?(level, interval, every)
-        chains = Tin.chains(segments)
         width = width(look, main)
         [level, chains, main, width > 0 ? pieces(chains, look, main, width) : []]
       end
       count = ->(main) { list.select { |l| l[2] == main }.map { |l| l[3].map(&:size).inject(0, :+) }.inject(0, :+) }
       mains = count.call(true)
-      thin = mains > MOST_PIECES ? 'all' : (mains + count.call(false) > MOST_PIECES ? 'sub' : nil)
+      thin = mains > most ? 'all' : (mains + count.call(false) > most ? 'sub' : nil)
       list = list.map { |level, chains, main, made| [level, chains, main, thin == 'all' || (thin && !main) ? [] : made] } if thin
       [list, thin]
     end
 
-    # One contour in its own group: chains of points, in metres. at: to the model.
+    # One contour in its own group: chains of points, in metres; made: its strips for
+    # every scale, or for nil when there is only one. at: to the model.
     def draw(group, chains, made, look, main, &at)
       chains.each { |chain| group.entities.add_edges(chain.map(&at)) }
-      return if made.empty?
+      return if made.values.all?(&:empty?)
       # The strip takes the place of the edges. They stay, hidden, for older versions.
       group.entities.grep(Sketchup::Edge).each { |e| e.hidden = true }
-      strip(group.entities.add_group, made, look, main, width(look, main) * 0.15, &at)
+      made.each do |scale, pieces|
+        part = group.entities.add_group
+        part.layer = Scales.tag(scale) if scale
+        Looks.at_scale(scale) do
+          pieces.empty? ? thin_line(part, chains, look, main, &at) : strip(part, pieces, look, main, width(look, main) * 0.15, &at)
+        end
+      end
+    end
+
+    # In place of a strip, at a scale where that would be too much.
+    def thin_line(group, chains, look, main, &at)
+      chains.each { |chain| group.entities.add_edges(chain.map(&at)) }
+      colour = Looks.paint(look[main ? 'major_color' : 'minor_color'])
+      group.entities.grep(Sketchup::Edge).each { |e| e.material = colour }
+      group.name = 'Line'
     end
 
     # What to add to the outcome when lines stayed thin.

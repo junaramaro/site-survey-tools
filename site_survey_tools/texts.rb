@@ -28,8 +28,14 @@ module SiteSurveyTools
 
     module_function
 
+    # Every scale has places of its own; until a text is moved there, those of the model.
+    def attribute
+      other = Looks.other_scale
+      other ? "texts #{SurveyMath.plain(other)}" : 'texts'
+    end
+
     def read(group)
-      list = JSON.parse(group.get_attribute(Builder::DICT, 'texts') || '[]')
+      list = JSON.parse(group.get_attribute(Builder::DICT, attribute) || group.get_attribute(Builder::DICT, 'texts') || '[]')
       list.is_a?(Array) ? list.select { |t| t.is_a?(Hash) } : []
     rescue JSON::ParserError
       []
@@ -37,7 +43,8 @@ module SiteSurveyTools
 
     def write(group, list)
       return if list == read(group)
-      list.empty? ? group.delete_attribute(Builder::DICT, 'texts') : group.set_attribute(Builder::DICT, 'texts', JSON.generate(list))
+      # Of another scale also that there is none, or those of the model would count.
+      list.empty? && attribute == 'texts' ? group.delete_attribute(Builder::DICT, 'texts') : group.set_attribute(Builder::DICT, attribute, JSON.generate(list))
     end
 
     # What was moved, for the outline as it is now: { sides: { i => text }, corners:

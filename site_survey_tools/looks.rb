@@ -105,6 +105,24 @@ module SiteSurveyTools
     # One for the whole model, so that all texts fit together. Up to version 3.7.6 every
     # style had its own; that one counts until the scale is set.
     def drawing_scale(look = {})
+      @at || base_scale(look)
+    end
+
+    # While the block runs, everything is sized for this scale. See Scales.
+    def at_scale(scale)
+      before = @at
+      @at = scale
+      yield
+    ensure
+      @at = before
+    end
+
+    # The scale that is drawn for now, when it is not that of the model.
+    def other_scale
+      @at unless @at.nil? || @at == base_scale
+    end
+
+    def base_scale(look = {})
       known = model.get_attribute(Builder::DICT, 'drawing_scale') || SurveyMath.field(look['paper_scale'], 'Drawing scale', 0.0)
       known.to_f > 0 ? known.to_f : suggested_scale
     end
@@ -382,7 +400,7 @@ module SiteSurveyTools
     end
 
     def tags
-      names = model.layers.map { |l| tag_title(l) }
+      names = model.layers.map { |l| tag_title(l) }.reject { |n| n.start_with?(Scales::TAG) }
       (['Untagged'] + names.sort).uniq
     end
 

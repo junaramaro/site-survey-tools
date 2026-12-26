@@ -329,7 +329,11 @@ module SiteSurveyTools
       point, text_at = points_of(group)
       words = text(Builder.to_survey(point.transform(group.transformation)), props)
       ents = Builder.empty(group)
-      props['style'] == 'screen' ? draw_screen(ents, words, point, text_at, props) : draw_flat(ents, words, point, text_at, props)
+      if props['style'] == 'screen'
+        draw_screen(ents, words, point, text_at, props)
+      else
+        Scales.each(ents, true) { |part| draw_flat(part, words, point, text_at, props) }
+      end
       group
     end
 

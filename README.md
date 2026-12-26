@@ -39,8 +39,11 @@ footings. Rendered outside SketchUp from the shapes the extension creates.*
   It also sets true north and project north, and keeps a top view scene for each.
 - **Contours** have main and sub lines, each with its own spacing, colour, line type, tag and
   thickness in mm on paper. Elevations stand on the main ones, on all, or on none.
-- **Texts** can be moved one by one with a grip, put on the other side of their line, and
-  written with or without units. They stay where they were put.
+- **Edit Texts**, the T with a pen on the toolbar: drag a text to move it, click a bearing to put
+  it on the other side of its line, double-click to type a new name, bearing or length. Texts stay
+  where they were put, and can be written with or without units.
+- **Scales** per scene: a plan at 1:200 and a site plan at 1:500 in one model, each with texts
+  and contours that have the right size on paper.
 - **Style** sets colours, line types, tags, fonts and which text shows, for lines,
   lots and contours. Styles have names and are shared between your models.
 
@@ -100,12 +103,13 @@ side slopes and overcut are set per solid.
 
 ## Style
 
+Style has three pages: lines, texts and contours.
 Saving a style updates everything that uses it. Text can fit its side, have a height in
 the model, or a height in millimetres on paper at the drawing scale of the model. One
 tick gives the name and area the same text as the bearings; without it they have their own font,
 size and colour. Both can be level or turned.
 
-<img src="docs/window-style.png" width="420" alt="Style panel with font, size, colour and direction of the bearings, and a tick for the name">
+<img src="docs/window-style.png" width="420" alt="Texts page of Style with font, size, colour and direction of the bearings, and a tick for the name">
 
 ## Coordinates
 
@@ -114,13 +118,20 @@ size and colour. Both can be level or turned.
 A label is always on a corner, line, face or guide point. Move that, and the label shows the
 new coordinates. Move the label, and only its text moves.
 
+### Scales of scenes
+
+Under **Coordinates > Scales**, give a scene a scale of its own, or use
+**Extensions > Site Survey Tools > Scale of This Scene**. In LayOut, set the viewport of that scene to the same scale.
+
+<img src="docs/window-scales.png" width="420" alt="Scales page with the scale of the model and of two scenes">
+
 ## Help
 
 <img src="docs/window-help.png" width="640" alt="Help window with its topics, a search box and a diagram of a footing">
 
 ## Install
 
-1. Download `dist/site_survey_tools_4.4.0.rbz`. Older versions stay in the same folder.
+1. Download `dist/site_survey_tools_4.6.0.rbz`. Older versions stay in the same folder.
 2. In SketchUp, open **Extension Manager > Install Extension** and choose the file.
 3. Restart SketchUp and open **Extensions > Site Survey Tools**.
 

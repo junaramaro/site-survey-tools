@@ -270,14 +270,14 @@ module SiteSurveyTools
     end
 
     # For dragging the texts of property lines or lots.
-    def move_texts(_p)
+    def edit_texts(_p)
       Builder.step_out
       sub = Builder.subdivision
       if sub && sub['box'] && sub['box'].definition.instances.size > 1 # a copy gets lots of its own
-        Builder.operation('Move Texts') { sub = Builder.gather(sub) }
+        Builder.operation('Edit Texts') { sub = Builder.gather(sub) }
       end
       lines = sub ? sub['lots'].sort.map(&:last) : require_numbered
-      tool = Tools::MoveTexts.new(lines)
+      tool = Tools::EditTexts.new(lines)
       raise ArgumentError, 'There are no texts to move. Turn them on first: right-click the line, Label, or see Style.' if tool.texts.empty?
       Sketchup.active_model.select_tool(tool)
       { 'quiet' => true }
@@ -285,6 +285,30 @@ module SiteSurveyTools
 
     def put_text(line, key, values)
       Builder.operation(values ? 'Move Text' : 'Put Text Back') { Texts.put(line, key, values) }
+    end
+
+    # A new name for a property line or a lot. The name is shown then, too.
+    def name_line(line, name)
+      name = name.to_s.strip
+      raise ArgumentError, 'Type a name' if name.empty?
+      Builder.operation('Change Name') do
+        line.name = name
+        look = Looks.of(line)
+        own = look['own'] || {}
+        shown = [own['caption'], look['caption']].find { |c| !c.to_s.empty? } || (Builder.lot_data(line) ? 'both' : 'area')
+        own = own.merge('caption' => 'both') if shown == 'area'
+        Looks.redraw_line(line, look.merge(own).merge('own' => own))
+      end
+    end
+
+    # A side of a property line, as typed over its text: see update_line.
+    def type_side(line, index, bearing, distance)
+      select_only([line])
+      state = sides_state
+      raise ArgumentError, 'This line has too many sides for that. Use Edit Lines.' unless state && state['rows']
+      rows = state['rows'].each_index.map { |i| { 'keep' => i, 'row' => i } }
+      rows[index] = state['rows'][index].merge('row' => index, 'bearing' => bearing, 'distance' => distance)
+      update_line('pid' => line.persistent_id, 'courses' => rows, 'units' => 'm')
     end
 
     def put_texts_back(lines)
@@ -976,24 +1000,83 @@ module SiteSurveyTools
       done.merge('message' => "This view shows the model at about 1:#{shown.round}. #{done['message']}")
     end
 
-    # One drawing scale for the whole model. Every text in mm on paper gets its new size.
+    # The drawing scale of the model: of everything but the scenes with their own.
     def set_scale(p)
-      scale = SurveyMath.field(p['scale'], 'Drawing scale', 0.0)
-      raise ArgumentError, 'Enter a drawing scale of more than 0, such as 200 for 1:200' unless scale > 0
-      raise ArgumentError, 'That drawing scale is too small to be right: 1:100000 at most' if scale > 100_000
-      Sketchup.active_model.select_tool(nil)
-      lines = Looks.targets('lines', 'all').select { |g| Looks.on_paper?(Looks.of(g)) }
-      flat = Labels.types.select { |_, t| t['style'] == 'flat' }.keys
-      labels = Labels.all.select { |g| flat.include?(g.get_attribute(Builder::DICT, 'type')) }
-      grounds = Looks.targets('contours', 'all').select { |g| Contours.wide?(Looks.of(g)) }.map { |g| ground_of(g) }.compact
-      Builder.operation('Drawing Scale of Texts') do
-        Looks.drawing_scale = scale
-        grounds.each { |g| Builder.redraw_contours(g) }
-        lines.each { |g| Looks.redraw_line(g, Looks.of(g)) }
-        Labels.refresh(labels)
+      scale = Scales.read(p['scale'], 'Drawing scale')
+      change_scales(scale, {})
+    end
+
+    # Scales of scenes: 'base' that of the model, 'scenes' [{ name, scale }], blank for
+    # that of the model. 'paper': write all texts in mm on paper from now on.
+    def set_scales(p)
+      base = Scales.read(p['base'], 'Scale of the model')
+      pages = Sketchup.active_model.pages
+      own = (p['scenes'] || []).each_with_object({}) do |s, all|
+        page = pages.find { |q| q.name == s['name'] }
+        raise ArgumentError, "The scene \"#{s['name']}\" is gone or has another name now. Open this page again." unless page
+        all[page] = s['scale'].to_s.strip.empty? ? nil : Scales.read(s['scale'], "Scene \"#{s['name']}\"")
       end
-      told = lines.empty? && labels.empty? ? 'Texts in mm on paper will use it.' : "Texts of #{lines.size} line(s) or lot(s) and #{labels.size} label(s) now fit it."
-      { 'drawing_scale' => scale, 'scale_set' => true, 'message' => "Drawing scale 1:#{SurveyMath.plain(scale)}. #{told}" }
+      change_scales(base, own, p['paper'] == true)
+    end
+
+    # One scene, which is made when there is none with that name.
+    def set_scene_scale(p)
+      scale = Scales.read(p['scale'], 'Drawing scale')
+      pages = Sketchup.active_model.pages
+      page = pages.find { |q| q.name == p['name'] }
+      # The first scale of a model is also that of the model, so there is one set.
+      base = Looks.scale_set? ? Looks.base_scale : scale
+      done = change_scales(base, {}, p['paper'] == true) do |own|
+        page ||= pages.add(p['name'])
+        own[page] = scale
+      end
+      # Afterwards, so that the scene is shown as it is now.
+      pages.selected_page = page unless pages.selected_page == page
+      done
+    end
+
+    def change_scales(base, own, paper = false)
+      Sketchup.active_model.select_tool(nil)
+      picked = selected_contours
+      parts = nil
+      Builder.operation('Drawing Scale') do
+        yield(own) if block_given?
+        texts_on_paper if paper
+        parts = Scales.set(base, own)
+        select_again(picked)
+      end
+      { 'drawing_scale' => base, 'scale_set' => true, 'message' => told_scales(base, parts), 'context' => context, 'fixed_texts' => fixed_texts.size }
+    end
+
+    # For the page with the scales.
+    def scales_page(_p)
+      { 'quiet' => true, 'drawing_scale' => Looks.base_scale, 'fixed_texts' => fixed_texts.size, 'context' => context }
+    end
+
+    def told_scales(base, parts)
+      list = Scales.sets
+      told = list.empty? ? "Drawing scale 1:#{SurveyMath.plain(base)}#{', for all scenes' if Sketchup.active_model.pages.size > 1}." : "Drawing scales: #{list.map { |s| "1:#{SurveyMath.plain(s)}" }.join(', ')}. Each scene shows the texts of its own."
+      lines, grounds, labels = parts
+      return "#{told} Texts in mm on paper will use it." if parts.all?(&:zero?)
+      made = [[lines, 'line(s) or lot(s)'], [grounds, 'ground(s) with thick contours'], [labels, 'label(s)']].select { |n, _| n > 0 }
+      "#{told} Changed #{made.map { |n, name| "#{n} #{name}" }.join(', ')}."
+    end
+
+    # Lines whose texts are the same at every scale.
+    def fixed_texts
+      Looks.targets('lines', 'all').reject { |g| (look = Looks.of(g))['text'] == false || look['text_style'] == 'paper' }
+    end
+
+    # All styles and lines from now on in mm on paper. Within an operation.
+    def texts_on_paper
+      paper = lambda do |look|
+        own = (look['own'] || {}).reject { |k, _| %w[text_style text_height].include?(k) }
+        name = %w[auto flat].include?(look['name_style']) ? 'paper' : look['name_style']
+        look.merge('text_style' => 'paper', 'name_style' => name).merge(look.key?('own') ? { 'own' => own } : {})
+      end
+      lines = fixed_texts
+      Looks.keep('lines', Looks.styles('lines').map { |name, look| [name, paper.call(look)] }.to_h)
+      lines.each { |g| Looks.store(g, paper.call(Looks.of(g))) }
     end
 
     # Texts in mm on paper need a scale; the one that was shown is used from now on.
@@ -1600,7 +1683,7 @@ module SiteSurveyTools
       line = kind.call('property_line')
       face = picked.grep(Sketchup::Face).first
       topo = kind.call('toposolid')
-      info = { 'detail' => Detail.state, 'styled' => { 'lines' => Looks.with_lots(picked).count { |e| Looks.line?(e) }, 'contours' => picked.map { |e| Looks.contours(e) }.compact.uniq.size },
+      info = { 'detail' => Detail.state, 'scales' => Scales.state, 'styled' => { 'lines' => Looks.with_lots(picked).count { |e| Looks.line?(e) }, 'contours' => picked.map { |e| Looks.contours(e) }.compact.uniq.size },
                'numbered' => numbered_state, 'sides' => sides_state, 'here' => Quick.here,
                'picked' => picked.size, 'guides' => picked.count { |e| e.is_a?(Sketchup::ConstructionPoint) }, 'label' => label_state, 'kind' => nil, 'edges' => Builder.boundary_edges.size, 'outline' => outline_state,
                'labels' => groups.count { |g| Labels.label?(g) }, 'clip' => !(line || face).nil?,

@@ -6,7 +6,7 @@ require 'json'
 
 module SiteSurveyTools
   module Dialog
-    ALLOWED = %w[check_boundary create_boundary load_courses pick_corner reverse_corners reset_corners close_line draw_missing update_line edit_line move_texts set_contours deselect create_topo set_detail
+    ALLOWED = %w[check_boundary create_boundary load_courses pick_corner reverse_corners reset_corners close_line draw_missing update_line edit_line edit_texts set_contours set_scales scales_page set_scene_scale deselect create_topo set_detail
                  slice_start set_lot set_rest set_ground remove_slice slice_options set_labels
                  check_auto create_auto pick_direction remove_subdivision finish_tool edit_topo reset_topo
                  tool_options apply_point add_point set_placing
@@ -270,6 +270,7 @@ module SiteSurveyTools
 
       menu.add_separator
       menu.add_item('Style Settings') { Dialog.show('style') }
+      menu.add_item('Scale of This Scene...') { Quick.scene_scale }
       menu.add_item('Start Here') { Dialog.show('home') }
       hints = menu.add_item('Show Hints in the Drawing') { Guide.on = !Guide.on? }
       menu.set_validation_proc(hints) { Guide.on? ? MF_CHECKED : MF_ENABLED }

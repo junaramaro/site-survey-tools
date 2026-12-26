@@ -175,14 +175,19 @@ module SiteSurveyTools
       # From here on, so that redrawing gives the same size.
       Looks.drawing_scale = Looks.drawing_scale(look) if Looks.on_paper?(look) && !Looks.scale_set?
       sized = Looks.in_metres(look)
-      height = SurveyMath.field(sized['text_height'], 'Text height', 0.0)
+      SurveyMath.field(sized['text_height'], 'Text height', 0.0) # refused before anything is changed
       usual = [[perimeter / 180.0, 0.15].max, 5.0].min
-      height = usual if height <= 0
 
       # Only the places of the texts are asked: nothing is drawn.
+      write = lambda do |target, line|
+        sized = Looks.in_metres(look) # for the scale that is drawn for now
+        height = SurveyMath.field(sized['text_height'], 'Text height', 0.0)
+        moved = Texts.match(Texts.read(line), within(points), closed)
+        add_labels(target, points, bulges, closed, height > 0 ? height : usual, z + 0.02, text_options(options, real, sized, look, usual, line.name, moved)) if look['text']
+        moved
+      end
       if options['list']
-        moved = Texts.match(Texts.read(group), within(points), closed)
-        add_labels(options['list'], points, bulges, closed, height, z + 0.02, text_options(options, real, sized, look, usual, group.name, moved)) if look['text']
+        write.call(options['list'], group)
         return options['list']
       end
 
@@ -208,6 +213,9 @@ module SiteSurveyTools
         b = points[(i + 1) % points.size]
         # Finer than SketchUp's own arcs, so that the area of a face comes close.
         pts = SurveyMath.segment_points(a, b, bulges[i] || 0.0, 2.0).map { |p| to_model(p[0], p[1], z) }
+        # A cut at the very end of a side can leave next to nothing of it.
+        pts = pts.each_with_object([]) { |p, out| out << p if out.empty? || out.last.distance(p).to_f > 0.002 }
+        next if pts.size < 2
         edges = pts.size == 2 ? [ents.add_line(pts[0], pts[1])] : ents.add_curve(pts)
         edges.compact.each do |edge|
           edge.material = colour
@@ -224,9 +232,10 @@ module SiteSurveyTools
 
       add_inside_face(ents) if closed && look['face']
       # Text at the height of a face would flicker, so it goes a little higher.
-      moved = Texts.match(Texts.read(group), within(points), closed)
-      add_labels(ents, points, bulges, closed, height, z + 0.02, text_options(options, real, sized, look, usual, group.name, moved)) if look['text']
-      Texts.write(group, Texts.settled(moved, within(points)))
+      Scales.each(ents, Looks.on_paper?(look)) do |target|
+        moved = write.call(target, group)
+        Texts.write(group, Texts.settled(moved, within(points)))
+      end
 
       outline = SurveyMath.outline(points, bulges, closed).map do |p|
         q = to_model(p[0], p[1], z)
@@ -280,7 +289,9 @@ module SiteSurveyTools
 
     # Corners in the opposite direction; corner 1 of a closed line stays.
     def reversed(points, bulges, closed)
-      turned = bulges.reverse.map { |b| -b }
+      # One for every side: an open line can have a spare one at its end.
+      count = closed ? points.size : points.size - 1
+      turned = Array.new(count) { |i| -(bulges[count - 1 - i] || 0.0) }
       closed ? [[points[0]] + points.drop(1).reverse, turned] : [points.reverse, turned]
     end
 
@@ -849,8 +860,9 @@ module SiteSurveyTools
       contours.set_attribute(DICT, 'spacing', JSON.generate(Contours.spacing_of(data)))
       lift = 0.01 # metres, keeps lines visible above the surface
       at = ->(p) { Geom::Point3d.new(p[0] * M, p[1] * M, (p[2] - base + lift) * M) }
-      list, thin = Contours.plan(lines, interval, every, look)
+      list, thin = Contours.plan_all(lines, interval, every, look)
       contours.set_attribute(DICT, 'thin', thin) if thin
+      told_apart = look['contour_labels'] == 'all' || every < 1 ? interval : interval * every
       list.each do |level, chains, main, made|
         sub = contours.entities.add_group
         sub.name = "Contour #{format('%.2f', level)}"
@@ -858,7 +870,12 @@ module SiteSurveyTools
         Contours.draw(sub, chains, made, look, main, &at)
         told = look['contour_labels'] == 'all' || (main && look['contour_labels'] == 'main')
         longest = told && chains.max_by(&:size)
-        sub.entities.add_text(format('%.2f', level), at.call(longest[longest.size / 2])) if longest
+        if longest
+          # The ground uphill would hide half of the number. So it floats above its line,
+          # but stays nearer to it than to the next line with a number.
+          x, y, height = longest[longest.size / 2]
+          sub.entities.add_text(format('%.2f', level), at.call([x, y, height + told_apart * 0.4]))
+        end
         Looks.paint_contour(sub, look, main)
       end
       contours.transform!(group.transformation)

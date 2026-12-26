@@ -10,7 +10,7 @@ module SiteSurveyTools
     module_function
 
     # Whether each command can be used with this selection: see kind.
-    NEEDS = { 'slice' => %w[line face lots], 'divide' => %w[line face], 'lines' => %w[lots line], 'points' => %w[ground], 'outline' => %w[ground] }.freeze
+    NEEDS = { 'slice' => %w[line face lots], 'divide' => %w[line face], 'lines' => %w[lots line], 'text' => %w[lots line], 'points' => %w[ground], 'outline' => %w[ground] }.freeze
 
     # What is selected: 'line', 'lots', 'ground', 'solid', 'face' or nil. SketchUp
     # asks often, so this has to be quick.
@@ -66,8 +66,8 @@ module SiteSurveyTools
     end
 
     # Bearings, names and corner numbers.
-    def move_texts
-      with('lines', 'whose texts you want to move') { run('move_texts') }
+    def edit_texts
+      with('text', 'whose texts you want to change') { run('edit_texts') }
     end
 
     def divide
@@ -192,7 +192,7 @@ module SiteSurveyTools
     def lots_menu(menu)
       item(menu, 'Slice') { slice('slice') }
       item(menu, 'Edit Lines') { slice('change') }
-      item(menu, 'Move Texts') { move_texts }
+      item(menu, 'Edit Texts') { edit_texts }
       label_menu(menu)
       menu.add_separator
       item(menu, 'Remove Subdivision') { run('remove_subdivision') }
@@ -216,7 +216,7 @@ module SiteSurveyTools
       menu.add_separator
       item(menu, 'Pick Corner 1') { run('pick_corner') } if state['closed']
       item(menu, 'Edit Lines') { run('edit_line') }
-      item(menu, 'Move Texts') { move_texts }
+      item(menu, 'Edit Texts') { edit_texts }
       item(menu, 'Edit Bearings and Lengths...') { Dialog.show('property/table') }
       item(menu, 'Reverse Direction') { run('reverse_corners') }
       item(menu, 'Options...') { Dialog.show('property') }
@@ -237,6 +237,26 @@ module SiteSurveyTools
     def labels(change)
       now = Actions.label_state || {}
       run('set_labels', { 'caption' => now['caption'], 'corners' => now['corners'] == true, 'name' => '' }.merge(change))
+    end
+
+    # The drawing scale of the scene that is chosen, or of a new one.
+    def scene_scale
+      page = Sketchup.active_model.pages.selected_page
+      fields = page ? ["Scale of \"#{page.name}\" 1:"] : ['Name of the new scene', 'Scale 1:']
+      typed = page ? [SurveyMath.plain(Scales.of(page))] : ['Drawing 1', SurveyMath.plain(Looks.base_scale)]
+      begin
+        typed = UI.inputbox(fields, typed.map(&:to_s), page ? 'Scale of This Scene' : 'No scene is chosen: make one of this view')
+        return unless typed
+        Scales.read(typed.last, 'Drawing scale')
+        raise ArgumentError, 'Type a name for the scene that is not used yet' if page.nil? && (typed[0].strip.empty? || Sketchup.active_model.pages.any? { |q| q.name == typed[0].strip })
+      rescue ArgumentError => e
+        UI.messagebox(e.message)
+        retry
+      end
+      fixed = Actions.fixed_texts.size
+      paper = fixed > 0 && UI.messagebox("The texts of #{fixed} line(s) or lot(s) are the same at every scale. Write them in mm on paper, so that they fit this scene?", MB_YESNO) == IDYES
+      with_name = page ? page.name : typed[0].strip
+      run('set_scene_scale', 'name' => with_name, 'scale' => typed.last, 'paper' => paper)
     end
 
     def contour_menu(menu)
@@ -291,6 +311,7 @@ module SiteSurveyTools
         ['Slice Lots', 'slice', 'Cut a lot in two with a line', 'slice', -> { slice('slice') }],
         ['Divide into Equal Lots', 'divide', 'Point at the road side, type how many lots, click', 'divide', -> { divide }],
         ['Edit Lines', 'lines', 'Drag any line or corner: of a property line, around lots or between them', 'lines', -> { edit_lines }],
+        ['Edit Texts', 'text', 'Drag a bearing, name or corner number. Double-click one to change it', 'text', -> { edit_texts }],
         nil,
         ['Draw Ground', 'ground', 'Click the outline of the ground', 'ground', -> { run('sketch_shape', 'purpose' => 'new', 'shape' => 'line') }],
         ['Edit Points', 'points', 'Raise, lower, add or delete points of the ground', 'points', -> { with('points', 'to shape') { run('edit_topo') } }],
@@ -301,9 +322,9 @@ module SiteSurveyTools
       ]
     end
 
-    TOOLS = { 'draw' => 'DrawLot', 'divide' => 'DivideLot', 'points' => 'EditPoints', 'label' => 'PlaceLabel', 'inspect' => 'InspectPoints', 'cut' => 'Cut' }.freeze
+    TOOLS = { 'draw' => 'DrawLot', 'divide' => 'DivideLot', 'points' => 'EditPoints', 'label' => 'PlaceLabel', 'inspect' => 'InspectPoints', 'cut' => 'Cut', 'text' => 'EditTexts' }.freeze
 
-    USES = { 'slice' => %w[line lots face], 'divide' => %w[line face], 'lines' => %w[lots line], 'points' => %w[ground], 'cut' => %w[ground] }.freeze
+    USES = { 'slice' => %w[line lots face], 'divide' => %w[line face], 'lines' => %w[lots line], 'text' => %w[lots line], 'points' => %w[ground], 'cut' => %w[ground] }.freeze
     CROWD = 20_000 # with more than this in the model it is not counted
 
     # Whether the model has something that a command can work on.

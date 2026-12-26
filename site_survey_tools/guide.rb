@@ -21,7 +21,7 @@ module SiteSurveyTools
       Sketchup.active_model.active_view.invalidate
     end
 
-    NAMES = { 'draw_lot' => 'DrawLot', 'complete_lot' => 'CompleteLot', 'edit_line' => 'EditLine', 'move_texts' => 'MoveTexts', 'divide' => 'DivideLot', 'edit_points' => 'EditPoints', 'place_labels' => 'PlaceLabel', 'inspect' => 'InspectPoints',
+    NAMES = { 'draw_lot' => 'DrawLot', 'complete_lot' => 'CompleteLot', 'edit_line' => 'EditLine', 'edit_texts' => 'EditTexts', 'divide' => 'DivideLot', 'edit_points' => 'EditPoints', 'place_labels' => 'PlaceLabel', 'inspect' => 'InspectPoints',
               'pick_solids' => 'Cut', 'draw_void' => 'Cut', 'choose' => 'Choose' }.freeze
 
     # Class name of the tool that runs in this model, for the buttons.

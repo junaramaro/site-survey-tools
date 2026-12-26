@@ -4,9 +4,11 @@
 module SiteSurveyTools
   module Tools
     # Drags the bearings, names and corner numbers of property lines and lots. A click
-    # puts a bearing on the other side of its line, Delete puts a text back.
-    class MoveTexts
+    # puts a bearing on the other side of its line, a double-click changes what a text
+    # tells, Delete puts it back.
+    class EditTexts
       GRIP = 12 # pixels
+      DOUBLE = 0.35 # seconds in which a second click makes it a double-click
 
       attr_reader :texts, :chosen
 
@@ -18,6 +20,7 @@ module SiteSurveyTools
       # [{ line:, place: (to the model), z:, key:, parts: see Texts::List }]
       def read
         @seen = signs
+        @scale = Scales.shown # the texts of the scene on the screen
         @texts = @lines.select(&:valid?).flat_map { |line| texts_of(line) }
         @hover = @drag = nil
         @chosen = nil unless @chosen && find(@chosen)
@@ -27,12 +30,13 @@ module SiteSurveyTools
       def texts_of(line)
         place = Builder.world_of(line)
         z = JSON.parse(line.get_attribute(Builder::DICT, 'boundary'))['points'][0][2] + 0.02 * Builder::M
-        Texts.places(line).map { |parts| { line: line, place: place, back: place.inverse, z: z, key: parts[0][:of][:key], of: parts[0][:of], parts: parts } }
+        Looks.at_scale(@scale) { Texts.places(line) }.map { |parts| { line: line, place: place, back: place.inverse, z: z, key: parts[0][:of][:key], of: parts[0][:of], parts: parts } }
       end
 
       # What the lines looked like, to notice Undo.
       def signs
-        @lines.map { |l| l.valid? ? [l.get_attribute(Builder::DICT, 'texts'), l.get_attribute(Builder::DICT, 'boundary'), l.transformation.to_a] : nil }
+        key = Looks.at_scale(shown = Scales.shown) { Texts.attribute }
+        [shown] + @lines.map { |l| l.valid? ? [l.get_attribute(Builder::DICT, key), l.get_attribute(Builder::DICT, 'texts'), l.get_attribute(Builder::DICT, 'boundary'), l.transformation.to_a] : nil }
       end
 
       def find(id)
@@ -40,12 +44,12 @@ module SiteSurveyTools
       end
 
       def activate
-        Dialog.tool_changed('move_texts')
+        Dialog.tool_changed('edit_texts')
         resume(Sketchup.active_model.active_view)
       end
 
       def resume(view)
-        Guide.say 'Drag a text to move it. Click a bearing to put it on the other side of its line. Delete puts back what you clicked. Esc to finish.'
+        Guide.say 'Drag a text to move it. Click a bearing: other side of the line. Double-click a text to change it. Delete puts it back. Right-click for more. Esc to finish.'
         view.invalidate
       end
 
@@ -54,6 +58,7 @@ module SiteSurveyTools
       end
 
       def deactivate(view)
+        @flip = nil
         Dialog.tool_changed(nil)
         view.invalidate
       end
@@ -127,6 +132,7 @@ module SiteSurveyTools
       end
 
       def onLButtonDown(_flags, x, y, view)
+        flip_now # a click just before, that was not the first of two
         return unless ready?(view)
         @drag = under(view, x, y)
         @chosen = @drag && [@drag[:line], @drag[:key]]
@@ -142,9 +148,77 @@ module SiteSurveyTools
         text = @drag
         @drag = nil
         return unless text
-        values = @moved ? moved(text, @by) : flipped(text)
-        save(text, values) if values
+        if @moved
+          save(text, moved(text, @by))
+        elsif text[:key][0] == 'side'
+          @flip = [text[:line], text[:key]]
+          UI.start_timer(DOUBLE, false) { flip_now }
+        end
         view.invalidate
+      end
+
+      def flip_now
+        id = @flip
+        @flip = nil
+        text = id && id[0].valid? && find(id)
+        return unless text
+        save(text, flipped(text))
+        Sketchup.active_model.active_view.invalidate
+      end
+
+      def onLButtonDoubleClick(_flags, x, y, view)
+        @flip = @drag = nil
+        return unless ready?(view)
+        text = under(view, x, y)
+        change(text) if text
+      end
+
+      # Asks for what a text tells.
+      def change(text)
+        line = text[:line]
+        kind, i = text[:key]
+        lot = Builder.lot_data(line)
+        case kind
+        when 'name' then change_name(line, lot)
+        when 'corner' then change_corner(line, i, lot)
+        else lot ? UI.messagebox('Lots follow the lines around them. Drag those with Edit Lines on the toolbar.') : change_side(line, i)
+        end
+        read
+        Sketchup.active_model.active_view.invalidate
+      rescue ArgumentError => e
+        UI.messagebox(e.message)
+      end
+
+      def change_name(line, lot)
+        typed = UI.inputbox([lot ? 'Name of the lot' : 'Name'], [line.name], 'Change Name')
+        Actions.name_line(line, typed[0]) if typed && typed[0].strip != line.name
+      end
+
+      def change_corner(line, i, lot)
+        return if lot || i.zero? || !line.get_attribute(Builder::DICT, 'closed')
+        Actions.start_at(line, i) if UI.messagebox("Number the corners from here, so that this is corner 1?", MB_YESNO) == IDYES
+      end
+
+      # Asks again with what was typed until it is right.
+      def change_side(line, i)
+        before = Sketchup.active_model.selection.to_a
+        Actions.select_only([line])
+        state = Actions.sides_state
+        raise ArgumentError, 'This line has too many sides for that. Use Edit Lines.' unless state && state['rows']
+        row = state['rows'][i]
+        typed = row.values_at('bearing', 'distance')
+        begin
+          typed = UI.inputbox(['Bearing', row['type'] == 'curve' ? "#{row['measure'].capitalize} (m)" : 'Length (m)'], typed, "Side #{i + 1}")
+          return if !typed || typed == row.values_at('bearing', 'distance')
+          done = Actions.type_side(line, i, *typed)
+        rescue ArgumentError => e
+          UI.messagebox(e.message)
+          retry
+        end
+        Sketchup.status_text = done['message'].to_s.tr("\n", ' ')
+        Dialog.tell(done['message'].to_s)
+      ensure
+        Actions.select_only(before.select(&:valid?))
       end
 
       # What to remember of a text that was dragged by d.
@@ -169,7 +243,7 @@ module SiteSurveyTools
 
       def save(text, values)
         line = text[:line]
-        Actions.put_text(line, text[:key], values)
+        Looks.at_scale(@scale) { Actions.put_text(line, text[:key], values) }
         # Only that line is drawn again.
         at = @texts.index { |t| t[:line] == line }
         @texts.reject! { |t| t[:line] == line }
@@ -193,9 +267,20 @@ module SiteSurveyTools
         view.invalidate
       end
 
-      def getMenu(menu)
+      def getMenu(menu, _flags = nil, x = nil, y = nil, view = nil)
+        text = view ? under(view, x, y) : find(@chosen)
+        if text
+          @chosen = [text[:line], text[:key]]
+          menu.add_item('Change...') { change(text) }
+          if text[:key][0] == 'side'
+            menu.add_item('Other Side of the Line') { save(text, flipped(text)) }
+          end
+          menu.add_item('Put Back') { save(text, nil) }
+          menu.add_separator
+        end
+        menu.add_item('Font, Size and Colour...') { Dialog.show('style/text') }
         menu.add_item('Put All Texts Back') do
-          Actions.put_texts_back(@lines.select(&:valid?))
+          Looks.at_scale(@scale) { Actions.put_texts_back(@lines.select(&:valid?)) }
           read
           Sketchup.active_model.active_view.invalidate
         end

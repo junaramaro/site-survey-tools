@@ -178,7 +178,7 @@ Curve,S 36 30 00 E,14.142,10,R,Chord</pre>
 <tr><td>Click empty space</td><td>Nothing is placed. Put a guide point there first</td></tr></table>
 <ul><li><b>Bring texts near their points</b> pulls in texts that are far away, for the present view.</li>
 <li><b>Update all</b> refreshes every label, and selects those that are no longer on anything.</li>
-<li><b>Edit type</b> changes prefixes, units, decimals and size, for all labels of that type.</li></ul></section><section id="text"><h2>Text size and LayOut</h2><p>Under <b>Style &gt; Property lines and lots</b>, bearings have a font, size, colour and direction. The name and area use the same, unless you take away the tick at <b>Same font, size and colour as the bearings</b>.</p>
+<li><b>Edit type</b> changes prefixes, units, decimals and size, for all labels of that type.</li></ul></section><section id="text"><h2>Text size and LayOut</h2><p>Under <b>Style &gt; Texts</b>, bearings have a font, size, colour and direction. The name and area use the same, unless you take away the tick at <b>Same font, size and colour as the bearings</b>.</p>
 <table><tr><th>Size</th><th>Use it for</th></tr>
 <tr><td><b>Automatic</b></td><td>Quick work. Text fits its side or lot</td></tr>
 <tr><td><b>mm on paper</b></td><td>Printed drawings. Needs the drawing scale</td></tr>
@@ -189,12 +189,20 @@ Curve,S 36 30 00 E,14.142,10,R,Chord</pre>
 <tr><td><b>Along the longest side</b></td><td>The name is turned like the longest side of its lot</td></tr>
 <tr><td><b>Always faces you (SketchUp text)</b></td><td>The name keeps one size at any zoom</td></tr></table>
 <p>Without units, take away the tick at <b>Units on lengths (m)</b> or <b>Units on areas (sq.m)</b>, under What to show.</p>
-<h3>To move a text</h3>
-<ol><li>Right-click the property line or lots and choose <b>Move Texts</b>. Every bearing, name and corner number gets a grip.</li>
+<h3>Scenes with different scales</h3>
+<p>Texts in mm on paper fit one drawing scale. For a plan at 1:200 and a site plan at 1:500 in one model, give the scenes a scale of their own:</p>
+<ol><li>Click the scene in SketchUp.</li>
+<li>Choose <b>Extensions &gt; Site Survey Tools &gt; Scale of This Scene...</b> and type 200 for 1:200.</li>
+<li>Do the same for the other scenes. All of them are listed under Coordinates &gt; <b>Scales</b>.</li>
+<li>In LayOut, set the viewport of each scene to the same scale.</li></ol>
+<p>Every scale has its own texts, on a tag such as <i>Survey - Scale 1 to 200</i>. Leave those tags as they are: the scenes switch them. <b>Edit Texts</b> moves the texts of the scene you see. Lines and ground are the same in every scene.</p>
+<h3>To move or change a text</h3>
+<ol><li>Press <b>Edit Texts</b> on the toolbar, the T with a pen, and click a property line or lots.</li>
 <li>Drag a text where you want it. Near its line it lines up by itself.</li>
 <li>Click a bearing to put it on the other side of its line.</li>
-<li>Click a text and press Delete to put it back.</li></ol>
-<p>Texts stay where you put them when the line changes. For all bearings at once, choose outside or inside at <b>Side of the line</b> under Style.</p>
+<li>Double-click a text to change it: a name, a bearing and length, or which corner is number 1.</li>
+<li>Click a text and press Delete to put it back. Right-click for more, such as its font and size.</li></ol>
+<p>Texts stay where you put them when the line changes. For all bearings at once, choose outside or inside at <b>Side of the line</b> under Style &gt; <b>Texts</b>.</p>
 <h3>To print text 2 mm high</h3>
 <ol><li>Choose <b>mm on paper</b> and type <code>2</code>.</li>
 <li>Under <b>Drawing scale of this model</b>, type the scale of your LayOut view, such as <code>200</code> for 1:200. Every text changes at once.</li>
