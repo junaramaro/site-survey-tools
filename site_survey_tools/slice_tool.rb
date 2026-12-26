@@ -42,7 +42,7 @@ module SiteSurveyTools
       end
 
       def reset
-        @line = @lot = @hover = @first = @drag = @trial = nil
+        @line = @lot = @hover = @first = @drag = @trial = @outer = nil
         lock_done
       end
 
@@ -55,6 +55,10 @@ module SiteSurveyTools
         @entity ||= work['entity']
         @first = @drag = @trial = @hover = nil
         @line = nil if @line && @line >= slices.size
+        @outer = nil if @outer && @outer[1] >= @plan['points'].size
+        parcel = @work['sub'] && Builder.parcel_line(@plan)
+        # The outline of a lot that was divided again belongs to the other subdivision.
+        @rim = !@work['sub'].nil? && !(parcel && Builder.lot_data(parcel))
         @lot = nil unless @lots.key?(@lot)
       end
 
@@ -102,7 +106,7 @@ module SiteSurveyTools
 
       def changed
         Dialog.tool_changed('slicer', @mode)
-        Dialog.slicer_changed({ 'line' => !@line.nil?, 'lot' => @lot, 'all' => @all })
+        Dialog.slicer_changed({ 'line' => !@line.nil?, 'lot' => @lot, 'all' => @all, 'outer' => @outer && @outer[0].to_s })
         status
         Sketchup.active_model.active_view.invalidate
       end
@@ -112,9 +116,10 @@ module SiteSurveyTools
           Guide.say @first ? "Click where the slice ends. Esc to start again. #{KEYS_HINT}" : 'Click where the slice starts. Type a distance to measure along a side from its corner.'
           Sketchup.vcb_label = 'From corner (m)'
         else
-          Guide.say 'Drag a line to move it, or its end to turn it. Delete removes it. Click a lot to type its area.'
-          Sketchup.vcb_label = @line ? 'Move by (m)' : 'Area (sq.m)'
-          Sketchup.vcb_value = (@lot && @line.nil?) ? format('%.2f', @lots[@lot]['area']) : ''
+          Guide.say @rim ? 'Drag any line: between lots, or a side or corner around them. Drag an end to turn a line. Delete removes it. Click a lot to type its area.' : 'Drag a line to move it, or its end to turn it. Delete removes it. Click a lot to type its area.'
+          corner = @outer && @outer[0] == :corner
+          Sketchup.vcb_label = corner ? 'Move by E,N (m)' : (@line || @outer ? 'Move by (m)' : 'Area (sq.m)')
+          Sketchup.vcb_value = (@lot && @line.nil? && @outer.nil?) ? format('%.2f', @lots[@lot]['area']) : ''
         end
       end
 
@@ -151,6 +156,7 @@ module SiteSurveyTools
       # A slice starts at the first click; a line that is turned, at its other end.
       def lock_start
         return @first && @first[:at] if @mode == 'slice'
+        return @drag[:start] if @drag && @drag[:start]
         @plan['slices'][@line][@drag[:end] == 'a' ? 'b' : 'a'] if @drag && @drag[:end]
       end
 
@@ -299,6 +305,8 @@ module SiteSurveyTools
         end
         best = @plan['slices'].each_with_index.map { |q, i| [TopoEdit.to_segment(x, y, screen(view, q['a']), screen(view, q['b'])), i] }.min_by(&:first)
         return { line: best[1] } if best && best[0] < CLOSE
+        rim = @rim && Outline.under(@plan['points'], @plan['bulges'], @plan['points'].each_index.to_a, x, y, CLOSE) { |q| screen(view, q) }
+        return { outer: rim } if rim
         p = on_plane(view, x, y)
         lot = p && Slices.lot_at(@lots, p)
         lot && { lot: lot }
@@ -308,14 +316,48 @@ module SiteSurveyTools
         found = under(view, x, y) || {}
         @line = found[:line]
         @lot = found[:lot]
+        @outer = found[:outer]
+        return if found.empty? && Tools.edit_other(view, x, y, @work['sub'] && @work['sub']['box'])
         @drag = found.merge(from: on_plane(view, x, y)) if @line
+        grab_outer(view, x, y) if @outer
         changed
       end
 
+      # A side or corner of the outline around the lots.
+      def grab_outer(view, x, y)
+        kind, i = @outer
+        base = @plan
+        if kind == :middle
+          points, bulges = Outline.with_middle(@plan['points'], @plan['bulges'], i)
+          base = @plan.merge('points' => points, 'bulges' => bulges)
+          i += 1
+          @outer = [:corner, i]
+        end
+        @drag = { from: on_plane(view, x, y), base: base }
+        @drag[:start] = base['points'][i] unless kind == :side
+      end
+
+      # The plan with its outline changed. Lines between lots grow or shrink with it.
+      def drag_outer(view, x, y)
+        base = @drag[:base]
+        kind, i = @outer
+        points = base['points'].dup
+        if kind == :side
+          p = on_plane(view, x, y) || (return @trial)
+          points = Outline.slide(points, base['bulges'], i, Outline.aside(points, i, p) - Outline.aside(points, i, @drag[:from]))
+        else
+          spot = on_plane(view, x, y) || (return @trial)
+          points[i] = steer(view, spot, true)
+        end
+        Slices.checked(base.merge('points' => points))
+      end
+
       def drag(view, x, y)
-        s = @plan['slices'][@line]
+        s = @line && @plan['slices'][@line]
         @trial = begin
-          if @drag[:end]
+          if @outer
+            drag_outer(view, x, y)
+          elsif @drag[:end]
             spot = snap(view, x, y) || (return)
             at = steer(view, spot[:at], spot[:corner].nil? && spot[:side].nil?, spot[:side])
             ends = @drag[:end] == 'a' ? [at, s['b']] : [s['a'], at]
@@ -339,9 +381,15 @@ module SiteSurveyTools
       def onLButtonUp(_flags, _x, _y, view)
         trial = @trial
         turned = @drag && @drag[:end]
+        moved = trial && (@outer.nil? || trial['points'] != @plan['points'])
         @drag = @trial = nil
         lock_done
-        attempt(view) { save(trial, turned ? 'Turn Division Line' : 'Move Division Line') } if trial
+        attempt(view) { @outer ? save_outer(trial) : save(trial, turned ? 'Turn Division Line' : 'Move Division Line') } if moved
+      end
+
+      def save_outer(plan, title = nil)
+        Actions.sound('points' => plan['points'], 'bulges' => plan['bulges'], 'closed' => true)
+        save(plan, title || (@outer && @outer[0] == :corner ? 'Move Corner' : 'Move Side'))
       end
 
       def onKeyUp(key, _repeat, _flags, view)
@@ -349,12 +397,19 @@ module SiteSurveyTools
       end
 
       def onKeyDown(key, repeat, _flags, view)
-        return lock_key(key, repeat, view) unless [46, 8].include?(key) && @mode == 'change' && @line # Delete, Backspace
+        return lock_key(key, repeat, view) unless [46, 8].include?(key) && @mode == 'change' && (@line || @outer) # Delete, Backspace
         attempt(view) { remove_line }
         true
       end
 
       def remove_line
+        if @outer
+          kind, i = @outer
+          points, bulges = kind == :side ? Outline.without_side(@plan['points'], @plan['bulges'], i) : Outline.without_corner(@plan['points'], @plan['bulges'], i)
+          plan = Slices.checked(@plan.merge('points' => points, 'bulges' => bulges))
+          @outer = nil
+          return save_outer(plan, kind == :side ? 'Remove Side' : 'Remove Corner')
+        end
         index = @line
         @line = nil
         save(Slices.remove(@plan, index), 'Remove Division Line')
@@ -368,16 +423,27 @@ module SiteSurveyTools
         menu.add_separator
         all = menu.add_item('Cut Every Lot the Line Crosses') { set(@mode, !@all) }
         menu.set_validation_proc(all) { @all ? MF_CHECKED : MF_ENABLED }
-        menu.add_item('Remove This Line') { attempt(@model.active_view) { remove_line } } if @mode == 'change' && @line
+        menu.add_item('Remove This Line') { attempt(@model.active_view) { remove_line } } if @mode == 'change' && (@line || @outer)
         menu.add_item('Done') { @model.select_tool(nil) }
       end
 
       def onUserText(text, view)
         attempt(view) do
+          next move_corner(text) if @mode == 'change' && @outer && @outer[0] == :corner
           value = SurveyMath.number(text.to_s.strip.sub(/\s*(sq\.?\s*m|m2|m)\z/i, ''))
           raise ArgumentError, "Not a number: #{text}" unless value
           @mode == 'slice' ? measure(value) : change_by(value)
         end
+      end
+
+      # A typed move of a corner: east, north.
+      def move_corner(text)
+        e, n = text.to_s.split(/\s*;\s*|,\s*/).map { |t| SurveyMath.number(t) }
+        raise ArgumentError, 'Type the move like 2.5,-1 (east, north)' unless e && n
+        points = @plan['points'].dup
+        i = @outer[1]
+        points[i] = [points[i][0] + e, points[i][1] + n]
+        save_outer(Slices.checked(@plan.merge('points' => points)))
       end
 
       # A typed distance along the side under the mouse.
@@ -396,6 +462,10 @@ module SiteSurveyTools
         if @line
           way = @cursor && aside(@plan['slices'][@line], @cursor) < 0 ? -1 : 1
           save(Slices.slide(@plan, @line, value * way), 'Move Division Line')
+        elsif @outer
+          i = @outer[1]
+          way = @cursor && Outline.aside(@plan['points'], i, @cursor) < 0 ? -1 : 1
+          save_outer(Slices.checked(@plan.merge('points' => Outline.slide(@plan['points'], @plan['bulges'], i, value * way))))
         elsif @lot
           save(Slices.change_area(@plan, @lot, value), 'Change Lot')
         else
@@ -406,11 +476,11 @@ module SiteSurveyTools
       def onCancel(reason, view)
         return if reason == 2 # Undo: ready? notices
         lock_done
-        return view.model.select_tool(nil) unless @first || @drag || @line || @lot
+        return view.model.select_tool(nil) unless @first || @drag || @line || @lot || @outer
         if @first || @drag
           @first = @drag = @trial = nil
         else
-          @line = @lot = nil
+          @line = @lot = @outer = nil
         end
         changed
       end
@@ -426,6 +496,7 @@ module SiteSurveyTools
       def draw(view)
         Guide.draw(view)
         return unless ready?
+        draw_rim(view) if @mode == 'change' && @rim
         slices = (@trial || @plan)['slices']
         slices.each_with_index do |s, i|
           chosen = @mode == 'change' && i == @line
@@ -437,7 +508,7 @@ module SiteSurveyTools
         end
         if @mode == 'slice'
           draw_aim(view)
-        elsif @trial
+        elsif @trial && @line
           draw_areas(view, Slices.evaluate(@trial)[0], @trial['slices'][@line].values_at('of', 'new'))
         elsif @lot
           ring = SurveyMath.outline(@lots[@lot]['points'], @lots[@lot]['bulges'], true).map { |p| world(p) }
@@ -445,6 +516,36 @@ module SiteSurveyTools
           view.drawing_color = 'blue'
           view.draw(GL_LINE_STRIP, ring + [ring[0]])
         end
+      end
+
+      # The outline around the lots, with its corners and the dots that make new ones.
+      def draw_rim(view)
+        plan = @trial || @plan
+        points, bulges = plan.values_at('points', 'bulges')
+        ring = SurveyMath.outline(points, bulges, true).map { |p| world(p) }
+        view.line_width = 2
+        view.drawing_color = 'blue'
+        view.draw(GL_LINE_STRIP, ring + [ring[0]])
+        view.draw_points(points.each_index.map { |i| world(Outline.middle(points, bulges, i)) }, 6, 1, 'gray')
+        view.draw_points(points.map { |p| world(p) }, 9, 2, 'blue')
+        draw_outer(view, points, bulges, @hover[:outer], 'orange') if @hover && @hover[:outer] && !@drag
+        return unless @outer
+        draw_outer(view, points, bulges, @outer, 'red')
+        n = points.size
+        i = @outer[1]
+        (@outer[0] == :side ? [i - 1, i, i + 1] : [i - 1, i]).map { |k| k % n }.uniq.each do |k|
+          long = SurveyMath.distance(points[k], points[(k + 1) % n])
+          view.draw_text(view.screen_coords(world(Outline.middle(points, bulges, k))), format('%.2f m', long), Tools.text_style('red', 12, true))
+        end
+      end
+
+      def draw_outer(view, points, bulges, what, color)
+        kind, i = what
+        return if i >= points.size
+        return view.draw_points([world(kind == :corner ? points[i] : Outline.middle(points, bulges, i))], 13, 2, color) unless kind == :side
+        view.line_width = 6
+        view.drawing_color = color
+        view.draw(GL_LINE_STRIP, SurveyMath.segment_points(points[i], points[(i + 1) % points.size], bulges[i]).map { |p| world(p) })
       end
 
       def draw_areas(view, lots, numbers)

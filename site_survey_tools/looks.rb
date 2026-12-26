@@ -10,28 +10,33 @@ module SiteSurveyTools
     DEFAULTS = {
       'line_color' => '#c81e1e', 'line_type' => 'Solid Basic', 'line_tag' => 'Survey - Property Line', 'marks' => true, 'face' => false,
       'text' => true, 'font' => 'Arial', 'bold' => false, 'text_color' => '#1e1e1e', 'text_height' => '',
-      'corner_height' => '', 'area_height' => '', 'fit' => false,
+      'corner_height' => '', 'area_height' => '', 'fit' => false, 'length_units' => true, 'area_units' => true,
       'text_style' => 'auto', 'paper_height' => '2', # see TEXTS
       # The name and the area: 'same' as the bearings, or a text of their own.
       'name_style' => 'same', 'name_paper' => '2', 'name_font' => 'Arial', 'name_bold' => false, 'name_color' => '#1e1e1e',
       # Which way texts run: 'along' their line or 'level'; the name 'level' or along the longest 'side'.
       'bearing_turn' => 'along', 'name_turn' => 'level',
+      # Beside which side of the line bearings are: 'auto' is outside a property line and inside a lot.
+      'bearing_side' => 'auto',
       'text_tag' => 'Survey - Labels', 'bearings' => true, 'corners' => true, 'lot_corners' => false, 'caption' => '', 'area' => true, 'area_as' => 'auto',
       'minor_color' => '#785a32', 'major_color' => '#3c230a', 'contour_type' => 'Solid Basic',
-      'contour_tag' => 'Survey - Contours', 'contour_text' => true
+      'contour_tag' => 'Survey - Contours', 'major_type' => 'Solid Basic', 'major_tag' => 'Survey - Main Contours',
+      # Thickness in mm on paper; blank is a line of SketchUp. Elevations on 'main', 'all' or 'none'.
+      'minor_width' => '', 'major_width' => '', 'contour_labels' => 'main'
     }.freeze
     # How high a text is. auto: as high as its side or lot allows. paper: in mm on paper, at
     # the drawing scale of the model. flat: in metres of the model. The name can also be a text of SketchUp ('screen'), which has one size at
     # any zoom but is always level, or be the 'same' as the bearings.
     TEXTS = %w[auto paper flat].freeze
     NAMES = (TEXTS + %w[screen same]).freeze
-    TURNS = { 'bearing_turn' => %w[along level], 'name_turn' => %w[level side] }.freeze
+    TURNS = { 'bearing_turn' => %w[along level], 'name_turn' => %w[level side],
+              'bearing_side' => %w[auto outside inside] }.freeze
     COLORS = %w[line_color text_color name_color minor_color major_color].freeze
-    TAGS = %w[line_tag text_tag contour_tag].freeze
-    TYPES = %w[line_type contour_type].freeze
-    TAG_COLORS = { 'line_tag' => [200, 30, 30], 'text_tag' => [30, 30, 30], 'contour_tag' => [120, 80, 30] }.freeze
+    TAGS = %w[line_tag text_tag contour_tag major_tag].freeze
+    TYPES = %w[line_type contour_type major_type].freeze
+    TAG_COLORS = { 'line_tag' => [200, 30, 30], 'text_tag' => [30, 30, 30], 'contour_tag' => [120, 80, 30], 'major_tag' => [60, 35, 10] }.freeze
     # Which settings belong to each half of the panel.
-    CONTOUR = %w[minor_color major_color contour_type contour_tag contour_text].freeze
+    CONTOUR = %w[minor_color major_color contour_type contour_tag major_type major_tag minor_width major_width contour_labels].freeze
 
     module_function
 
@@ -58,7 +63,7 @@ module SiteSurveyTools
     def styles(part)
       saved = JSON.parse(model.get_attribute(Builder::DICT, 'styles') || '{}')[part] || {}
       known = { STANDARD => {} }.merge(library[part] || {}).merge(saved)
-      known.map { |name, look| [name, standard(part).merge(part == 'lines' ? modern(look) : look)] }.to_h
+      known.map { |name, look| [name, standard(part).merge(part == 'lines' ? modern(look) : modern_contours(look))] }.to_h
     end
 
     # Settings of older versions in the words of this one.
@@ -77,6 +82,15 @@ module SiteSurveyTools
       end
       look['name_style'] = 'auto' if look['name_style'] == 'flat' && !typed.call('area_height')
       look
+    end
+
+    # Until version 4.3 main and sub contours had one line type and tag.
+    def modern_contours(look)
+      shown = look['contour_text']
+      look = look.reject { |k, _| k == 'contour_text' }
+      look = look.merge('contour_labels' => shown == false ? 'none' : 'main') unless shown.nil? || look.key?('contour_labels')
+      return look if look.key?('major_type') || !look.key?('contour_type')
+      look.merge('major_type' => look['contour_type'], 'major_tag' => look['contour_tag'])
     end
 
     def name_as_bearings(look)
@@ -165,7 +179,7 @@ module SiteSurveyTools
 
     def stored(entity)
       text = entity.get_attribute(Builder::DICT, 'look')
-      text ? DEFAULTS.merge(modern(JSON.parse(text))) : DEFAULTS.dup
+      text ? DEFAULTS.merge(modern_contours(modern(JSON.parse(text)))) : DEFAULTS.dup
     end
 
     # Lines, or contours, in the model that use a style.
@@ -199,6 +213,14 @@ module SiteSurveyTools
       check_height(look['name_paper'], 'on paper', 100) if %w[paper screen].include?(look['name_style'])
       check_height(look['text_height'], 'of the bearings in metres, or choose Automatic', 1000) if look['text_style'] == 'flat'
       check_height(look['area_height'], 'of the name in metres, or choose Automatic', 1000) if look['name_style'] == 'flat'
+    end
+
+    def check_contours(look)
+      raise ArgumentError, "Unknown labels: #{look['contour_labels']}" unless %w[main all none].include?(look['contour_labels'])
+      %w[minor_width major_width].each do |k|
+        value = SurveyMath.field(look[k], 'Line thickness', 0.0)
+        raise ArgumentError, 'Line thickness is in mm on paper: from 0.05 to 10, or blank for a normal line' unless value.zero? || value.between?(0.05, 10)
+      end
     end
 
     def check_height(typed, what, most)
@@ -243,6 +265,9 @@ module SiteSurveyTools
       end
       raise ArgumentError, 'Enter a font name' if look['font'].to_s.strip.empty?
       check_paper(look)
+      check_contours(look)
+      # A line type belongs to a tag, so two line types need two tags.
+      look['major_tag'] = "#{look['contour_tag']} Main" if look['major_type'] != look['contour_type'] && look['major_tag'] == look['contour_tag']
       look = tidy(look)
       %w[text_height corner_height area_height].each do |k|
         raise ArgumentError, 'Text height cannot be negative' if SurveyMath.field(look[k], 'Text height', 0.0) < 0
@@ -310,7 +335,7 @@ module SiteSurveyTools
 
     # Tags whose line type cannot be set, among those of a look.
     def refused_types(look)
-      [%w[line_tag line_type], %w[contour_tag contour_type]].map do |tag, type|
+      [%w[line_tag line_type], %w[contour_tag contour_type], %w[major_tag major_type]].map do |tag, type|
         layer = look[tag] && model.layers[look[tag]]
         next unless layer && layer.respond_to?(:line_style) && look[tag] != 'Untagged' && types.include?(look[type])
         now = layer.line_style ? layer.line_style.name : 'Solid Basic'
@@ -343,7 +368,7 @@ module SiteSurveyTools
     def targets(part, scope, tag_name = nil)
       list = with_lots(scope == 'selected' ? model.selection.to_a : model.active_entities.to_a)
       found = part == 'contours' ? list.map { |e| contours(e) }.compact.uniq : list.select { |e| line?(e) }
-      found = found.select { |e| tag_title(e.layer) == tag_name } if scope == 'tag'
+      found = found.select { |e| ([e] + (part == 'contours' ? e.entities.grep(Sketchup::Group) : [])).any? { |g| tag_title(g.layer) == tag_name } } if scope == 'tag'
       found
     end
 
@@ -363,50 +388,59 @@ module SiteSurveyTools
 
     # Draws a property line or lot again with another look. Its place, size and
     # data stay.
-    def redraw_line(group, look)
+    # list: a Texts::List to only find out where its texts are.
+    def redraw_line(group, look, list = nil)
       data = JSON.parse(group.get_attribute(Builder::DICT, 'boundary'))
       corners = data['points'].map { |p| Builder.to_survey(Geom::Point3d.new(*p)) }
       place = Builder.world_of(group)
       real, bends = Builder.real_shape(data, place)
       lot = !Builder.lot_data(group).nil?
       # Lines from a monument are kept as they are.
-      ties = group.entities.grep(Sketchup::ConstructionLine).map { |c| [c.start, c.end] }.select(&:all?)
+      ties = list ? [] : group.entities.grep(Sketchup::ConstructionLine).map { |c| [c.start, c.end] }.select(&:all?)
       Builder.property_line(
         { 'points' => corners.map { |p| p[0, 2] }, 'bulges' => data['bulges'], 'tie' => [], 'in_place' => true,
           'closed' => group.get_attribute(Builder::DICT, 'closed') },
         { 'group' => group, 'name' => group.name, 'elevation' => corners.first[2], 'look' => look, 'retag' => true,
-          'labels_inside' => lot, 'title' => lot ? group.name.upcase : nil, 'real' => { 'points' => real, 'bulges' => bends }, 'turned' => Builder.turn_of(place) }
+          'labels_inside' => lot, 'title' => lot ? group.name.upcase : nil, 'real' => { 'points' => real, 'bulges' => bends }, 'turned' => Builder.turn_of(place), 'list' => list }
       )
+      return if list
       ties.each do |a, b|
         line = group.entities.add_cline(a, b)
         line.stipple = '-.-' if line
       end
     end
 
+    # Returns the contours, which can be new ones.
     def restyle_contours(group, look)
-      group.make_unique # see Builder.empty
-      group.layer = tag(look, 'contour_tag', 'contour_type')
-      store(group, look)
+      old = stored(group)
       owner = model.find_entity_by_persistent_id(group.get_attribute(Builder::DICT, 'owner_pid'))
-      store(owner, look) if owner && owner.valid?
+      owner = nil unless owner && owner.valid?
+      store(owner, look) if owner
+      # Strips and elevations are made with the lines.
+      again = Contours.wide?(old) || Contours.wide?(look) || old['contour_labels'] != look['contour_labels']
+      return Builder.redraw_contours(owner) if again && owner && Builder.contours_of(owner) == group
+      group.make_unique # see Builder.empty
+      group.layer = model.layers[0] # each line has its own tag
+      store(group, look)
       group.entities.grep(Sketchup::Group).each { |line| paint_contour(line, look) }
+      group
     end
 
-    # One contour line: a group with edges and, on major ones, an elevation.
-    def paint_contour(line, look, major = nil)
+    # One contour line: a group with edges and maybe its elevation.
+    def paint_contour(line, look, main = nil)
       line.make_unique
       texts = line.entities.grep(Sketchup::Text)
-      major = !texts.empty? if major.nil?
-      colour = paint(look[major ? 'major_color' : 'minor_color'])
-      layer = dashed?(look, 'contour_type') ? tag(look, 'contour_tag') : model.layers[0]
+      main = line.get_attribute(Builder::DICT, 'main') if main.nil?
+      main = !texts.empty? if main.nil? # of a version that did not tell
+      tag_key, type_key, color = main ? %w[major_tag major_type major_color] : %w[contour_tag contour_type minor_color]
+      line.layer = tag(look, tag_key, type_key)
+      colour = paint(look[color])
+      layer = dashed?(look, type_key) ? line.layer : model.layers[0]
       line.entities.grep(Sketchup::Edge).each do |edge|
         edge.material = colour
         edge.layer = layer
       end
-      texts.each do |text|
-        text.material = colour
-        text.hidden = look['contour_text'] == false
-      end
+      texts.each { |text| text.material = colour }
     end
 
     COMMON_FONTS = ['Arial', 'Arial Narrow', 'Calibri', 'Courier New', 'Tahoma', 'Times New Roman', 'Verdana'].freeze

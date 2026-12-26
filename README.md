@@ -12,13 +12,14 @@ footings. Rendered outside SketchUp from the shapes the extension creates.*
 
 - **Property Line** draws a boundary from bearings and distances, a CSV or DXF
   file, edges in the model, or by clicking its corners. It handles curves, checks closure
-  and labels every course. Select a line to edit its sides in the table, or drag its corners.
+  and labels every course. Select a line to edit its sides in the table, or drag its
+  sides and corners.
   A line with a side missing still works, and can be closed later: with a straight side, a
   curve, or sides you draw. Any corner can be made corner 1, at any time. Choose whether the label
   shows the name, the area, both or neither.
 - **Subdivide** cuts a parcel with lines, one after the other and in any direction,
   or divides it into equal lots or lots of a set area. Afterwards, move or remove
-  any line, type the area of a lot, or rename it. Tick the lots that share the
+  any line, also those around the lots, type the area of a lot, or rename it. Tick the lots that share the
   remainder, and the others keep their area. All lots stay in one group, and the ground
   under them can be sliced along.
 - **Toposolid** makes solid ground.
@@ -36,6 +37,10 @@ footings. Rendered outside SketchUp from the shapes the extension creates.*
   Labels are attached to a corner, line, face or guide point and follow it. Text can
   keep one size on screen and on paper, for labels, bearings, names and areas.
   It also sets true north and project north, and keeps a top view scene for each.
+- **Contours** have main and sub lines, each with its own spacing, colour, line type, tag and
+  thickness in mm on paper. Elevations stand on the main ones, on all, or on none.
+- **Texts** can be moved one by one with a grip, put on the other side of their line, and
+  written with or without units. They stay where they were put.
 - **Style** sets colours, line types, tags, fonts and which text shows, for lines,
   lots and contours. Styles have names and are shared between your models.
 
@@ -55,8 +60,9 @@ you have.
 ## Property lines
 
 Type the courses, load a file, draw, or use edges that are already drawn. Select a property
-line and its sides are in the table: type over one and press **Update property line**. Sides you
-do not touch stay exactly as they are. If the sides no longer meet, you choose how to close them.
+line and its sides are in the table: type over one and press **Update property line**. The side
+you type gets exactly that size, and the ones next to it follow, so the lot stays closed.
+**Edit Lines** on the toolbar drags sides and corners in the model.
 When a line is turned with Rotate, its bearings follow.
 
 <img src="docs/window-property-line.png" width="420" alt="Property Line tab with the sides of the selected line in the table"> <img src="docs/window-property-label.png" width="420" alt="Label, name and corner settings of the selected property line">
@@ -75,6 +81,13 @@ pieces it draws a curve with, so a lot with a curve shows slightly different the
 ![Split line, contour line, slope, meet slab, edit outline and points](docs/diagram-shape.svg)
 
 <img src="docs/window-draw.png" width="420" alt="Draw panel with its drawing shapes"> <img src="docs/window-shape.png" width="420" alt="Shape panel with split line chosen">
+
+### Contours
+
+Right-click the ground and choose **Contour Spacing** or **Contour Style**. SketchUp draws all
+its lines equally thick, so a contour with a thickness becomes a narrow flat strip on the ground.
+
+<img src="docs/window-contours.png" width="420" alt="Contour style with colour, line type and thickness of main and sub contours">
 
 ## Cutting and backfill
 
@@ -107,7 +120,7 @@ new coordinates. Move the label, and only its text moves.
 
 ## Install
 
-1. Download `dist/site_survey_tools_4.2.0.rbz`. Older versions stay in the same folder.
+1. Download `dist/site_survey_tools_4.4.0.rbz`. Older versions stay in the same folder.
 2. In SketchUp, open **Extension Manager > Install Extension** and choose the file.
 3. Restart SketchUp and open **Extensions > Site Survey Tools**.
 
@@ -132,10 +145,10 @@ Your models are not affected. Later updates install normally.
 - Check one result by hand before using areas or volumes for quantities, and have
   boundaries confirmed by a licensed surveyor.
 - Tested: the commands of version 3.7.7 were run inside SketchUp 2020, and text of 2 mm
-  measured 2.00 mm in a LayOut PDF. Version 4.2.0 loads there and its toolbar was checked, but
-  the tools that are new since 3.7.8 (drawing and closing lots, editing sides and corners, Update
-  from File) have so far only been tested outside SketchUp, on Ruby 2.2, 2.5, 3.2 and 3.4, the
-  versions in SketchUp 2017 to 2027. Other versions of SketchUp have not been confirmed.
+  measured 2.00 mm in a LayOut PDF. What is new since 3.7.8 (drawing and closing lots, editing
+  sides and corners, moving texts, main and sub contours) has so far been tested outside
+  SketchUp, on Ruby 2.2, 2.5, 3.2 and 3.4, the versions in SketchUp 2017 to 2027. Other
+  versions of SketchUp have not been confirmed.
 - On a slow computer, leave **Detail** on Automatic: it uses fewer ground points if needed.
 - Big jobs take a while and SketchUp does not respond meanwhile: about half a
   minute for ground from 20,000 points.

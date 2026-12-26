@@ -169,6 +169,11 @@
       <button class="act" data-if="p_new" data-need="rows" onclick="clearRows()">Clear</button>
       <button class="act" data-if="p_edit" data-need="edits" onclick="putBack()">Put back</button>
     </div>
+    <p class="hint" data-if="p_follow">The sides next to one you change follow it, so the lot stays closed.</p>
+    <div data-if="p_removed">
+      <p class="status todo" id="removed_text"></p>
+      <div class="bar"><button class="act" onclick="updateLine(false, 'open')">Leave it open instead</button></div>
+    </div>
     <div data-if="p_unmet">
       <p class="status old" id="unmet_text"></p>
       <div class="bar"><button class="act" data-if="p_fit" onclick="updateLine(false, 'last')">Fit the last side</button>
@@ -201,7 +206,8 @@
   <div data-if="p_number">
     <label id="p_corners"></label>
     <div class="bar">
-      <button class="act" data-if="p_single" onclick="run('edit_line', {})">Edit corners in the model</button>
+      <button class="act" data-if="p_single" onclick="run('edit_line', {})">Edit lines in the model</button>
+      <button class="act" data-if="p_single" onclick="run('move_texts', {})">Move texts</button>
       <button class="act" data-if="p_far" onclick="choose('table')">Edit bearings and lengths</button>
       <button class="act" data-if="p_ring" onclick="run('pick_corner', {})">Set corner 1</button>
       <button class="act" onclick="run('reverse_corners', {})">Reverse direction</button>
@@ -293,7 +299,7 @@
     <p class="hint" data-if="t_selection">Select imported contour lines, points or groups. Their height in the model is used as elevation.</p>
     <p class="hint" data-if="t_points">Select guide points placed at their real heights with the Tape Measure tool.</p>
     <div class="row">
-      <div><label>Contour interval (m)</label><input id="contour_interval" value="0.5" title="0 for no contours"></div>
+      <div><label>Sub contour every (m)</label><input id="contour_interval" value="0.5" title="0 for none"></div>
       <div><label>Thickness below lowest point (m)</label><input id="thickness" value="1.0"></div>
     </div>
     <label>Detail (kept on this computer)</label>
@@ -303,7 +309,7 @@
     <details><summary>More options</summary>
       <div class="row">
         <div><label>Name</label><input id="t_name" value="Toposolid"></div>
-        <div><label>Major contour every</label><input id="major_every" value="5"></div>
+        <div><label>Main contour every (m)</label><input id="major_every" placeholder="5 times the sub contours" title="0 for none"></div>
       </div>
       <label class="check" data-if="t_flat"><input type="checkbox" id="skip_flat" checked>Ignore geometry at elevation 0 (flat linework)</label>
       <p class="hint" data-if="t_noclip">To clip the ground to a boundary, also select a closed property line or a face.</p>
@@ -377,8 +383,8 @@
     <details><summary>More options</summary>
       <div class="row">
         <div><label>Name</label><input id="k_name" value="Toposolid"></div>
-        <div><label>Contour interval (m)</label><input id="k_interval" value="0.5" title="0 for no contours"></div>
-        <div><label>Major contour every</label><input id="k_major" value="5"></div>
+        <div><label>Sub contour every (m)</label><input id="k_interval" value="0.5" title="0 for none"></div>
+        <div><label>Main contour every (m)</label><input id="k_major" placeholder="5 times" title="0 for none"></div>
       </div>
       <label>Longest straight piece in curves (m)</label><input id="k_segment" placeholder="automatic">
     </details>
@@ -505,8 +511,11 @@
         <div><label>Colour</label><div class="colour" data-look="text_color"></div></div>
         <div><label>Direction</label><select data-look="bearing_turn" id="y_turn">
           <option value="along">Along the line</option><option value="level">Level</option></select></div>
+        <div><label>Side of the line</label><select data-look="bearing_side" id="y_side" title="Automatic: outside a property line, inside a lot">
+          <option value="auto">Automatic</option><option value="outside">Outside</option><option value="inside">Inside</option></select></div>
       </div>
       <label class="check"><input type="checkbox" data-look="bold">Bold</label>
+      <div class="bar"><button class="act" data-need="with_text" onclick="run('move_texts', {})">Move texts in the model</button></div>
       <h4>Name and area</h4>
       <label class="check"><input type="checkbox" id="y_same">Same font, size and colour as the bearings</label>
       <div data-if="y_named">
@@ -549,19 +558,41 @@
         <label class="check"><input type="checkbox" data-look="bearings">Bearings and distances</label>
         <label class="check"><input type="checkbox" data-look="corners">Corner numbers</label>
         <label class="check"><input type="checkbox" data-look="area">Area</label>
+        <label class="check"><input type="checkbox" data-look="length_units">Units on lengths (m)</label>
+        <label class="check"><input type="checkbox" data-look="area_units">Units on areas (sq.m)</label>
       </div>
     </div>
   </div>
   <div data-if="y_contours">
+    <h4>Main contours</h4>
     <div class="row">
-      <div><label>Contour colour</label><div class="colour" data-look="minor_color"></div></div>
-      <div><label>Major contour colour</label><div class="colour" data-look="major_color"></div></div>
+      <div><label>Colour</label><div class="colour" data-look="major_color"></div></div>
+      <div><label>Line type</label><select data-look="major_type"></select></div>
     </div>
     <div class="row">
+      <div><label>Thickness (mm on paper)</label><input data-look="major_width" id="c_width1" placeholder="normal line"></div>
+      <div><label>Tag (layer)</label><input data-look="major_tag" data-list="tags"></div>
+    </div>
+    <h4>Sub contours</h4>
+    <div class="row">
+      <div><label>Colour</label><div class="colour" data-look="minor_color"></div></div>
       <div><label>Line type</label><select data-look="contour_type"></select></div>
+    </div>
+    <div class="row">
+      <div><label>Thickness (mm on paper)</label><input data-look="minor_width" id="c_width2" placeholder="normal line"></div>
       <div><label>Tag (layer)</label><input data-look="contour_tag" data-list="tags"></div>
     </div>
-    <label class="check"><input type="checkbox" data-look="contour_text">Show elevations on major contours</label>
+    <div data-if="c_scaled"><label>Drawing scale of this model, 1:</label><div class="file"><input id="c_scale"><button class="act" onclick="run('scale_from_view', {})">Fit this view</button></div></div>
+    <p class="hint" id="c_note"></p>
+    <h4>Elevations</h4>
+    <select data-look="contour_labels"><option value="main">On main contours</option><option value="all">On all contours</option><option value="none">None</option></select>
+    <h4>Spacing on the selected ground</h4>
+    <div class="row">
+      <div><label>Main contour every (m)</label><input id="c_main"></div>
+      <div><label>Sub contour every (m)</label><input id="c_sub"></div>
+      <div style="align-self: flex-end"><button class="act" data-need="spacing" onclick="run('set_contours', { sub: val('c_sub'), main: val('c_main') })">Change spacing</button></div>
+    </div>
+    <p class="hint">0 for none. Main contours fall on sub contours, so 2.5 goes with 0.5.</p>
   </div>
   <p class="hint">A line type belongs to its tag, so it changes for everything on that tag. Use another tag to keep them apart.</p>
   <div class="row">
@@ -741,7 +772,7 @@
       p_table: p && c === 'table', no_curves: !hasCurves(), has_curves: hasCurves(),
       p_file: p && c === 'file', p_nofile: !val('p_file'), p_units: p && c !== 'edges', p_dxf: c === 'file' && isDxf('p_file'),
       p_open: p && c === 'edges' && canClose(),
-      p_new: !(c === 'table' && sides), p_edit: !!sides, p_unmet: !!unmet, p_fit: !!unmet && unmet.last, p_spread: !!unmet && unmet.spread, p_area: $('labels').checked && !(c === 'table' && sides), p_single: !!ctx.numbered && ctx.numbered.count === 1, p_far: c !== 'table' && !!ctx.sides && !!ctx.sides.rows, p_lots: hasLots(),
+      p_new: !(c === 'table' && sides), p_edit: !!sides, p_unmet: !!unmet, p_follow: c === 'table' && !!sides && sides.closed && !removed(), p_removed: c === 'table' && !!removed(), p_fit: !!unmet && unmet.last, p_spread: !!unmet && unmet.spread, p_area: $('labels').checked && !(c === 'table' && sides), p_single: !!ctx.numbered && ctx.numbered.count === 1, p_far: c !== 'table' && !!ctx.sides && !!ctx.sides.rows, p_lots: hasLots(),
       g_label: !!ctx.label && ((p && !ctx.label.lots) || (s && c === 'slice' && ctx.label.lots)), g_named: !!ctx.label && !ctx.label.lots && ctx.label.name !== null, p_number: !!ctx.numbered, p_gap: p && !!ctx.numbered && ctx.numbered.open, p_missing: p && c === 'table' && !!missing, p_ring: !!ctx.numbered && ctx.numbered.closed, p_renumbered: !!ctx.numbered && ctx.numbered.changed,
       p_start: c === 'table' || (c === 'file' && !isDxf('p_file')), p_labels: $('labels').checked,
       s_slice: s && c === 'slice' && (hasParcel() || tool === 'slicer'), s_cutting: tool === 'slicer' && toolMode === 'slice',
@@ -758,7 +789,7 @@
       t_cut: t && c === 'cut' && !!cut, v_draw: drawing, v_polygon: shape === 'polygon',
       v_none: cut && !cut.voids.length, v_some: cut && cut.voids.length > 0,
       t_editing: tool === 'edit_points', t_values: toolMode !== 'delete', t_placing: toolMode === 'add', np_ground: placing.by === 'ground', np_level: placing.by === 'level', np_own: placing.base === 'own',
-      y_plain: !colorsShown, y_colored: colorsShown, y_lines: c === 'lines', y_contours: c === 'contours', y_texts: $('y_text').checked,
+      y_plain: !colorsShown, y_colored: colorsShown, y_lines: c === 'lines', y_contours: c === 'contours', c_scaled: c === 'contours' && (number('c_width1') > 0 || number('c_width2') > 0), y_texts: $('y_text').checked,
       y_fit: [val('y_kind'), nameStyle()].some(function (k) { return k === 'paper' || k === 'flat'; }),
       y_named: !$('y_same').checked, y_sized: nameStyle() !== 'screen', y_paper2: ['paper', 'screen'].indexOf(nameStyle()) >= 0, y_font2: nameStyle() !== 'screen' || !!textFonts, y_area: nameStyle() === 'flat',
       y_metres: val('y_kind') === 'flat', y_paper: val('y_kind') === 'paper', y_scaled: val('y_kind') === 'paper' || nameStyle() === 'paper' || nameStyle() === 'screen',
@@ -795,7 +826,7 @@
     }
     if (c === 'property/table') {
       if (sides) return ['Editing ' + sides.name + ': ' + sides.count + (sides.count === 1 ? ' side' : ' sides') + (sides.closed ? ', ' + area(sides.area) : ', open'), true, ['Type a new one', function () { run('deselect', {}); }]];
-      if (ctx.sides) return [ctx.sides.name + ' has ' + ctx.sides.count + ' sides, too many for this table. Edit its corners in the model.', false];
+      if (ctx.sides) return [ctx.sides.name + ' has ' + ctx.sides.count + ' sides, too many for this table. Edit its lines in the model.', false];
       if (ctx.numbered && ctx.numbered.count > 1) return [ctx.numbered.count + ' property lines are selected. Select one to edit its sides here.', false];
       return hasLots() ? null : ['Type the sides of a new lot. To edit one that is made, select it in the model.', false];
     }
@@ -886,7 +917,8 @@
       case 'draw_lot': return ['Click the corners of the lot in the model, or type a length and bearing, like 40; N 45 E. Click the first corner again to close it.', 'Done'];
       case 'divide': return ['Point at the side along the road, type how many lots, and click.', 'Done'];
       case 'complete_lot': return ['Draw the missing side from the last corner. Click the first corner to close the lot, or press Enter for a straight last side. For a curve, click how far it bends or type its radius.', 'Cancel'];
-      case 'edit_line': return ['Drag a corner, or click it and type how far it moves, like 2.5,-1 (east, north). Click the middle of a side to add a corner. Click a corner and press Delete to take it away. Arrow keys lock the direction.', 'Done'];
+      case 'move_texts': return ['Drag a text to move it. Click a bearing to put it on the other side of its line. Click a text and press Delete to put it back.', 'Done'];
+      case 'edit_line': return ['Drag a side to move it, or click it and type how far. Drag a corner, or click it and type how far it moves, like 2.5,-1 (east, north). Drag the dot in the middle of a side to add a corner. Delete takes away what you clicked. Arrow keys lock the direction.', 'Done'];
       case 'choose': return ['Click the lot or ground in the model that you want to work on.', 'Cancel'];
       case 'pick_corner': return ['Click the corner that becomes corner 1.', 'Cancel'];
       case 'match_color': return ['Click something in the model to take its colour.', 'Cancel'];
@@ -927,6 +959,8 @@
       rows: courses().some(function (c) { return c.bearing || c.distance; }) ? '' : 'The table is empty',
       edits: edited() ? '' : 'Nothing is changed',
       any_lot: !here || here.line || here.lots || here.face ? '' : lot, whole_lot: !here || here.line || here.face ? '' : lot, any_ground: !here || here.ground ? '' : ground,
+      with_text: ctx.styled && !ctx.styled.lines ? 'Select a property line or lots first' : '',
+      spacing: ctx.spacing ? '' : 'Select the ground or its contours first',
       labels: !here || here.label ? '' : 'There are no labels yet',
       y_name: name ? '' : 'Type a new name first', y_rename: val('y_name') === 'Standard' ? 'The Standard style keeps its name' : name ? '' : 'Type a new name first',
       y_delete: val('y_name') === 'Standard' ? 'The Standard style stays' : '',
@@ -937,6 +971,7 @@
     };
   }
   function showNeeds() {
+    widthNote();
     var why = needs(), foot = actions(), told = '';
     all('[data-need]').forEach(function (b) { able(b, why[b.getAttribute('data-need')]); });
     all('#foot button').forEach(function (b, i) {
@@ -1051,9 +1086,27 @@
       'For ' + (d.level === 'light' ? 'slow' : 'average') + ' computers: keeps the points that shape the ground most and tells how far off the others are. Volumes follow this ground, so use Full for final quantities. You can always change this and import again.';
   }
   $('t_detail').onchange = function () { run('set_detail', { level: this.value }); };
+  // The spacing of the selected ground; what is typed stays until that changes.
+  var spacingShown = '';
+  function showSpacing() {
+    var now = JSON.stringify(ctx.spacing || null);
+    if (now === spacingShown) return;
+    spacingShown = now;
+    $('c_sub').value = ctx.spacing ? ctx.spacing[0] : '';
+    $('c_main').value = ctx.spacing ? ctx.spacing[1] : '';
+  }
+  // How thick lines are in the model, at the drawing scale.
+  function widthNote() {
+    var told = [['c_width1', 'Main'], ['c_width2', 'Sub']].filter(function (x) { return number(x[0]) > 0; }).map(function (x) {
+      return x[1] + ': ' + (number(x[0]) * (number('y_scale') || 100) / 1000).toFixed(3) + ' m';
+    });
+    $('c_note').textContent = told.length ? 'In the model at 1:' + val('y_scale') + ', ' + told.join(', ') + '. One drawing scale counts for the whole model, texts too.' :
+      'SketchUp draws all its lines equally thick. Type a thickness, such as 0.35 for main and 0.18 for sub contours, and the line becomes a flat strip on the ground.';
+  }
   function setContext(c) {
     ctx = c;
     setSides(c.sides);
+    showSpacing();
     if (cut && c.pid && cut.voids.some(function (v) { return v.pid === c.pid; })) openVoid = c.pid;
     if (!c.clip) $('clip').checked = false;
     if (c.detail) showDetail(c.detail);
@@ -1064,7 +1117,7 @@
   function setTool(t) {
     if (tool === 'sketch' && !t.name) clearMessage(); // it was about the drawing
     var home = { edit_points: ['topo', 'edit'], slicer: ['subdivide', 'slice'], inspect: ['settings', 'inspect'],
-                 pick_solids: ['topo', 'cut'], draw_void: ['topo', 'cut'], edit_outline: ['topo', 'edit'], edit_line: ['property', 'table'],
+                 pick_solids: ['topo', 'cut'], draw_void: ['topo', 'cut'], edit_outline: ['topo', 'edit'], edit_line: ['property', 'table'], move_texts: null,
                  slope: ['topo', 'edit'], support: ['topo', 'edit'],
                  sketch: ['topo', t.mode === 'new' ? 'draw' : 'edit'] }[t.name];
     tool = t.name;
@@ -1116,6 +1169,9 @@
     if (c.keep !== undefined) {
       tr.setAttribute('data-keep', c.keep);
       tr.setAttribute('data-was', JSON.stringify(rowOf(tr)));
+    } else if (c.row !== undefined && sides) { // typed over, and put back in the table
+      tr.setAttribute('data-keep', c.row);
+      tr.setAttribute('data-was', c.was);
     }
     $('courses').appendChild(tr);
   }
@@ -1141,7 +1197,11 @@
   function courses() {
     return all('#courses tr').map(function (tr) {
       var row = rowOf(tr);
-      if (tr.getAttribute('data-was') === JSON.stringify(row)) row.keep = Number(tr.getAttribute('data-keep'));
+      if (tr.getAttribute('data-was')) { // the side it was filled with
+        row.row = Number(tr.getAttribute('data-keep'));
+        row.was = tr.getAttribute('data-was');
+      }
+      if (tr.getAttribute('data-was') === JSON.stringify(rowOf(tr))) row.keep = Number(tr.getAttribute('data-keep'));
       return row;
     });
   }
@@ -1159,6 +1219,14 @@
     var c = { keep: i };
     Object.keys(row).forEach(function (k) { c[k] = k === 'distance' || k === 'radius' ? (Number(row[k]) / FACTORS[val('p_units')]).toFixed(3) : row[k]; });
     return c;
+  }
+  // The number of the side whose row was taken away, when it is one of a closed lot.
+  function removed() {
+    if (!sides || !sides.closed) return 0;
+    var left = courses().map(function (c) { return c.row; }), gone = sides.rows.map(function (r, i) { return i; }).filter(function (i) { return left.indexOf(i) < 0; });
+    if (gone.length !== 1) return 0;
+    $('removed_text').textContent = 'Side ' + (gone[0] + 1) + ' is taken away. Update joins the sides next to it, so the lot stays closed.';
+    return gone[0] + 1;
   }
   function edited() {
     var rows = courses().filter(function (c) { return c.keep !== undefined || c.bearing || c.distance; });
@@ -1253,8 +1321,10 @@
     all('#slice_modes button').forEach(function (b) { b.classList.toggle('on', tool === 'slicer' && b.getAttribute('data-value') === toolMode); });
     $('slice_hint').textContent = tool !== 'slicer' ? 'Cut the parcel with lines, one after the other and in any direction.' :
       toolMode === 'slice' ? 'Click two points across a lot. Point at a side and type a distance to measure from its corner. The line turns pink when it is square or parallel.' + LOCKS :
+      slicer.outer === 'side' ? 'Drag the side to move it, or type a distance. Delete takes it away, and the side before it runs on.' :
+      slicer.outer ? 'Drag the corner, or type how far it moves, like 2.5,-1 (east, north). Delete takes it away.' :
       slicer.line ? 'Drag the line to move it, or a blue end to turn it. Type a distance to move it exactly, or press Delete.' :
-      'Click a line to change it, or a lot to type its area.';
+      'Drag any line: between the lots, or a side or corner around them. Click a lot to type its area.';
     if (!hasLots()) return;
     $('s_labels').checked = ctx.labels;
     $('s_hide').checked = ctx.hide_original;
@@ -1305,7 +1375,7 @@
       source: source === 'file' ? (isDxf('t_file') ? 'dxf' : 'csv') : source,
       units: val('t_units'), file: val('t_file'), layer: val('t_layer'),
       format: val('format'), skip_flat: $('skip_flat').checked, thickness: val('thickness'),
-      contour_interval: val('contour_interval'), major_every: val('major_every'),
+      contour_interval: val('contour_interval'), main_interval: val('major_every'),
       name: val('t_name'), clip: $('clip').checked && ctx.clip && source !== 'draw'
     };
   }
@@ -1353,7 +1423,7 @@
       purpose: fresh ? 'new' : work, shape: pen, sides: val('k_sides'), across: val('k_across'),
       radius: pen === 'fillet' ? val('k_radius') : '',
       elevation: val('k_elevation'), thickness: val('k_thickness'), name: val('k_name'), segment: val('k_segment'),
-      contour_interval: val('k_interval'), major_every: val('k_major'),
+      contour_interval: val('k_interval'), main_interval: val('k_major'),
       by: val('w_by'), offset: val('w_offset'), level: work === 'contour' ? val('w_contour') : val('w_level'),
       inside: $('w_inside').checked
     };
@@ -1393,7 +1463,7 @@
   var styles = { lines: {}, contours: {} };  // name -> settings
   var stylesUsed = { lines: 'Standard', contours: 'Standard' };
   var styleShown = { lines: null, contours: null };
-  var LINE_KEYS = ['line_color', 'line_type', 'line_tag', 'marks', 'face', 'text', 'font', 'bold', 'text_color', 'text_height', 'corner_height', 'area_height', 'fit', 'text_style', 'paper_height', 'bearing_turn', 'name_turn', 'name_style', 'name_paper', 'name_font', 'name_bold', 'name_color', 'text_tag', 'bearings', 'corners', 'area', 'area_as'];
+  var LINE_KEYS = ['line_color', 'line_type', 'line_tag', 'marks', 'face', 'text', 'font', 'bold', 'text_color', 'text_height', 'corner_height', 'area_height', 'fit', 'text_style', 'paper_height', 'bearing_turn', 'bearing_side', 'name_turn', 'name_style', 'name_paper', 'name_font', 'name_bold', 'name_color', 'text_tag', 'bearings', 'corners', 'area', 'area_as', 'length_units', 'area_units'];
   // How the name is written: the box to tick, its size and its direction are one setting.
   function nameStyle() { return val('y_turn2') === 'screen' ? 'screen' : $('y_same').checked ? 'same' : val('y_kind2'); }
   var COPIES = [['name_font', 'font'], ['name_bold', 'bold'], ['name_color', 'text_color']];
@@ -1456,7 +1526,7 @@
     colorsShown = r.look_colors;
     styles = r.styles;
     stylesUsed = r.styles_used;
-    ['line_type', 'contour_type'].forEach(function (k) { fillList(lookField(k), r.look_types); });
+    ['line_type', 'contour_type', 'major_type'].forEach(function (k) { fillList(lookField(k), r.look_types, lookField(k).value); });
     lists.tags = r.look_tags;
     fillList($('y_scope_tag'), r.look_tags, val('y_scope_tag') || 'Survey - Property Line');
     if (r.style_shown) styleShown[cmds.style] = r.style_shown;
@@ -2052,7 +2122,7 @@
   }
   $('l_type').onchange = fillLabelType;
   $('l_style').onchange = $('l_size').onchange = flatOnly;
-  $('l_scale').onchange = $('y_scale').onchange = function () { setScale(this); };
+  $('l_scale').onchange = $('c_scale').onchange = $('y_scale').onchange = function () { setScale(this); };
   function setLabelTypes(types, current) {
     labelTypes = types;
     $('l_type').innerHTML = '';
@@ -2118,12 +2188,12 @@
     if (r.styles) setLooks(r);
     if (r.unmet !== undefined) {
       unmet = r.unmet;
-      if (unmet) $('unmet_text').textContent = 'The sides do not meet: the last one ends ' + unmet.gap + ' m from corner 1 (' + unmet.bearing + '). Change another side too, or choose how to close the lot:';
+      if (unmet) $('unmet_text').textContent = 'You typed all sides, and they do not meet: the last one ends ' + unmet.gap + ' m from corner 1 (' + unmet.bearing + '). Check them, or choose how to close the lot:';
     }
     if (!r.ok) creating = false;
-    if (r.context) { ctx = r.context; setSides(ctx.sides); }
+    if (r.context) { ctx = r.context; setSides(ctx.sides); showSpacing(); }
     if (r.north) { north = r.north; $('n_true').value = north.true.text; $('n_project').value = north.project.text; }
-    if (r.drawing_scale) { $('y_scale').value = $('l_scale').value = String(r.drawing_scale); if (r.scale_set && !r.label_types) flatOnly(); }
+    if (r.drawing_scale) { $('y_scale').value = $('l_scale').value = $('c_scale').value = String(r.drawing_scale); if (r.scale_set && !r.label_types) flatOnly(); }
     if (r.label_types) {
       textFonts = !!r.text_fonts;
       setLabelTypes(r.label_types, r.label_type);

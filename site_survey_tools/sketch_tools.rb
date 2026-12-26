@@ -502,7 +502,7 @@ module SiteSurveyTools
         sketch = TopoEdit.sketch_of(@data)
         @corners = sketch['points'].map { |p| p.map(&:to_f) }
         @bulges = sketch['bulges'].map(&:to_f)
-        @hover = @chosen = @drag = nil
+        @hover = @chosen = @edge = @drag = @grab = nil
       end
 
       def tool_name
@@ -515,9 +515,13 @@ module SiteSurveyTools
       end
 
       def resume(view)
-        Guide.say 'Drag a corner. Click the middle of a side to add one. Click a corner and press Delete to take it away. Arrow keys or Shift lock the direction. Esc to finish.'
-        Sketchup.vcb_label = 'Move by E,N (m)'
+        Guide.say "Drag a side to move it, or a corner. The dot in the middle of a side makes a new corner. Delete takes away what you clicked.#{more_help} Esc to finish."
+        Sketchup.vcb_label = @edge ? 'Move by (m)' : 'Move by E,N (m)'
         view.invalidate
+      end
+
+      def more_help
+        ' Arrow keys or Shift lock the direction of a corner.'
       end
 
       def suspend(view)
@@ -563,18 +567,15 @@ module SiteSurveyTools
       end
 
       def middle(i)
-        line = SurveyMath.segment_points(@corners[i], @corners[(i + 1) % @corners.size], @bulges[i])
-        return line[line.size / 2] if line.size > 2
-        [(line[0][0] + line[1][0]) / 2.0, (line[0][1] + line[1][1]) / 2.0]
+        Outline.middle(@corners, @bulges, i)
       end
 
-      # [:corner, i], [:side, i] or nil
+      # [:corner, i], [:middle, i], [:side, i] or nil
       def under(view, x, y)
-        near = ->(p) { s = view.screen_coords(world(p)); Math.hypot(s.x - x, s.y - y) }
-        i = @corners.each_index.min_by { |k| near.call(@corners[k]) }
-        return [:corner, i] if near.call(@corners[i]) < PICK_PIXELS
-        i = sides.min_by { |k| near.call(middle(k)) }
-        i && near.call(middle(i)) < PICK_PIXELS ? [:side, i] : nil
+        Outline.under(@corners, @bulges, sides, x, y, PICK_PIXELS) do |p|
+          s = view.screen_coords(world(p))
+          [s.x.to_f, s.y.to_f]
+        end
       end
 
       # Position on the level plane through a corner.
@@ -596,48 +597,77 @@ module SiteSurveyTools
         if @drag
           p = on_plane(view, x, y, @start)
           @corners[@drag] = steer(view, p, true) if p
+        elsif @grab
+          drag_side(on_plane(view, x, y, @before[@edge]))
         else
           @hover = under(view, x, y)
+          @cursor = @edge && on_plane(view, x, y, @corners[@edge])
           @lock_aim = on_plane(view, x, y, lock_start) if lock_start
         end
         view.invalidate
       end
 
+      def drag_side(p)
+        return unless p
+        @corners = Outline.slide(@before, @bulges, @edge, Outline.aside(@before, @edge, p) - Outline.aside(@before, @edge, @grab), closed?)
+      rescue ArgumentError # as far as it goes
+        nil
+      end
+
       def onLButtonDown(_flags, x, y, view)
+        return view.model.select_tool(nil) unless @group.valid?
         kind, i = under(view, x, y)
-        return @chosen = nil unless kind
+        @chosen = @edge = nil
+        return other(view, x, y) unless kind
         if kind == :side
-          raise_line = @bulges[i]
-          if raise_line.abs > 1e-9 # dividing an arc gives two arcs of the same circle
-            half = Math.tan(Math.atan(raise_line) / 2.0)
-            @corners.insert(i + 1, middle(i))
-            @bulges[i, 1] = [half, half]
-          else
-            @corners.insert(i + 1, middle(i))
-            @bulges.insert(i, 0.0)
+          @edge = i
+          @before = @corners.map(&:dup)
+          @grab = on_plane(view, x, y, @corners[i])
+        else
+          if kind == :middle
+            @corners, @bulges = Outline.with_middle(@corners, @bulges, i)
+            i += 1
           end
-          i += 1
+          @chosen = @drag = i
+          @start = @corners[i].dup
         end
-        @chosen = @drag = i
-        @start = @corners[i].dup
-        view.invalidate
+        resume(view)
+      end
+
+      # Nothing of this outline is there.
+      def other(view, _x, _y)
+        resume(view)
       end
 
       def onLButtonUp(_flags, _x, _y, view)
-        moved = @drag && SurveyMath.distance(@start, @corners[@drag]) > 1e-4
-        @drag = nil
-        lock_done if moved
-        apply(view) if moved
+        moved = @drag ? SurveyMath.distance(@start, @corners[@drag]) > 1e-4 : @grab && @before != @corners
+        side = !@grab.nil?
+        @drag = @grab = nil
+        return unless moved
+        lock_done
+        apply(view, side ? 'Move Side' : 'Move Corner')
       end
 
       def onUserText(text, view)
+        return type_side(text, view) if @edge
         e, n = text.to_s.split(/\s*;\s*|,\s*/).map { |t| SurveyMath.number(t) }
-        return Dialog.tell('Click a corner first') unless @chosen
+        return Dialog.tell('Click a side or a corner first') unless @chosen
         e, n = locked_move(e) if e && n.nil? && lock.way
         return Dialog.tell('Type the move like 2.5,-1, or lock a direction with an arrow key and type a distance') unless e && n
         lock_done
         @corners[@chosen] = [@corners[@chosen][0] + e, @corners[@chosen][1] + n]
         apply(view)
+      end
+
+      # A typed distance for the chosen side, towards the mouse.
+      def type_side(text, view)
+        size = SurveyMath.number(text.to_s.strip.sub(/\s*m\z/i, ''))
+        return Dialog.tell("Not a number: #{text}") unless size
+        back = @cursor && Outline.aside(@corners, @edge, @cursor) < 0
+        @corners = Outline.slide(@corners, @bulges, @edge, back ? -size : size, closed?)
+        apply(view, 'Move Side')
+      rescue ArgumentError => e
+        Dialog.tell(e.message)
       end
 
       # A typed distance in the locked direction, towards the mouse.
@@ -652,29 +682,28 @@ module SiteSurveyTools
       end
 
       def onKeyDown(key, repeat, _flags, view)
-        return lock_key(key, repeat, view) unless [46, 8].include?(key) && @chosen # Delete, Backspace
-        if @corners.size <= (closed? ? 3 : 2)
-          Dialog.tell(closed? ? 'The outline needs at least 3 corners' : 'A line needs at least 2 corners')
-        else
-          # The sides on both sides of the corner become one straight side.
-          i = @chosen
-          @corners.delete_at(i)
-          @bulges[i - 1] = 0.0 if closed? || i > 0
-          @bulges.delete_at(i)
-          @chosen = nil
-          apply(view)
+        return lock_key(key, repeat, view) unless [46, 8].include?(key) && (@chosen || @edge) # Delete, Backspace
+        begin
+          @corners, @bulges = @edge ? Outline.without_side(@corners, @bulges, @edge, closed?) : Outline.without_corner(@corners, @bulges, @chosen, closed?)
+          side = @edge
+          @chosen = @edge = nil
+          apply(view, side ? 'Remove Side' : 'Remove Corner')
+        rescue ArgumentError => e
+          Dialog.tell(e.message)
         end
         true
       end
 
-      def apply(view)
+      def apply(view, _title = nil)
         chosen = @chosen && @corners[@chosen]
+        edge = @edge
         Actions.change_ground(@group, 'Edit Outline') do |data|
           Follow.release(@group) # it has an outline of its own from now on
           TopoEdit.reshape(data, @corners, @bulges)
         end
         read
         @chosen = @corners.index(chosen)
+        @edge = edge
       rescue ArgumentError => e
         read
         Dialog.tell(e.message)
@@ -685,9 +714,8 @@ module SiteSurveyTools
       def onCancel(reason, view)
         return if reason == 2 # Undo
         lock_done
-        return view.model.select_tool(nil) unless @drag
-        @corners[@drag] = @start
-        @drag = nil
+        return view.model.select_tool(nil) unless @drag || @grab
+        read # as it was
         view.invalidate
       end
 
@@ -706,13 +734,21 @@ module SiteSurveyTools
         view.line_width = 3
         view.drawing_color = 'blue'
         view.draw(GL_LINE_STRIP, closed? ? line + [line[0]] : line)
+        draw_side(view, @edge, 'red') if @edge
+        draw_side(view, @hover[1], 'orange') if @hover && @hover[0] == :side && @hover[1] != @edge && @hover[1] < @corners.size
         view.draw_points(sides.map { |i| world(middle(i)) }, 6, 1, 'gray')
         view.draw_points(@corners.map { |p| world(p) }, 10, 2, 'blue')
         view.draw_points([world(@corners[@chosen])], 13, 2, 'red') if @chosen
         draw_lock(view)
-        return unless @hover
+        return if @hover.nil? || @hover[0] == :side || @hover[1] >= @corners.size
         spot = @hover[0] == :corner ? @corners[@hover[1]] : middle(@hover[1])
         view.draw_points([world(spot)], 13, 2, 'orange') if spot
+      end
+
+      def draw_side(view, i, color)
+        view.line_width = 6
+        view.drawing_color = color
+        view.draw(GL_LINE_STRIP, SurveyMath.segment_points(@corners[i], @corners[(i + 1) % @corners.size], @bulges[i]).map { |p| world(p) })
       end
     end
 
@@ -736,18 +772,27 @@ module SiteSurveyTools
         @level = data['points'][0][2] / Builder::M
         @corners = data['points'].map { |p| [p[0] / Builder::M, p[1] / Builder::M] }
         @bulges = @corners.each_index.map { |i| (data['bulges'][i] || 0.0).to_f }
-        @hover = @chosen = @drag = nil
+        @hover = @chosen = @edge = @drag = @grab = nil
       end
 
       def height(_p)
         @level
       end
 
-      # The two sides that change, with the lengths they get.
+      def more_help
+        ' Click another lot to edit that one.'
+      end
+
+      def other(view, x, y)
+        return super unless Tools.edit_other(view, x, y, @group)
+      end
+
+      # The sides that change, with the lengths they get.
       def draw(view)
         super
-        return unless @group.valid? && @chosen
-        around = [@chosen, closed? ? (@chosen - 1) % @corners.size : @chosen - 1] & sides
+        return unless @group.valid? && (@chosen || @edge)
+        n = @corners.size
+        around = (@edge ? [@edge - 1, @edge, @edge + 1] : [@chosen - 1, @chosen]).map { |i| closed? ? i % n : i }.uniq & sides
         around.each do |i|
           a, b = [i, (i + 1) % @corners.size].map { |k| world(@corners[k]) }
           text = format('%.2f m', a.distance(b).to_f / Builder::M)
@@ -755,10 +800,12 @@ module SiteSurveyTools
         end
       end
 
-      def apply(view)
+      def apply(view, title = 'Move Corner')
         chosen = @chosen && @corners[@chosen].dup
-        Actions.move_corners(@group, @corners, @bulges, closed?, @level)
+        edge = @edge
+        Actions.move_corners(@group, @corners, @bulges, closed?, @level, title)
         read
+        @edge = edge
         @chosen = chosen && @corners.index { |p| SurveyMath.distance(p, chosen) < 1e-6 }
       rescue ArgumentError => e
         read

@@ -18,7 +18,7 @@ module SiteSurveyTools
       model = Sketchup.active_model
       return nil if model.nil? || model.selection.empty? || model.selection.size > MANY
       kinds = Builder.chosen.map { |e| kind_of(e) }.compact
-      %w[lots ground line face solid].find { |k| kinds.include?(k) }
+      %w[lots ground line face solid contours].find { |k| kinds.include?(k) }
     rescue StandardError
       nil
     end
@@ -26,6 +26,7 @@ module SiteSurveyTools
     def kind_of(entity)
       return 'face' if entity.is_a?(Sketchup::Face)
       return nil unless Voids.container?(entity)
+      return 'contours' if entity.get_attribute(Builder::DICT, 'owner_pid')
       case entity.get_attribute(Builder::DICT, 'kind')
       when 'subdivision' then 'lots'
       when 'property_line' then Builder.lot_data(entity) ? 'lots' : 'line'
@@ -62,6 +63,11 @@ module SiteSurveyTools
     # The lines between lots, or the corners of a property line: whatever is selected.
     def edit_lines
       with('lines', 'to edit') { kind == 'line' ? run('edit_line') : run('slice_start', 'mode' => 'change') }
+    end
+
+    # Bearings, names and corner numbers.
+    def move_texts
+      with('lines', 'whose texts you want to move') { run('move_texts') }
     end
 
     def divide
@@ -166,6 +172,7 @@ module SiteSurveyTools
       when 'lots' then lots_menu(sub)
       when 'line' then line_menu(sub)
       when 'ground' then ground_menu(sub)
+      when 'contours' then contour_menu(sub)
       else item(sub, 'Cut the Toposolid with This') { cut }
       end
     rescue StandardError => e # never in the way of SketchUp's own menu
@@ -185,6 +192,7 @@ module SiteSurveyTools
     def lots_menu(menu)
       item(menu, 'Slice') { slice('slice') }
       item(menu, 'Edit Lines') { slice('change') }
+      item(menu, 'Move Texts') { move_texts }
       label_menu(menu)
       menu.add_separator
       item(menu, 'Remove Subdivision') { run('remove_subdivision') }
@@ -207,7 +215,8 @@ module SiteSurveyTools
       label_menu(menu)
       menu.add_separator
       item(menu, 'Pick Corner 1') { run('pick_corner') } if state['closed']
-      item(menu, 'Edit Corners') { run('edit_line') }
+      item(menu, 'Edit Lines') { run('edit_line') }
+      item(menu, 'Move Texts') { move_texts }
       item(menu, 'Edit Bearings and Lengths...') { Dialog.show('property/table') }
       item(menu, 'Reverse Direction') { run('reverse_corners') }
       item(menu, 'Options...') { Dialog.show('property') }
@@ -230,9 +239,32 @@ module SiteSurveyTools
       run('set_labels', { 'caption' => now['caption'], 'corners' => now['corners'] == true, 'name' => '' }.merge(change))
     end
 
+    def contour_menu(menu)
+      item(menu, 'Contour Spacing...') { contour_spacing }
+      item(menu, 'Contour Style...') { Dialog.show('style/contours') }
+    end
+
+    # Asks again with what was typed until it is right.
+    def contour_spacing
+      ground = Actions.grounds_picked.first
+      return UI.messagebox('Select the ground or its contours first') unless ground
+      typed = Contours.spacing_of(Builder.topo_data(ground)).map { |v| SurveyMath.plain(v) }
+      begin
+        typed = UI.inputbox(['Sub contour every (m)', 'Main contour every (m)'], typed, 'Contour Spacing (0 for none)')
+        return unless typed
+        Contours.spacing(*typed)
+      rescue ArgumentError => e
+        UI.messagebox(e.message)
+        retry
+      end
+      run('set_contours', 'sub' => typed[0], 'main' => typed[1])
+    end
+
     def ground_menu(menu)
       item(menu, 'Edit Points') { run('edit_topo') }
       item(menu, 'Edit Outline') { run('edit_outline') }
+      menu.add_separator
+      contour_menu(menu)
       menu.add_separator
       item(menu, 'Cut with Solids...') { cut }
       if cut?
@@ -258,7 +290,7 @@ module SiteSurveyTools
         ['Draw Lot', 'draw', 'Click the corners of a lot, or type lengths and bearings', 'draw', -> { run('draw_lot') }],
         ['Slice Lots', 'slice', 'Cut a lot in two with a line', 'slice', -> { slice('slice') }],
         ['Divide into Equal Lots', 'divide', 'Point at the road side, type how many lots, click', 'divide', -> { divide }],
-        ['Edit Lines', 'lines', 'Move the lines between lots, or the corners of a property line', 'lines', -> { edit_lines }],
+        ['Edit Lines', 'lines', 'Drag any line or corner: of a property line, around lots or between them', 'lines', -> { edit_lines }],
         nil,
         ['Draw Ground', 'ground', 'Click the outline of the ground', 'ground', -> { run('sketch_shape', 'purpose' => 'new', 'shape' => 'line') }],
         ['Edit Points', 'points', 'Raise, lower, add or delete points of the ground', 'points', -> { with('points', 'to shape') { run('edit_topo') } }],

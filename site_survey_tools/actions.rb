@@ -120,29 +120,93 @@ module SiteSurveyTools
       Builder.real_shape(JSON.parse(line.get_attribute(Builder::DICT, 'boundary')), Builder.world_of(line))
     end
 
-    # What was typed over the sides of the selected line. Rows that were not touched have
-    # 'keep', their number, and stay exactly as they are. When the sides do not meet, the
-    # person chooses: 'last', 'spread' or 'open'.
+    # What was typed over the sides of the selected line. Rows know the side they were
+    # filled with ('row'), and have 'keep' when they were not touched. A side that is
+    # typed gets exactly that size, and the ones next to it follow, so that the lot stays
+    # closed. Only when all sides are typed they may not meet; then the person chooses:
+    # 'last', 'spread' or 'open'. 'open' also leaves the place of a removed side open.
     def update_line(p)
       line = numbered_lines.find { |g| g.persistent_id == p['pid'] }
       raise ArgumentError, 'That property line is not selected any more. Select it again.' unless line && numbered_lines.size == 1
       points, bulges = shape_of(line)
       was = line.get_attribute(Builder::DICT, 'closed') == true
-      typed = SurveyMath.traverse(kept_rows(p, points, bulges, was), points[0], SurveyMath.unit_factor(p['units']))
-      made = met(typed['points'], typed['bulges'], was, p['how'])
+      rows = typed_rows(p)
+      made, told = was && p['how'].nil? ? followed(rows, points, bulges, p['units']) : nil
+      made ||= chained(p, rows, points, bulges, was)
       return made if made['unmet']
-      text = describe(made, Looks.of(line)['area_as'])
+      text = [told, describe(made, Looks.of(line)['area_as'])].compact.join("\n\n")
       return { 'message' => text, 'unmet' => nil } if p['check']
       place_line(line, made, 'Edit Property Line')
       { 'message' => "Changed.\n\n#{text}", 'unmet' => nil, 'context' => context }
     end
 
-    def kept_rows(p, points, bulges, closed)
-      exact = SurveyMath.rows_of(points, bulges, closed, SurveyMath.unit_factor(p['units']), true)
+    def typed_rows(p)
       rows = (p['courses'] || []).reject { |c| c['bearing'].to_s.strip.empty? && c['distance'].to_s.strip.empty? && c['keep'].nil? }
       raise ArgumentError, 'All sides are taken away. Use Put back, or delete the line in the model.' if rows.empty?
       raise ArgumentError, 'A tie belongs to a new line. Choose Line or Curve here.' if rows.any? { |c| c['type'] == 'tie' }
-      rows.map { |c| c['keep'].is_a?(Integer) && exact[c['keep']] || c }
+      rows.map { |c| c.merge('row' => c['row'] || c['keep']) }
+    end
+
+    # A closed lot with other sides: [shape, what followed], or nil when nothing can follow.
+    def followed(rows, points, bulges, units)
+      ids = points.each_index.to_a
+      (ids - rows.map { |c| c['row'] }).reverse_each do |gone|
+        k = ids.index(gone)
+        points, bulges = Outline.without_side(points, bulges, k)
+        ids.delete_at(k)
+      end
+      # New sides come after the last one, and end at corner 1.
+      rows.count { |c| c['row'].nil? }.times do
+        points += [points[0].dup]
+        bulges += [0.0]
+      end
+      was = points
+      ends = {}
+      bulges = bulges.dup
+      rows.each_with_index do |c, i|
+        next if c['keep']
+        side = one_side(c, i, points[i], units)
+        ends[i] = side[0]
+        bulges[i] = side[1]
+      end
+      points = Outline.fit(points, ends)
+      return nil unless points
+      made = sound('points' => points, 'bulges' => bulges, 'closed' => true)
+      [made, told_followed(was, made, ends)]
+    end
+
+    # [from start to end, bulge] of a typed row.
+    def one_side(row, index, from, units)
+      raise ArgumentError, "Side #{index + 1}: type the bearing of the curve too" if row['bearing'].to_s.strip.empty?
+      made = SurveyMath.traverse([row], from, SurveyMath.unit_factor(units))
+      to = made['points'].last
+      [[to[0] - from[0], to[1] - from[1]], made['bulges'][0]]
+    rescue ArgumentError => e # it only saw one course
+      raise ArgumentError, e.message.sub(/\ACourse 1\b/, "Side #{index + 1}")
+    end
+
+    def told_followed(was, made, ends)
+      now = made['points']
+      n = now.size
+      moved = (0...n).reject { |i| ends[i] }.select { |i| [i, (i + 1) % n].any? { |k| SurveyMath.distance(was[k], now[k]) > 0.0005 } }
+      return nil if moved.empty?
+      rows = SurveyMath.rows_of(now, made['bulges'], true)
+      list = moved.first(3).map { |i| "side #{i + 1} is now #{rows[i]['bearing']}, #{rows[i]['distance']} m" }
+      "To keep the lot closed, #{list.join('; ')}#{moved.size > 3 ? '; and more' : ''}."
+    end
+
+    # One side after the other from corner 1.
+    def chained(p, rows, points, bulges, was)
+      factor = SurveyMath.unit_factor(p['units'])
+      exact = SurveyMath.rows_of(points, bulges, was, factor, true)
+      gone = (0...exact.size).to_a - rows.map { |c| c['row'] }
+      if was && p['how'] == 'open' && gone.size == 1 # start after the side that is missing
+        start = (gone[0] + 1) % points.size
+        rows = rows.partition { |c| c['row'] && c['row'] > gone[0] }.flatten(1)
+      end
+      rows = rows.map { |c| c['keep'].is_a?(Integer) && exact[c['keep']] || c }
+      typed = SurveyMath.traverse(rows, points[start || 0], factor)
+      met(typed['points'], typed['bulges'], was, p['how'])
     end
 
     MEETS = 0.005 # metres; bearings are typed in whole seconds
@@ -190,19 +254,48 @@ module SiteSurveyTools
       select_only([line])
     end
 
-    # For dragging corners in the model.
+    # For dragging sides and corners in the model.
     def edit_line(_p)
       lines = require_numbered
-      raise ArgumentError, 'Select one property line at a time to edit its corners' unless lines.size == 1
+      raise ArgumentError, 'Select one property line at a time to edit it' unless lines.size == 1
       Sketchup.active_model.select_tool(Tools::EditLine.new(lines[0]))
       { 'quiet' => true }
     end
 
     # Corners in metres within the group of the line, from the tool that drags them.
-    def move_corners(line, corners, bulges, closed, level)
+    def move_corners(line, corners, bulges, closed, level, title = 'Move Corner')
       sound('points' => corners, 'bulges' => bulges, 'closed' => closed)
       points = corners.map { |q| [q[0] * Builder::M, q[1] * Builder::M, level * Builder::M] }
-      Builder.operation('Move Corner') { Builder.close_line(line, points, bulges, closed) }
+      Builder.operation(title) { Builder.close_line(line, points, bulges, closed) }
+    end
+
+    # For dragging the texts of property lines or lots.
+    def move_texts(_p)
+      Builder.step_out
+      sub = Builder.subdivision
+      if sub && sub['box'] && sub['box'].definition.instances.size > 1 # a copy gets lots of its own
+        Builder.operation('Move Texts') { sub = Builder.gather(sub) }
+      end
+      lines = sub ? sub['lots'].sort.map(&:last) : require_numbered
+      tool = Tools::MoveTexts.new(lines)
+      raise ArgumentError, 'There are no texts to move. Turn them on first: right-click the line, Label, or see Style.' if tool.texts.empty?
+      Sketchup.active_model.select_tool(tool)
+      { 'quiet' => true }
+    end
+
+    def put_text(line, key, values)
+      Builder.operation(values ? 'Move Text' : 'Put Text Back') { Texts.put(line, key, values) }
+    end
+
+    def put_texts_back(lines)
+      lines = lines.reject { |l| Texts.read(l).empty? }
+      return if lines.empty?
+      Builder.operation('Put Texts Back') do
+        lines.each do |l|
+          Texts.write(l, [])
+          Looks.redraw_line(l, Looks.of(l))
+        end
+      end
     end
 
     def deselect(_p)
@@ -411,6 +504,7 @@ module SiteSurveyTools
       options = { 'thickness' => p['thickness'], 'contour_interval' => p['contour_interval'],
                   'major_every' => p['major_every'], 'name' => p['name'],
                   'in_place' => %w[selection points draw].include?(p['source']) }
+      options = Contours.options(options.merge('main_interval' => p['main_interval'])) if p.key?('main_interval')
       if p['source'] == 'draw'
         Sketchup.active_model.select_tool(Tools::PlacePoints.new(options))
         return { 'quiet' => true }
@@ -531,7 +625,7 @@ module SiteSurveyTools
       level = SurveyMath.field(p['elevation'], 'Elevation')
       height = level ? ->(_x, _y) { Builder.height_of(level) / Builder::M } : source_height(tool.source)
       group = Builder.operation('Draw Toposolid') do
-        made = Builder.drawn_toposolid(sketch.points, sketch.bulges, p, &height)
+        made = Builder.drawn_toposolid(sketch.points, sketch.bulges, Contours.options(p), &height)
         Follow.link(made, tool.linked_line) if tool.linked_line
         made
       end
@@ -693,6 +787,7 @@ module SiteSurveyTools
       values = style_values(p)
       Sketchup.active_model.select_tool(nil)
       used = Looks.users(part, name)
+      picked = selected_contours
       Builder.operation('Save Survey Style') do
         settle_scale(p, values)
         keep_styles(part, Looks.styles(part).merge(name => values))
@@ -702,6 +797,7 @@ module SiteSurveyTools
           own = own.reject { |k, _| %w[text_height text_style].include?(k) } if own && values['text_style'] == 'paper'
           restyle(part, g, values, name, own)
         end
+        select_again(picked)
       end
       style_done("Style \"#{name}\" saved. #{used.size} updated in the model.#{type_note(values)}", name)
     end
@@ -764,13 +860,15 @@ module SiteSurveyTools
       name = p['name'].to_s
       name = nil unless Looks.styles(part)[name] == values
       Sketchup.active_model.select_tool(nil)
+      picked = selected_contours
       Builder.operation('Change Survey Style') do
         settle_scale(p, values)
         found.each { |g| restyle(part, g, values, name) }
+        select_again(picked)
         forget_bearings(found) if part == 'lines'
       end
       note = name ? "Style \"#{name}\" given to" : 'Changed'
-      style_done("#{note} #{found.size} #{part == 'contours' ? 'contour group(s)' : 'line(s) or lot(s)'}.#{type_note(values)}", p['name'])
+      style_done("#{note} #{found.size} #{part == 'contours' ? 'contour group(s)' : 'line(s) or lot(s)'}.#{type_note(values)}#{Contours.note(contours_now) if part == 'contours'}", p['name'])
     end
 
     # Lots that were all given a style show bearings as that style says.
@@ -789,6 +887,67 @@ module SiteSurveyTools
       look = Looks.of(group).merge(values).merge("#{part}_style" => name)
       return Looks.restyle_contours(group, look) if part == 'contours'
       Looks.redraw_line(group, look.merge(own || {}).merge('own' => own || {}))
+    end
+
+    def contours_now
+      Sketchup.active_model.active_entities.grep(Sketchup::Group).select { |g| g.get_attribute(Builder::DICT, 'owner_pid') }
+    end
+
+    # The toposolid that contours belong to.
+    def ground_of(contours)
+      ground = Sketchup.active_model.find_entity_by_persistent_id(contours.get_attribute(Builder::DICT, 'owner_pid'))
+      ground if ground && ground.valid? && ground.get_attribute(Builder::DICT, 'topo')
+    end
+
+    # Grounds whose contours are selected. Drawing them again makes new ones.
+    def selected_contours
+      Sketchup.active_model.selection.grep(Sketchup::Group).select { |g| g.get_attribute(Builder::DICT, 'owner_pid') }.map { |g| ground_of(g) }.compact
+    end
+
+    def select_again(grounds)
+      Sketchup.active_model.selection.add(grounds.map { |g| Builder.contours_of(g) }.compact) unless grounds.empty?
+    end
+
+    # The selected grounds, or those of selected contours.
+    def grounds_picked
+      own = Sketchup.active_model.selection.grep(Sketchup::Group).select { |g| g.get_attribute(Builder::DICT, 'topo') }
+      (own + selected_contours).uniq
+    end
+
+    # Spacing of sub and main contours, in metres, for what is selected.
+    def set_contours(p)
+      Builder.step_out
+      grounds = grounds_picked
+      raise ArgumentError, 'Select the ground or its contours first' if grounds.empty?
+      interval, every = Contours.spacing(p['sub'], p['main'])
+      picked = selected_contours
+      Builder.operation('Contour Spacing') do
+        grounds.each do |g|
+          data = Builder.topo_data(g).merge('contour_interval' => interval, 'major_every' => every)
+          g.set_attribute(Builder::DICT, 'topo', JSON.generate(data))
+          Builder.redraw_contours(g, data)
+        end
+        select_again(picked)
+      end
+      { 'message' => told_contours(grounds, interval, every), 'context' => context }
+    end
+
+    def told_contours(grounds, interval, every)
+      return 'Contours are off. Type a spacing to show them again.' if interval <= 0
+      lines = grounds.map { |g| Builder.contours_of(g) }.compact.flat_map { |c| c.entities.grep(Sketchup::Group) }
+      main = lines.count { |l| l.get_attribute(Builder::DICT, 'main') }
+      return "No contours: this ground is flat, or it has no level at a multiple of #{SurveyMath.plain(interval)} m." if lines.empty?
+      kinds = [["#{main} main", interval * every], ["#{lines.size - main} sub", every == 1 ? 0 : interval]].select { |_, step| step > 0 }
+      "Contours: #{kinds.map { |name, step| "#{name}, every #{SurveyMath.plain(step.round(6))} m" }.join('; ')}.#{Contours.note(grounds.map { |g| Builder.contours_of(g) })}"
+    end
+
+    # [sub, main] of what is selected, or nil.
+    def spacing_state(topo, data)
+      return Contours.spacing_of(data) if topo
+      found = Sketchup.active_model.selection.grep(Sketchup::Group).find { |g| g.get_attribute(Builder::DICT, 'owner_pid') }
+      return nil unless found && ground_of(found)
+      text = found.get_attribute(Builder::DICT, 'spacing')
+      text ? JSON.parse(text) : Contours.spacing_of(Builder.topo_data(ground_of(found)))
     end
 
     def match_color(_p)
@@ -826,8 +985,10 @@ module SiteSurveyTools
       lines = Looks.targets('lines', 'all').select { |g| Looks.on_paper?(Looks.of(g)) }
       flat = Labels.types.select { |_, t| t['style'] == 'flat' }.keys
       labels = Labels.all.select { |g| flat.include?(g.get_attribute(Builder::DICT, 'type')) }
+      grounds = Looks.targets('contours', 'all').select { |g| Contours.wide?(Looks.of(g)) }.map { |g| ground_of(g) }.compact
       Builder.operation('Drawing Scale of Texts') do
         Looks.drawing_scale = scale
+        grounds.each { |g| Builder.redraw_contours(g) }
         lines.each { |g| Looks.redraw_line(g, Looks.of(g)) }
         Labels.refresh(labels)
       end
@@ -837,7 +998,7 @@ module SiteSurveyTools
 
     # Texts in mm on paper need a scale; the one that was shown is used from now on.
     def settle_scale(p, look)
-      return if Looks.scale_set? || !Looks.on_paper?(look)
+      return if Looks.scale_set? || !(Looks.on_paper?(look) || Contours.wide?(look))
       typed = SurveyMath.field(p['scale'], 'Drawing scale', 0.0)
       Looks.drawing_scale = typed > 0 ? typed : Looks.drawing_scale(look)
     end
@@ -1195,6 +1356,7 @@ module SiteSurveyTools
         Builder.ensure_origin([0.0, 0.0], true) unless sub
         entity = work['entity']
         made = Builder.draw_plan(plan, sub, names, entity && entity.parent.entities)
+        Builder.follow_plan(plan) if sub && sub['plan']['points'] != plan['points']
         entity.hidden = true if entity && plan['options']['hide_original'] != false
         Follow.share(made, plan)
         made
@@ -1448,7 +1610,10 @@ module SiteSurveyTools
       if box || lot
         info.merge(subdivision_state(box ? Builder.subdivision_in(box) : Builder.subdivision))
       elsif topo && !lot
-        info.merge('kind' => 'toposolid', 'name' => topo.name, 'follows' => Follow.name_of(topo), 'reshaped' => TopoEdit.reshaped?(Builder.topo_data(topo)))
+        data = Builder.topo_data(topo)
+        info.merge('kind' => 'toposolid', 'name' => topo.name, 'follows' => Follow.name_of(topo), 'reshaped' => TopoEdit.reshaped?(data), 'spacing' => spacing_state(topo, data))
+      elsif (spacing = spacing_state(nil, nil))
+        info.merge('spacing' => spacing)
       elsif line && !line.get_attribute(Builder::DICT, 'closed')
         info.merge('kind' => 'open_line', 'clip' => false)
       elsif line || face

@@ -179,6 +179,13 @@ module SiteSurveyTools
       usual = [[perimeter / 180.0, 0.15].max, 5.0].min
       height = usual if height <= 0
 
+      # Only the places of the texts are asked: nothing is drawn.
+      if options['list']
+        moved = Texts.match(Texts.read(group), within(points), closed)
+        add_labels(options['list'], points, bulges, closed, height, z + 0.02, text_options(options, real, sized, look, usual, group.name, moved)) if look['text']
+        return options['list']
+      end
+
       ensure_origin(points.first, boundary['in_place'])
       layer = Looks.tag(look, 'line_tag', 'line_type')
       if group
@@ -217,7 +224,9 @@ module SiteSurveyTools
 
       add_inside_face(ents) if closed && look['face']
       # Text at the height of a face would flicker, so it goes a little higher.
-      add_labels(ents, points, bulges, closed, height, z + 0.02, options.merge('real' => real, 'look' => sized, 'name_look' => Looks.in_metres(Looks.of_name(look)), 'usual' => usual, 'title' => options['title'] || group.name.upcase)) if look['text']
+      moved = Texts.match(Texts.read(group), within(points), closed)
+      add_labels(ents, points, bulges, closed, height, z + 0.02, text_options(options, real, sized, look, usual, group.name, moved)) if look['text']
+      Texts.write(group, Texts.settled(moved, within(points)))
 
       outline = SurveyMath.outline(points, bulges, closed).map do |p|
         q = to_model(p[0], p[1], z)
@@ -234,6 +243,16 @@ module SiteSurveyTools
       group.set_attribute(DICT, 'area_m2', area) if area
       group.set_attribute(DICT, 'perimeter_m', perimeter)
       group
+    end
+
+    def text_options(options, real, sized, look, usual, name, moved)
+      options.merge('real' => real, 'look' => sized, 'name_look' => Looks.in_metres(Looks.of_name(look)), 'usual' => usual, 'title' => options['title'] || name.upcase, 'moved' => moved)
+    end
+
+    # Survey places in metres within the model.
+    def within(points)
+      o = origin || [0.0, 0.0]
+      points.map { |p| [p[0] - o[0], p[1] - o[1]] }
     end
 
     # Numbers the corners of a property line again. The block gets the corners and
@@ -284,7 +303,7 @@ module SiteSurveyTools
       fit = !typed || look['fit'] == true
       add_side_labels(ents, points, bulges, closed, height, z, look, inside, fit, options) if look['bearings']
       number = own.call('corner_height')
-      add_corner_numbers(ents, points, closed, number > 0 ? number : height, z, look, inside, -(options['turned'] || 0.0)) if look[inside ? 'lot_corners' : 'corners']
+      add_corner_numbers(ents, points, closed, number > 0 ? number : height, z, look, inside, -(options['turned'] || 0.0), options['moved']) if look[inside ? 'lot_corners' : 'corners']
       return unless closed
       look = options['name_look'] || look
       typed = own.call('text_height')
@@ -314,8 +333,9 @@ module SiteSurveyTools
     # fit: make text smaller where it is longer than its side.
     def add_side_labels(ents, points, bulges, closed, height, z, look, inside, fit, options = {})
       real = options['real'] || { 'points' => points, 'bulges' => bulges }
-      ccw = SurveyMath.signed_area(points, bulges) >= 0
-      ccw = !ccw if inside
+      turns_left = SurveyMath.signed_area(points, bulges) >= 0
+      usual = { 'outside' => 'outside', 'inside' => 'inside' }.fetch(look['bearing_side'], inside ? 'inside' : 'outside')
+      moved = options['moved'] ? options['moved'][:sides] : {}
       count = closed ? points.size : points.size - 1
       count.times do |i|
         a = points[i]
@@ -327,7 +347,7 @@ module SiteSurveyTools
         curved = bulge.abs >= 1e-9
         from, to = [real['points'][i], real['points'][(i + 1) % points.size]]
         way = SurveyMath.azimuth(from, to)
-        lines = ["#{SurveyMath.format_bearing(way)}   #{format('%.2f', SurveyMath.distance(from, to))} m"]
+        lines = ["#{SurveyMath.format_bearing(way)}   #{format('%.2f', SurveyMath.distance(from, to))}#{' m' unless look['length_units'] == false}"]
         mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0]
         if curved
           radius = SurveyMath.arc_radius(a, b, bulge)
@@ -337,23 +357,42 @@ module SiteSurveyTools
         end
         longest = lines.map(&:length).max
         h = fit ? [height, [chord / (longest * WIDE), height * 0.4].max].min : height
-        gap = h * 1.1
         # Inside a curve, its ends bend towards the text: move in by as much.
-        if curved && ccw != (bulge > 0)
+        bend = 0.0
+        if curved
           half = [longest * WIDE * h / 2.0 + h, radius].min
-          gap += radius - Math.sqrt(radius * radius - half * half)
+          bend = radius - Math.sqrt(radius * radius - half * half)
         end
         angle = (90.0 - az) % 360.0
         reads = (90.0 - way) % 360.0
         angle -= 180.0 if reads > 90.0 + 1e-6 && reads <= 270.0 + 1e-6
         # Outward is to the right of travel on a counter-clockwise boundary.
-        outward = az + (ccw ? 90.0 : -90.0)
-        if look['bearing_turn'] == 'level'
-          angle = -(options['turned'] || 0.0)
-          next lay_level(ents, lines, SurveyMath.offset(mid, outward, level_gap(lines, h, outward - angle)), h, z, angle, look)
+        outward = az + (turns_left ? 90.0 : -90.0)
+        level = look['bearing_turn'] == 'level'
+        angle = -(options['turned'] || 0.0) if level
+        # How far outwards the first line of text is: outside, and inside.
+        gaps = { 'outside' => 1, 'inside' => -1 }.map do |side, sign|
+          gap = level ? level_gap(lines, h, outward + angle) + (lines.size - 1) * h * 0.8 * Math.cos((outward + angle) * Math::PI / 180.0) * sign : h * 1.1
+          gap += bend if (turns_left == (sign > 0)) != (bulge > 0)
+          [side, gap * sign]
+        end.to_h
+        text = moved[i] || {}
+        at = text['off'] ? nil : (text['at'] || usual)
+        off = at ? gaps[at] : text['off'].to_f
+        along = text['along'].to_f
+        way_along = SurveyMath.offset([0.0, 0.0], az, 1.0)
+        way_out = SurveyMath.offset([0.0, 0.0], outward, 1.0)
+        first = [0, 1].map { |k| mid[k] + way_along[k] * along * chord + way_out[k] * off }
+        if ents.is_a?(Texts::List)
+          ents.of = { key: ['side', i], mid: within([mid])[0], way: way_along, out: way_out, chord: chord, gaps: gaps, at: at || (off < 0 ? 'inside' : 'outside'), along: along }
+        end
+        if level
+          a1 = angle * Math::PI / 180.0
+          down = (lines.size - 1) / 2.0 * h * 1.6
+          next lay_level(ents, lines, [first[0] + Math.sin(a1) * down, first[1] - Math.cos(a1) * down], h, z, angle, look)
         end
         lines.each_with_index do |line, k|
-          out = SurveyMath.offset(mid, outward, gap + k * h * 1.6)
+          out = SurveyMath.offset(first, outward, k * h * 1.6 * (off < 0 ? -1 : 1))
           add_label(ents, line, to_model(out[0], out[1], z), h, angle, look)
         end
       end
@@ -378,7 +417,7 @@ module SiteSurveyTools
 
     # Each number stands where the corner leaves most room: outside, or inside at
     # a corner that points inwards. Those of lots are always inside.
-    def add_corner_numbers(ents, points, closed, height, z, look, inside = false, angle = 0.0)
+    def add_corner_numbers(ents, points, closed, height, z, look, inside = false, angle = 0.0, moved = nil)
       ccw = SurveyMath.signed_area(points, [0.0] * points.size) >= 0
       n = points.size
       points.each_with_index do |p, i|
@@ -393,9 +432,16 @@ module SiteSurveyTools
           turn = ways[0][0] * ways[1][1] - ways[0][1] * ways[1][0]
           away = away.map(&:-@) if (turn < 0) == ccw || turn.zero? # not where it points inwards already
         end
-        at = [p[0] + away[0] / length * height * 1.5, p[1] + away[1] / length * height * 1.5]
+        by = by_of(moved && moved[:corners][i])
+        ents.of = { key: ['corner', i], by: by } if ents.is_a?(Texts::List)
+        at = [p[0] + away[0] / length * height * 1.5 + by[0], p[1] + away[1] / length * height * 1.5 + by[1]]
         add_label(ents, (i + 1).to_s, to_model(at[0], at[1], z), height, angle, look)
       end
+    end
+
+    def by_of(text)
+      by = text && text['by']
+      by.is_a?(Array) && by.size == 2 ? by.map(&:to_f) : [0.0, 0.0]
     end
 
     # caption: see caption_of
@@ -403,13 +449,24 @@ module SiteSurveyTools
       title, with_area = caption
       lines = []
       lines << title if title
-      lines << "AREA = #{area_text(real_area(points, bulges, options), look['area_as'] == 'none' ? nil : look['area_as'])}" if with_area
+      if with_area
+        size_text = area_text(real_area(points, bulges, options), look['area_as'] == 'none' ? nil : look['area_as'])
+        # Without units a second number would only puzzle.
+        size_text = size_text[/\A[\d.]+/] if look['area_units'] == false
+        lines << "AREA = #{size_text}"
+      end
       return if lines.empty?
       letters = lines.map(&:length).max * WIDE_CAPITALS
-      return add_level_text(ents, lines, roomiest(points, bulges, letters / (lines.size * 1.8)), z, look) if look['text_style'] == 'screen'
+      by = by_of(options['moved'] && options['moved'][:name])
+      ents.of = { key: ['name', 0], by: by } if ents.is_a?(Texts::List)
+      if look['text_style'] == 'screen'
+        middle, room = roomiest(points, bulges, letters / (lines.size * 1.8))
+        return add_level_text(ents, lines, [[middle[0] + by[0], middle[1] + by[1]], room], z, look)
+      end
       angle = name_angle(points, look, options)
       middle, room = roomiest(spun(points, points[0], -angle), bulges, letters / (lines.size * 1.8))
       middle = spun([middle], points[0], angle)[0]
+      middle = [middle[0] + by[0], middle[1] + by[1]]
       size = [size, [room * 0.9 / letters, size * 0.3].max].min if fit
       lay_level(ents, lines, middle, size, z, angle, look, 1.8)
     end
@@ -547,6 +604,10 @@ module SiteSurveyTools
       longest = lines.map(&:length).max
       centred = lines.map { |line| ' ' * ((longest - line.length) * LEVEL_LETTER / LEVEL_SPACE / 2.0).round + line }
       letter = SurveyMath.number(look['paper_height']) / Labels::CAPITALS * Looks.drawing_scale(look) / 1000.0
+      if ents.is_a?(Texts::List)
+        high = lines.size * LEVEL_LINE * letter
+        return ents.all << { of: ents.of, at: within([middle])[0], size: letter, angle: 0.0, wide: longest * LEVEL_LETTER * letter, high: high }
+      end
       left = [longest * LEVEL_LETTER * letter / 2.0, room * 0.45].min
       up = [(lines.size - 1) * LEVEL_LINE * letter / 2.0, room * 0.45].min
       add_screen_label(ents, centred.join("\n"), to_model(middle[0] - left, middle[1] + up, z), look)
@@ -563,6 +624,7 @@ module SiteSurveyTools
 
     # Flat 3D text centred on position, rotated by angle degrees.
     def add_label(ents, text, position, height_m, angle, look)
+      return ents.add([text], [position.x.to_f / M, position.y.to_f / M], height_m, angle) if ents.is_a?(Texts::List)
       height_m /= Labels.capitals(ents, look['font'], look['bold'] == true) if look['text_style'] == 'paper'
       g = ents.add_group
       g.entities.add_3d_text(text, TextAlignLeft, look['font'], look['bold'] == true, false, height_m * M, 0.0, 0.0, true, 0.0)
@@ -777,29 +839,39 @@ module SiteSurveyTools
       base = elevation_of(ORIGIN.transform(group.transformation).z)
       lines = Tin.contours(points.map { |x, y, z| [x, y, z + base] }, triangles, interval)
       return nil if lines.empty?
-      every = data['major_every'].to_i
-      every = 5 if every <= 0
+      every = Contours.every_of(data)
 
       contours = group.parent.entities.add_group
       contours.name = 'Contours'
       look = group.get_attribute(DICT, 'look') ? Looks.of(group) : Looks.current
-      contours.layer = Looks.tag(look, 'contour_tag', 'contour_type')
+      Looks.drawing_scale = Looks.drawing_scale(look) if Contours.wide?(look) && !Looks.scale_set?
       Looks.store(contours, look)
+      contours.set_attribute(DICT, 'spacing', JSON.generate(Contours.spacing_of(data)))
       lift = 0.01 # metres, keeps lines visible above the surface
       at = ->(p) { Geom::Point3d.new(p[0] * M, p[1] * M, (p[2] - base + lift) * M) }
-      lines.each do |level, segments|
-        is_major = (level / interval).round % every == 0
+      list, thin = Contours.plan(lines, interval, every, look)
+      contours.set_attribute(DICT, 'thin', thin) if thin
+      list.each do |level, chains, main, made|
         sub = contours.entities.add_group
         sub.name = "Contour #{format('%.2f', level)}"
-        Tin.chains(segments).each { |chain| sub.entities.add_edges(chain.map { |p| at.call(p) }) }
-        sub.entities.add_text(format('%.2f', level), at.call(segments[segments.size / 2][0])) if is_major
-        Looks.paint_contour(sub, look, is_major)
+        sub.set_attribute(DICT, 'main', main)
+        Contours.draw(sub, chains, made, look, main, &at)
+        told = look['contour_labels'] == 'all' || (main && look['contour_labels'] == 'main')
+        longest = told && chains.max_by(&:size)
+        sub.entities.add_text(format('%.2f', level), at.call(longest[longest.size / 2])) if longest
+        Looks.paint_contour(sub, look, main)
       end
       contours.transform!(group.transformation)
       contours.set_attribute(DICT, 'owner_pid', group.persistent_id)
       mark_place(contours, group)
       group.set_attribute(DICT, 'contours_pid', contours.persistent_id)
       contours
+    end
+
+    # The contours of one toposolid again, on the surface as it is after cutting.
+    def redraw_contours(group, data = topo_data(group))
+      (data['voids'] || []).empty? ? replace_contours(group, data) : render_topo(group, data)
+      contours_of(group)
     end
 
     # Remembers where the toposolid was, to notice when it is moved.
@@ -811,10 +883,7 @@ module SiteSurveyTools
     def refresh_contours
       # Chosen first: redrawing deletes the contours that were there.
       grounds = model.entities.grep(Sketchup::Group).select { |g| g.get_attribute(DICT, 'kind') == 'toposolid' && g.get_attribute(DICT, 'topo') }
-      grounds.each do |group|
-        data = topo_data(group)
-        (data['voids'] || []).empty? ? replace_contours(group, data) : render_topo(group, data)
-      end
+      grounds.each { |group| redraw_contours(group) }
     end
 
     def topo_data(group)
@@ -1105,6 +1174,20 @@ module SiteSurveyTools
       have.reject { |id, _| lots[id] }.each_value(&:erase!)
       mark_box(box, plan.merge('slices' => slices)) if box
       box
+    end
+
+    # The hidden property line of a subdivision gets the outline its lots have now.
+    def follow_plan(plan)
+      line = parcel_line(plan)
+      return unless line
+      back = world_of(line).inverse
+      turned = (back.xaxis * back.yaxis) % back.zaxis < 0
+      close_line(line, plan['points'].map { |p| plan_point(plan, p).transform(back).to_a.map(&:to_f) }, turned ? plan['bulges'].map { |b| -b } : plan['bulges'])
+    end
+
+    def parcel_line(plan)
+      line = plan['original'] && model.find_entity_by_persistent_id(plan['original'])
+      line if line && line.valid?
     end
 
     def draw_lot(group, lot, name, plan, home, place, look = nil)

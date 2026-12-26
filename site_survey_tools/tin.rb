@@ -350,7 +350,16 @@ module SiteSurveyTools
       directed.keys.reject { |a, b| directed[[b, a]] }
     end
 
-    # Returns { level => [[p1, p2], ...] } with points as [x, y, z].
+    # How much a triangle rises to x and to y.
+    def slope_of(a, b, c)
+      ux, uy, uz = [0, 1, 2].map { |i| b[i] - a[i] }
+      vx, vy, vz = [0, 1, 2].map { |i| c[i] - a[i] }
+      det = ux * vy - uy * vx
+      return [0.0, 0.0] if det.abs < 1e-12
+      [(uz * vy - vz * uy) / det, (ux * vz - vx * uz) / det]
+    end
+
+    # Returns { level => [[p1, p2], ...] } with points as [x, y, z, rise to x, rise to y].
     def contours(points, triangles, interval)
       result = {}
       return result unless interval && interval > 0
@@ -362,6 +371,7 @@ module SiteSurveyTools
       triangles.each do |t|
         tri = t.map { |i| points[i] }
         lo, hi = tri.map { |p| p[2] }.minmax
+        slope = nil
         ((lo / interval).ceil..(hi / interval).floor).each do |k|
           level = k * interval
           cut = level + 1e-7 # avoids passing exactly through a vertex
@@ -371,7 +381,8 @@ module SiteSurveyTools
             b = tri[(i + 1) % 3]
             next if (a[2] < cut) == (b[2] < cut)
             f = (cut - a[2]) / (b[2] - a[2])
-            hits << [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, level]
+            slope ||= slope_of(*tri)
+            hits << [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, level, *slope]
           end
           (result[k] ||= []) << hits if hits.size == 2
         end

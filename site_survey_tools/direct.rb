@@ -4,6 +4,16 @@
 # Tools to work with in the drawing itself, without the window.
 module SiteSurveyTools
   module Tools
+    # A click on another property line or subdivision while lines are edited goes on
+    # with that one. nil if there is none.
+    def self.edit_other(view, x, y, now)
+      found = Choose.new(%w[line lots], 'to edit').under(view, x, y)
+      return nil if found.nil? || found[0] == now
+      Actions.select_only([found[0]])
+      Quick.edit_lines
+      true
+    end
+
     # A command was chosen before anything was selected: click what it is for.
     class Choose
       EDGES = [[0, 1], [1, 3], [3, 2], [2, 0], [4, 5], [5, 7], [7, 6], [6, 4], [0, 4], [1, 5], [2, 6], [3, 7]].freeze
