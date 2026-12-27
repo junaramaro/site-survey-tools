@@ -15,13 +15,17 @@ footings. Rendered outside SketchUp from the shapes the extension creates.*
   and labels every course. Select a line to edit its sides in the table, or drag its
   sides and corners.
   A line with a side missing still works, and can be closed later: with a straight side, a
-  curve, or sides you draw. Any corner can be made corner 1, at any time. Choose whether the label
+  curve, or sides you draw. Two such lines can be connected into one. Any corner can be made corner 1, at any time. Choose whether the label
   shows the name, the area, both or neither.
+- **Find missing** works out up to two missing bearings or lengths of a closed lot. If two
+  shapes fit, it draws both and you choose.
 - **Subdivide** cuts a parcel with lines, one after the other and in any direction,
   or divides it into equal lots or lots of a set area. Afterwards, move or remove
   any line, also those around the lots, type the area of a lot, or rename it. Tick the lots that share the
   remainder, and the others keep their area. All lots stay in one group, and the ground
   under them can be sliced along.
+- **Remove one lot** and choose who gets its land: a neighbour, two neighbours in equal parts,
+  or nobody, for a road or a park. The other lots keep their names, numbers and areas.
 - **Toposolid** makes solid ground.
   - **Draw** it with lines, arcs, circles, curves or picked edges and faces.
   - **Import** it from CSV, DXF or contour lines.
@@ -47,12 +51,17 @@ footings. Rendered outside SketchUp from the shapes the extension creates.*
 - **Style** sets colours, line types, tags, fonts and which text shows, for lines,
   lots and contours. Styles have names and are shared between your models.
 
-The toolbar starts tools directly in the drawing, and a small box there tells the next
-step. A button is grey only when it has nothing to work on.
+## Toolbar
 
-**Help** is built in and works offline: press **?** at the top right of the window, or F1.
+<img src="docs/toolbar.png" width="527" alt="Toolbar with fourteen buttons in four groups">
 
-Click the version number at the top right of the window, or open
+The last four buttons open the panel, each at its own page: Property Line, Subdivide Lot,
+Toposolid and Coordinates. The others start tools directly in the drawing, and a small box
+there tells the next step. A button is grey only when it has nothing to work on.
+
+**Help** is built in and works offline: press **?** at the top right of the panel, or F1.
+
+Click the version number at the top right of the panel, or open
 **Extensions > Site Survey Tools > About Site Survey Tools**, to see which version
 you have.
 
@@ -70,11 +79,36 @@ When a line is turned with Rotate, its bearings follow.
 
 <img src="docs/window-property-line.png" width="420" alt="Property Line tab with the sides of the selected line in the table"> <img src="docs/window-property-label.png" width="420" alt="Label, name and corner settings of the selected property line">
 
+### Draw, go on, or connect two lines
+
+With **Draw Lot**, click the corners. Open lines have an orange dot at each end: click a dot to go
+on from that line, or the dot of another line to connect the two.
+
+| Key | What it does |
+| --- | --- |
+| Tab | Straight side or curve |
+| Enter | Stop and leave the line open; Enter again closes it |
+| Backspace | Take back the last corner |
+| Esc | Start over; lines that were there stay |
+
+### Find a missing bearing or length
+
+Leave a box empty, or type `?`, and press **Find missing**. The lot then closes perfectly even if
+another side has a mistake, so compare the result with your survey.
+
+<img src="docs/window-missing.png" width="420" alt="Table with two missing lengths found and marked green">
+
 ## Subdividing
 
 ![The same parcel divided into equal lots, lots of a set area, and unequal lots](docs/diagram-subdivide.svg)
 
 <img src="docs/window-subdivide.png" width="420" alt="Lots with their names and areas, and tick boxes for the remainder"> <img src="docs/window-divide.png" width="420" alt="Dividing automatically into equal lots">
+
+### Remove one lot
+
+Press **Remove** beside the lot, choose who gets its land, and see the new areas before it is done.
+
+<img src="docs/window-remove.png" width="420" alt="Question who gets the land of Lot 2, with both neighbours sharing it chosen">
 
 An area is exact, with true curves. SketchUp's Entity Info measures the straight
 pieces it draws a curve with, so a lot with a curve shows slightly different there.
@@ -131,12 +165,12 @@ Under **Coordinates > Scales**, give a scene a scale of its own, or use
 
 ## Install
 
-1. Download `dist/site_survey_tools_4.6.0.rbz`. Older versions stay in the same folder.
+1. Download `dist/site_survey_tools_4.9.1.rbz`. Older versions stay in the same folder.
 2. In SketchUp, open **Extension Manager > Install Extension** and choose the file.
 3. Restart SketchUp and open **Extensions > Site Survey Tools**.
 
 From 4.2.0 on, install a newer version with **Extensions > Site Survey Tools > Update from
-File...**, then restart SketchUp. Until the restart the old version goes on, and the window shows
+File...**, then restart SketchUp. Until the restart the old version goes on, and the panel shows
 *restart* at the top right.
 
 The extension is not signed. If it does not load, change the loading policy with
@@ -155,13 +189,14 @@ Your models are not affected. Later updates install normally.
 - Save your model first, or try it on a copy.
 - Check one result by hand before using areas or volumes for quantities, and have
   boundaries confirmed by a licensed surveyor.
-- Tested: the commands of version 3.7.7 were run inside SketchUp 2020, and text of 2 mm
-  measured 2.00 mm in a LayOut PDF. What is new since 3.7.8 (drawing and closing lots, editing
-  sides and corners, moving texts, main and sub contours) has so far been tested outside
-  SketchUp, on Ruby 2.2, 2.5, 3.2 and 3.4, the versions in SketchUp 2017 to 2027. Other
-  versions of SketchUp have not been confirmed.
+- Tested inside SketchUp 2020 on Windows with version 4.9.1: drawing, editing, connecting,
+  dividing, removing lots, contours, scales and a LayOut PDF. For SketchUp 2017 to 2027 the code
+  was tested on Ruby 2.2, 2.5, 3.2 and 3.4, but not inside those versions.
+- Plans with very many lots are slow: 150 lots took 7 to 9 seconds to make in our tests, and 12 to
+  15 seconds to redraw at one scale.
+- Edit a project in which a lot was removed only with 4.9.0 or newer.
 - On a slow computer, leave **Detail** on Automatic: it uses fewer ground points if needed.
-- Big jobs take a while and SketchUp does not respond meanwhile: about half a
+- Big ground takes a while and SketchUp does not respond meanwhile: about half a
   minute for ground from 20,000 points.
 - Backfill deducts only solids that are in the Cut list. Solids left out are named
   under the total. The inside of a basement counts as backfill until a solid in it

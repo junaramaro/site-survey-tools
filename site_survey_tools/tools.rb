@@ -380,11 +380,6 @@ module SiteSurveyTools
         changed
       end
 
-      def set_height(index, world_z)
-        @selected = [index] unless @selected.include?(index)
-        set_world_heights(index => world_z)
-      end
-
       # Sets every selected point to an elevation in metres, or shifts them by it.
       def apply_elevation(value, relative = false)
         raise ArgumentError, 'Click a point first' if @selected.empty?
@@ -1249,7 +1244,7 @@ module SiteSurveyTools
       def initialize(plan, frame)
         to_world = ->(p) { Builder.plan_point(plan, p).transform(frame) }
         lots, slices = Slices.evaluate(plan)
-        @cuts = slices.map { |s| [s['a'], s['b']].map(&to_world) }
+        @cuts = slices.select { |s| Slices.line?(s) }.map { |s| [s['a'], s['b']].map(&to_world) }
         @notes = lots.map do |id, lot|
           outline = SurveyMath.outline(lot['points'], lot['bulges'], true)
           [to_world.call(Builder.centroid(outline)), "Lot #{id}\n#{format('%.2f', lot['area'])} sq.m"]

@@ -240,6 +240,7 @@ module SiteSurveyTools
     end
 
     # made: in survey metres, where the line is in the model.
+    # A block is part of the same undo step.
     def place_line(line, made, title)
       place = Builder.world_of(line)
       back = place.inverse
@@ -250,7 +251,10 @@ module SiteSurveyTools
         Geom::Point3d.new(at.x, at.y, z).transform(back).to_a.map(&:to_f)
       end
       flipped = (place.xaxis * place.yaxis) % place.zaxis < 0
-      Builder.operation(title) { Builder.close_line(line, points, flipped ? made['bulges'].map { |b| -b } : made['bulges'], made['closed']) }
+      Builder.operation(title) do
+        yield if block_given?
+        Builder.close_line(line, points, flipped ? made['bulges'].map { |b| -b } : made['bulges'], made['closed'])
+      end
       select_only([line])
     end
 
@@ -350,11 +354,15 @@ module SiteSurveyTools
     end
 
     # Puts the drawn sides into the property line, in one undo step.
-    def complete(line, points, bulges, closed)
-      Builder.operation(closed ? 'Close the Lot' : 'Extend Property Line') { Builder.close_line(line, points, bulges, closed) }
+    # other: a line that is part of it now, and goes.
+    def complete(line, points, bulges, closed, other = nil)
+      Builder.operation(other ? 'Join Lines' : closed ? 'Close the Lot' : 'Extend Property Line') do
+        other.erase! if other
+        Builder.close_line(line, points, bulges, closed)
+      end
       select_only([line])
       area = line.get_attribute(Builder::DICT, 'area_m2')
-      Dialog.tell(area ? format('Lot closed: %.2f sq.m.', area) : 'Sides added. The line is still open.')
+      Dialog.tell(area ? format('Lot closed: %.2f sq.m.', area) : other ? 'The two lines are one now. It is still open.' : 'Sides added. The line is still open.')
     end
 
     # Corners and curves of an open line once it is closed, and the side that is added.
@@ -1518,6 +1526,60 @@ module SiteSurveyTools
       { 'quiet' => true }
     end
 
+    # Starts asking who gets the land of a lot; without a number, which lot first.
+    def ask_remove(p)
+      sub = require_subdivision
+      raise ArgumentError, 'This is the only lot. Use Remove Subdivision instead.' if Slices.numbers(sub['plan']).size < 2
+      Sketchup.active_model.select_tool(Tools::RemoveLot.new(slicing, p['id'] && p['id'].to_i))
+      { 'quiet' => true }
+    end
+
+    # Lots that were deleted by hand leave a hole. Asks the same for them.
+    def ask_deleted(box, gone)
+      Builder.step_out
+      Builder.leave_groups
+      select_box(box)
+      work = slicing
+      return unless work['sub'] && work['sub']['box'] == box
+      tool = Tools::RemoveLot.new(work, gone[0], gone)
+      Dialog.show('subdivide/slice')
+      Sketchup.active_model.select_tool(tool)
+    end
+
+    def remove_choice(p)
+      tool = Tools::RemoveLot.active || raise(ArgumentError, 'Choose the lot to remove first')
+      tool.choose(p['key'].to_s)
+      tool.changed
+      { 'quiet' => true }
+    end
+
+    def remove_lot(_p)
+      tool = Tools::RemoveLot.active || raise(ArgumentError, 'Choose the lot to remove first')
+      done = tool.answer
+      plan = done['plan']
+      Sketchup.active_model.select_tool(nil)
+      if Slices.whole?(plan) && done['others'].empty?
+        clear_subdivision(done['work']['sub'], 'Remove Lot')
+        return { 'message' => "One lot is left, so it is the undivided property line again.\nUndo brings the lots back." }
+      end
+      save_plan(done['work'], plan, 'Remove Lot', { without: done['others'] })
+      { 'message' => done['message'] }
+    end
+
+    # A lot that was deleted by hand, or left out before, is there again.
+    def put_lot_back(p)
+      if p['id']
+        sub = require_subdivision
+        save_plan({ 'sub' => sub }, Slices.put_back(sub['plan'], p['id'].to_i), 'Put Lot Back')
+      else
+        tool = Tools::RemoveLot.active || raise(ArgumentError, 'That lot is back already')
+        done = tool.put_back
+        Sketchup.active_model.select_tool(nil)
+        save_plan(done['work'], done['plan'], 'Put Lot Back', { without: done['others'] })
+      end
+      { 'message' => 'The lot is back.' }
+    end
+
     # Removes the line chosen in the model.
     def remove_slice(_p)
       tool = Tools::Slicer.active
@@ -1684,7 +1746,7 @@ module SiteSurveyTools
       face = picked.grep(Sketchup::Face).first
       topo = kind.call('toposolid')
       info = { 'detail' => Detail.state, 'scales' => Scales.state, 'styled' => { 'lines' => Looks.with_lots(picked).count { |e| Looks.line?(e) }, 'contours' => picked.map { |e| Looks.contours(e) }.compact.uniq.size },
-               'numbered' => numbered_state, 'sides' => sides_state, 'here' => Quick.here,
+               'numbered' => numbered_state, 'sides' => sides_state, 'join' => join_state, 'here' => Quick.here,
                'picked' => picked.size, 'guides' => picked.count { |e| e.is_a?(Sketchup::ConstructionPoint) }, 'label' => label_state, 'kind' => nil, 'edges' => Builder.boundary_edges.size, 'outline' => outline_state,
                'labels' => groups.count { |g| Labels.label?(g) }, 'clip' => !(line || face).nil?,
                'solids' => picked.count { |e| Voids.candidate?(e) }, 'pid' => picked.size == 1 && Voids.container?(picked[0]) ? picked[0].persistent_id : nil }
@@ -1715,9 +1777,14 @@ module SiteSurveyTools
       options = sub['plan']['options']
       { 'kind' => 'subdivision', 'id' => sub['plan']['id'], 'name' => "#{rows.size} lots", 'clip' => true, 'lots' => rows,
         'ground' => sub['box'] && Follow.sliced?(sub['box'], sub['plan']),
-        'rest' => Slices.rest_of(sub['plan']),
+        'rest' => Slices.rest_of(sub['plan']), 'outs' => outs_state(sub['plan']),
         'total' => lots.values.inject(0.0) { |s, l| s + l['area'] }, 'labels' => options['labels'] != false,
         'hide_original' => options['hide_original'] != false, 'face' => options['face'] == true }
+    end
+
+    # Land that belongs to no lot.
+    def outs_state(plan)
+      Slices.outs(plan).map { |id| [id, Slices.left_out(plan, id)] }.select(&:last).map { |id, lot| { 'id' => id, 'area' => lot['area'] } }
     end
 
     def numbered_state

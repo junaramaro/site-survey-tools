@@ -20,6 +20,7 @@ module SiteSurveyTools
       points, bulges = counterclockwise(plan['points'], plan['bulges'])
       lots = { plan['root'] => [points, bulges] }
       slices = plan['slices'].map do |s|
+        next s.tap { take_step(lots, s, plan['points']) } unless line?(s)
         lot = lots[s['of']] || raise(ArgumentError, 'One of the lines no longer has a lot to cut')
         chord = chord_for(lot, s['a'], s['b']) || raise(ArgumentError, 'That would push another line out of its lot')
         lots[s['of']], lots[s['new']] = divide(lot, chord)
@@ -154,8 +155,14 @@ module SiteSurveyTools
 
     # --- changing a plan -------------------------------------------------------------
 
+    # Of the lots that are there.
     def numbers(plan)
-      [plan['root']] + plan['slices'].map { |s| s['new'] }
+      plan['slices'].inject([plan['root']]) { |list, s| line?(s) ? list + [s['new']] : list - [s['out'] || s['give']] }
+    end
+
+    # Numbers are not used twice.
+    def highest(plan)
+      ([plan['root']] + plan['slices'].map { |s| s['new'] }.compact).max
     end
 
     # The number of the lot at a place, or nil.
@@ -182,7 +189,7 @@ module SiteSurveyTools
       lots, slices = evaluate(plan)
       cuts = crossed(lots, a, b, all)
       raise ArgumentError, 'Draw the line across a lot' if cuts.empty?
-      number = numbers(plan).max
+      number = highest(plan)
       made = cuts.map do |id, chord|
         l = lots[id]
         left, right = divide([l['points'], l['bulges']], chord).map { |q, w| SurveyMath.signed_area(q, w) }
@@ -196,6 +203,17 @@ module SiteSurveyTools
     # Takes a slice away. The larger of the two lots keeps its number, and slices
     # that ended on it go on to the next line.
     def remove(plan, index)
+      return remove_line(plan, index) if plan['slices'].all? { |s| line?(s) }
+      lots = evaluate(plan)[0]
+      a, b = (visible(plan, lots)[index] || []).max_by { |p, q| SurveyMath.distance(p, q) }
+      raise ArgumentError, 'That line parts nothing any more' unless a
+      sides = lots.keys.combination(2).find { |one, two| border(shape_of(lots[one]), shape_of(lots[two])).any? { |p, q| [p, q].all? { |c| TopoEdit.to_segment(c[0], c[1], a, b) < NEAR } } }
+      raise ArgumentError, 'One side of that line belongs to no lot. Put that lot back first.' unless sides
+      small, large = sides.sort_by { |n| lots[n]['area'] }
+      give(plan, small, large)
+    end
+
+    def remove_line(plan, index)
       lots, slices = evaluate(plan)
       gone = slices[index]
       keep = gone['of']
@@ -235,7 +253,11 @@ module SiteSurveyTools
 
     # The slice that moves when a lot gets another area: the last that cut it.
     def slice_of(plan, number)
-      plan['slices'].rindex { |s| s['of'] == number || s['new'] == number }
+      parts = plan['slices'].reverse.each_with_object([number]) { |s, list| list << s['give'] if list.include?(s['to']) }
+      list = plan['slices'].each_index.select { |i| (s = plan['slices'][i]) && line?(s) && (parts.include?(s['of']) || parts.include?(s['new'])) }
+      return list.last if parts.size == 1
+      shown = visible(plan)
+      list.reverse.find { |i| shown[i] }
     end
 
     # Moves one slice so that a lot gets an exact area.
@@ -294,6 +316,14 @@ module SiteSurveyTools
     # and later lines do not change that. So each line is worked out by itself, in the
     # lot it cuts.
     def share_out(plan, wanted)
+      raise ArgumentError, 'Some lots were joined here. Untick the remainder, and type the areas one by one.' if plan['slices'].any? { |s| s.key?('give') }
+      open = outs(plan)
+      unless open.empty? # what was left out keeps its size too
+        wanted = open.map { |id| [id, (left_out(plan, id) || raise(ArgumentError, 'The land that was left out is in the way'))['area']] }.to_h.merge(wanted)
+        plan = plan.merge('slices' => plan['slices'].select { |s| line?(s) })
+        out = share_out(plan, wanted)
+        return checked(out.merge('slices' => out['slices'] + open.map { |id| { 'out' => id } }))
+      end
       rest = rest_of(plan)[0]
       now = { plan['root'] => counterclockwise(plan['points'], plan['bulges']) }
       done = plan['slices'].each_with_index.map do |s, i|

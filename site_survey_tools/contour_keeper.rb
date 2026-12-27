@@ -79,6 +79,7 @@ module SiteSurveyTools
       # Ground first: it may move or change, and its contours with it.
       apply(model, 'Follow Property Line', grounds.map { |g| Follow.job_for(g) }.compact + twins(groups))
       check_bearings(model, groups)
+      check_lots(groups)
       check_labels(model)
       contours = model.entities.grep(Sketchup::Group).select { |g| read(g, 'owner_pid') } # rubocop:disable SketchupSuggestions/ModelEntities
       return if contours.empty?
@@ -92,6 +93,23 @@ module SiteSurveyTools
       lines = groups.select { |g| g.valid? && read(g, 'laid') } + groups.select { |g| g.valid? && Builder.subdivision_box(g) }.flat_map { |box| Builder.lots_in(box) }
       lines = lines.reject { |g| Builder.laid_right?(g) }
       apply(model, 'Bearings', lines.map { |g| -> { lay_again(g) } })
+    end
+
+    # A lot that was deleted by hand leaves a hole: then the window asks, once, who gets
+    # the land. Undo brings the lot back as well.
+    def check_lots(groups)
+      @asked ||= {}
+      groups.select { |g| g.valid? && Builder.subdivision_box(g) }.each do |box|
+        text = read(box, 'plan')
+        next unless text
+        there = Builder.lots_in(box).map { |l| Builder.lot_data(l)['index'] }
+        gone = there.empty? ? [] : Slices.numbers(JSON.parse(text)) - there
+        key = box.persistent_id
+        next @asked.delete(key) if gone.empty?
+        next if @asked[key] == gone
+        @asked[key] = gone
+        return Actions.ask_deleted(box, gone)
+      end
     end
 
     def lay_again(line)

@@ -135,33 +135,6 @@ module SiteSurveyTools
       end
     end
 
-    # Volume of a closed mesh that lies in the ground: below the surface and
-    # above the flat base.
-    def buried_volume(points, triangles, ground, ground_triangles, base, grid = nil)
-      grid ||= Grid.new(ground, ground_triangles)
-      total = 0.0
-      triangles.each do |t|
-        face = t.map { |i| points[i] }
-        area = plan_area(*face)
-        next if area.abs < 1e-12 # upright
-        f = plane(*face)
-        ccw = area > 0 ? face : face.reverse
-        sum = 0.0
-        grid.near(box(face)).each do |gi|
-          surface = ground_triangles[gi].map { |i| ground[i] }
-          shared = overlap(ccw, surface)
-          next if shared.size < 3
-          g = plane(*surface)
-          # Integral of min(face, ground), held above the base.
-          sum += integrate(shared) { |p| height(g, p) - base }
-          sum -= positive_part(shared) { |p| height(g, p) - height(f, p) }
-          sum += positive_part(shared) { |p| base - height(f, p) }
-        end
-        total += area > 0 ? sum : -sum
-      end
-      total
-    end
-
     # Earth moved to turn one surface into another: [cut, fill].
     def between(old_points, old_triangles, new_points, new_triangles)
       grid = Grid.new(old_points, old_triangles)

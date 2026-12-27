@@ -1177,6 +1177,7 @@ module SiteSurveyTools
       home = box ? box.entities : sub['entities']
       used = lots.keys.map { |id| names[id] || (have[id] && have[id].valid? ? have[id].name : nil) }.compact
       lots.sort.each do |id, lot|
+        next if (names[:without] || []).include?(id) # deleted, and still to be asked about
         group = have[id]
         name = names[id] || (group ? group.name : free_name(used))
         used << name

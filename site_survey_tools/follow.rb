@@ -56,7 +56,7 @@ module SiteSurveyTools
         return nil unless box && box.valid? && Builder.subdivision_box(box)
         lots = Builder.lots_in(box)
         lot = link['index'] ? lots.find { |l| Builder.lot_data(l)['index'] == link['index'] } : lots.first
-        return nil unless lot
+        return left_out(link, lots.first) unless lot
         plan = Builder.subdivision_of(lot)['plan']
         keep = plan['options']['ground'] == false
         plan = nil if link['index']
@@ -66,6 +66,16 @@ module SiteSurveyTools
       line = model.find_entity_by_persistent_id(link['pid'])
       return nil unless line && line.valid? && Looks.line?(line) && line.get_attribute(Builder::DICT, 'closed')
       { 'place' => Builder.world_of(line), 'shape' => line.get_attribute(Builder::DICT, 'boundary'), 'name' => line.name }
+    end
+
+    # Ground of a lot that was left out, for a road or a park: it stays with the others.
+    def left_out(link, other)
+      plan = other && Builder.subdivision_of(other)['plan']
+      return nil unless plan && Slices.outs(plan).include?(link['index'])
+      land = Slices.left_out(plan, link['index'])
+      return nil unless land
+      shape = JSON.generate({ 'points' => land['points'].map { |p| [p[0] * Builder::M, p[1] * Builder::M, plan['z']] }, 'bulges' => land['bulges'] })
+      { 'place' => Builder.world_of(other), 'shape' => shape, 'name' => 'land without a lot', 'keep' => plan['options']['ground'] == false }
     end
 
     # Lots of version 2 counted from 0, those of version 3 from 1.
@@ -158,12 +168,12 @@ module SiteSurveyTools
       all = all.select { |_, l| l['index'] } unless plan['options']['ground']
       taken = all.map { |_, l| l['index'] }
       all.group_by { |g, l| l['family'] || g.persistent_id }.each do |family, members|
-        share_family(lots, family, members, taken)
+        share_family(lots, family, members, taken, Slices.outs(plan))
       end
     end
 
-    def share_family(lots, family, members, taken)
-      here, spare = members.partition { |_, l| lots[l['index']] }
+    def share_family(lots, family, members, taken, outs = [])
+      here, spare = members.partition { |_, l| lots[l['index']] || outs.include?(l['index']) }
       here.group_by { |_, l| l['index'] }.each_value { |same| spare += same.drop(1) }
       here = here.uniq { |_, l| l['index'] }
       whole = members.any? { |_, l| l['whole'] || !l['index'] }

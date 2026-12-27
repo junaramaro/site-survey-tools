@@ -24,6 +24,9 @@
   pre { padding: 10px 12px; overflow-x: auto; border-radius: 6px; background: #e8ede7; }
   kbd { display: inline-block; min-width: 24px; padding: 1px 7px; border: 1px solid #bcc6bd; border-bottom-width: 2px; border-radius: 4px; background: #fff; text-align: center; }
   svg { display: block; width: 100%; height: auto; margin: 10px 0; border: 1px solid #dde2dc; border-radius: 6px; }
+  .tools { display: inline-block; max-width: 100%; padding: 6px 8px 2px; border: 1px solid #c4cbc4; background: #f0f0f0; }
+  .tools img { margin: 0 4px 4px; vertical-align: middle; } .tools i { display: inline-block; height: 26px; margin: 0 5px 4px; border-left: 1px solid #aaa; vertical-align: middle; }
+  .buttons td { vertical-align: middle; } .buttons td:first-child { width: 50px; } .buttons td:nth-child(2) { width: 34%; } .buttons img { display: block; }
   .tip, .warn { padding: 9px 12px; border-radius: 6px; background: #e3f0e6; } .warn { background: #fdeccb; }
   dt { margin-top: 14px; font-weight: 600; } dd { margin: 2px 0 0; }
   #none { display: none; padding-top: 20px; }
@@ -35,20 +38,48 @@
 <main><section id="start"><h2>Start here</h2><p>Site Survey Tools draws property lines, divides lots, makes ground with cuts and volumes, and labels real coordinates.</p>
 <ol>
 <li><b>Save your model</b>, or work on a copy.</li>
-<li>Open <b>Extensions &gt; Site Survey Tools</b>, or press a button on its toolbar.</li>
+<li>Look for the <a href="#toolbar">toolbar</a>. Everything on it is also under <b>Extensions &gt; Site Survey Tools</b>.</li>
 <li>If your site has real coordinates, tell the model where one point is. See <a href="#coordinates">Set your coordinates</a>. Your first import does it for you.</li>
 <li>Draw the <a href="#property">property line</a>, then <a href="#subdivide">divide it</a> or make <a href="#ground">ground</a>.</li>
 </ol>
 <table><tr><th>I want to</th><th>Go to</th></tr>
 <tr><td>Draw a lot by clicking</td><td><b>Draw Lot</b></td></tr>
 <tr><td>Draw a lot from bearings and distances</td><td><b>Property Line &gt; From table</b></td></tr>
+<tr><td><a href="#connect">Connect two property lines</a></td><td><b>Draw Lot</b>, then click the orange dots</td></tr>
+<tr><td><a href="#missing">Find a missing bearing or length</a></td><td><b>Property Line &gt; From table</b>, then <b>Find missing</b></td></tr>
 <tr><td>Divide a parcel into lots</td><td><b>Slice Lots</b> or <b>Divide into Equal Lots</b></td></tr>
+<tr><td>Move a line or a corner</td><td><b>Edit Lines</b></td></tr>
+<tr><td><a href="#remove">Remove one lot</a></td><td><b>Subdivide Lot</b>, then <b>Remove</b> beside the lot</td></tr>
+<tr><td>Move or change a text</td><td><b>Edit Texts</b></td></tr>
 <tr><td>Make ground from survey points</td><td><b>Toposolid &gt; Import</b></td></tr>
 <tr><td>Work out digging and backfill</td><td><b>Toposolid &gt; Cut</b></td></tr>
 <tr><td>Show northing and easting</td><td><b>Coordinates &gt; Labels</b></td></tr>
 <tr><td>Change colours or text size</td><td><b>Style</b></td></tr></table>
 <p class="tip">Most things are also on the <b>right-click menu</b>: select a line, a lot or ground, right-click, and choose <b>Site Survey Tools</b>.</p>
-<p>The window shows only what fits what you selected. If a button is missing there, select the line, lots or ground first. A button on the toolbar is grey only when the model shows nothing it can work on, such as no ground yet. It looks pressed while its tool runs.</p></section><section id="first"><h2>First steps</h2><p>Every button on the toolbar starts a tool. A dark box in the corner of the drawing tells you the next step. You do not have to select anything first: the tool asks you to click it.</p>
+<h3 id="toolbar">The toolbar</h3>
+<div class="tools"><img src="icons/draw.svg" alt="" width="26" height="26"><img src="icons/slice.svg" alt="" width="26" height="26"><img src="icons/divide.svg" alt="" width="26" height="26"><img src="icons/lines.svg" alt="" width="26" height="26"><img src="icons/text.svg" alt="" width="26" height="26"><i></i><img src="icons/ground.svg" alt="" width="26" height="26"><img src="icons/points.svg" alt="" width="26" height="26"><img src="icons/cut.svg" alt="" width="26" height="26"><i></i><img src="icons/label.svg" alt="" width="26" height="26"><img src="icons/inspect.svg" alt="" width="26" height="26"><i></i><img src="icons/property.svg" alt="" width="26" height="26"><img src="icons/subdivide.svg" alt="" width="26" height="26"><img src="icons/topo.svg" alt="" width="26" height="26"><img src="icons/coordinates.svg" alt="" width="26" height="26"></div>
+<p>Can't see it? Turn on <b>Site Survey Tools</b> under <i>View &gt; Toolbars</i> (on a Mac: <i>View &gt; Tool Palettes</i>).</p>
+<p>The last four buttons <strong>open the panel</strong>, each at its own page:</p>
+<table class="buttons">
+<tr><td><img src="icons/property.svg" alt="" width="28" height="28"></td><td><b>Property Line</b></td><td>Bearings and lengths in a table, CSV and DXF files, edges</td></tr>
+<tr><td><img src="icons/subdivide.svg" alt="" width="28" height="28"></td><td><b>Subdivide Lot</b></td><td>The list of lots: names, areas, remove a lot</td></tr>
+<tr><td><img src="icons/topo.svg" alt="" width="28" height="28"></td><td><b>Toposolid</b></td><td>Make, shape and cut the ground</td></tr>
+<tr><td><img src="icons/coordinates.svg" alt="" width="28" height="28"></td><td><b>Coordinates</b></td><td>Set the coordinates, labels, scales and north</td></tr>
+</table>
+<p>The others work straight in the drawing:</p>
+<table class="buttons">
+<tr><td><img src="icons/draw.svg" alt="" width="28" height="28"></td><td><b>Draw Lot</b></td><td>Click the corners of a lot, or connect two lines</td></tr>
+<tr><td><img src="icons/slice.svg" alt="" width="28" height="28"></td><td><b>Slice Lots</b></td><td>Cut a lot in two with a line</td></tr>
+<tr><td><img src="icons/divide.svg" alt="" width="28" height="28"></td><td><b>Divide into Equal Lots</b></td><td>Point at the road side and type how many</td></tr>
+<tr><td><img src="icons/lines.svg" alt="" width="28" height="28"></td><td><b>Edit Lines</b></td><td>Drag any line or corner</td></tr>
+<tr><td><img src="icons/text.svg" alt="" width="28" height="28"></td><td><b>Edit Texts</b></td><td>Drag a bearing, name or number. Double-click to change it</td></tr>
+<tr><td><img src="icons/ground.svg" alt="" width="28" height="28"></td><td><b>Draw Ground</b></td><td>Click the outline of the ground</td></tr>
+<tr><td><img src="icons/points.svg" alt="" width="28" height="28"></td><td><b>Edit Points</b></td><td>Raise, lower, add or delete points of the ground</td></tr>
+<tr><td><img src="icons/cut.svg" alt="" width="28" height="28"></td><td><b>Cut and Backfill</b></td><td>Cut the ground with footings, and see the volumes</td></tr>
+<tr><td><img src="icons/label.svg" alt="" width="28" height="28"></td><td><b>Place Labels</b></td><td>Click a point, then where its northing and easting go</td></tr>
+<tr><td><img src="icons/inspect.svg" alt="" width="28" height="28"></td><td><b>Inspect Coordinates</b></td><td>Read the coordinates under the mouse</td></tr>
+</table>
+<p>The panel shows only what fits what you selected. If a button is missing there, select the line, lots or ground first. A button on the toolbar is grey only when the model shows nothing it can work on, such as no ground yet. It looks pressed while its tool runs.</p></section><section id="first"><h2>First steps</h2><p>Every button on the toolbar starts a tool. A dark box in the corner of the drawing tells you the next step. You do not have to select anything first: the tool asks you to click it.</p>
 <h3>Your first lot, in five steps</h3>
 <ol><li>Press <b>Draw Lot</b> and click the first corner.</li>
 <li>Move the mouse, type <code>40</code> and press <kbd>Enter</kbd>. That side is now 40 m long. For an exact bearing type <code>40; N 45 E</code>.</li>
@@ -75,11 +106,39 @@
 <tr><td>Type Properties</td><td><b>Style</b>: Save style changes everything that uses it</td></tr>
 <tr><td>View scale</td><td><b>Drawing scale of this model</b>, under Style</td></tr></table>
 <p>The hints can be turned off: <b>Extensions &gt; Site Survey Tools &gt; Show Hints in the Drawing</b>.</p></section><section id="property"><h2>Property lines</h2><h3>Draw it</h3>
-<p>Press <b>Draw Lot</b> and click the corners, or type each length and bearing, like <code>40; N 45 E</code>. Click the first corner again to close it. Right-click for arcs and rectangles.</p>
+<p>Press <b>Draw Lot</b> and click the corners, or type each length and bearing, like <code>40; N 45 E</code>. Click the first corner again to close it.</p>
+<table><tr><th>Key</th><th>What it does</th></tr>
+<tr><td><kbd>Tab</kbd></td><td>Straight side or curve. For a curve, click its end, and then how far it bends.</td></tr>
+<tr><td><kbd>Enter</kbd></td><td>Stop here and leave the line open</td></tr>
+<tr><td><kbd>Enter</kbd> again</td><td>Close it with a straight side</td></tr>
+<tr><td><kbd>Backspace</kbd></td><td>Take back the last corner</td></tr>
+<tr><td><kbd>Esc</kbd></td><td>Start over. Lines that were there stay as they are.</td></tr></table>
+<h3 id="connect">Go on from an open line, or connect two</h3>
+<p>While <b>Draw Lot</b> runs, open lines have an orange dot at each end.</p>
+<ol><li>Click a dot to go on from that line.</li>
+<li>Click the dot of the other line. The two become one, with the name and style of the first.</li>
+<li>Click the last dot to close the lot.</li></ol>
+<p>You can also click corners in between, or press <kbd>Tab</kbd> for a curve. This is for lines in their right place. If you only have numbers from a survey, use <b>Find missing</b>.</p>
 <p><i>To change a property line</i>, select it. Its sides appear in the table under <b>From table</b>: type over a bearing or a length and press <b>Update property line</b>. The side you type gets exactly that size, and the sides next to it follow, so the lot stays closed. The message tells which ones. Take a row away and its neighbours join; or choose <b>Leave it open instead</b>.</p>
 <p><i>To move its lines</i>, right-click and choose <b>Edit Lines</b>. Drag a side, drag a corner, or drag the dot in the middle of a side to make a new corner. Click one and type how far it moves, or press Delete. When you turn a line with Rotate, its bearings follow.</p>
 <p><i>A button is grey?</i> It cannot do anything yet. The reason is written beside it, or shows when you point at it.</p>
 <p><i>A side is missing?</i> The property line still works, with its bearings and distances, but it has no area. Close it when you need to: right-click it and choose <b>Close the Lot</b>, then a straight side, a curve (click how far it bends, or type its radius), or draw the missing sides yourself. Slice and Divide offer this too. In a table, <b>Check closure</b> gives the bearing and length of the side that is missing, and <b>Add this side</b> puts it in. A large gap can also be a typing mistake, so compare it with your survey first.</p>
+<h3 id="missing">Find a missing bearing or length</h3>
+<p>All sides of a closed lot lead back to corner 1. So when no more than two values are missing, they can be worked out.</p>
+<ol><li>Open <b>Property Line &gt; From table</b> and type the sides in their order.</li>
+<li>Leave a box empty, or type <code>?</code>, where the bearing or length is missing.</li>
+<li>Press <b>Find missing</b>. What was found turns green.</li>
+<li>Press <b>Create property line</b>.</li></ol>
+<ul><li>It can be two lengths, two bearings, one of each, or one whole side.</li>
+<li>Sometimes two shapes fit. Both are drawn: click the one that looks like your survey.</li>
+<li><i>Take care:</i> the lot then closes perfectly, even if another side has a mistake. So compare the result with your survey.</li></ul>
+<h3>Join two incomplete property lines</h3>
+<p>The quick way is <b>Draw Lot</b>, as above. Or select both, right-click and choose <b>Join Lines</b>. Hold <kbd>Ctrl</kbd> to select the second one.</p>
+<ul><li><i>Their ends meet:</i> they become one line at once.</li>
+<li><i>They are in the right place, with gaps:</i> choose <b>Join as drawn</b>. Straight sides fill the gaps.</li>
+<li><i>Their place is not known:</i> choose <b>Find the missing sides</b>. The table then has all sides, with <code>?</code> for the two between the lines. Type the bearings or lengths that you know until two are left, press <b>Find missing</b>, and then <b>Join lines</b>. The first line stays, and the second one moves to where it fits.</li>
+<li><i>The bearings of the second line run the other way?</i> Press <b>Turn the second line round</b>.</li></ul>
+<p>The lot keeps the name and style of the line that was made first. One Undo gives both lines back.</p>
 <h3>From bearings and distances</h3>
 <ol><li>Open <b>Property Line &gt; From table</b>.</li>
 <li>Type one row for each side. Press <b>Add a side</b> for more rows.</li>
@@ -111,7 +170,7 @@ Curve,S 36 30 00 E,14.142,10,R,Chord</pre>
 <li>Click two points of the line. It can go in any direction.</li>
 <li>To cut only one lot, turn off <b>Cut every lot the line crosses</b>.</li></ol>
 <h3>Equal lots, or lots of one area</h3>
-<p>Press <b>Divide into Equal Lots</b>, point at the side along the road, type how many, and click. Type another number to change it. The window has the same, with more choices:</p>
+<p>Press <b>Divide into Equal Lots</b>, point at the side along the road, type how many, and click. Type another number to change it. The panel has the same, with more choices:</p>
 <ol><li>Open <b>Divide automatically</b> and choose <b>Equal lots</b> or <b>Lots of a set area</b>.</li>
 <li>Give the direction: type it, or use <b>Follow a line</b> or <b>Click 2 points</b>.</li>
 <li>Press <b>Preview in model</b>, then <b>Divide</b>.</li></ol>
@@ -120,8 +179,18 @@ Curve,S 36 30 00 E,14.142,10,R,Chord</pre>
 <h3>Change it later</h3>
 <ul><li><b>Move a line:</b> right-click, <b>Edit Lines</b>, then drag any line: between the lots, one of its ends, or a side or corner around them. The dividing lines grow or shrink with the outline.</li>
 <li><b>Take a line out:</b> click it and press <b>Remove this line</b>.</li>
+<li><i>Take one lot out:</i> see below.</li>
 <li><b>Rename a lot:</b> type in the list.</li>
 <li><b>Undo it all:</b> <b>Remove subdivision</b> brings the original property line back.</li></ul>
+<h3 id="remove">Remove one lot</h3>
+<ol><li>Open <b>Subdivide Lot</b> and press <b>Remove</b> beside the lot. Or right-click the lots, choose <b>Remove a Lot</b> and click it.</li>
+<li>Choose who gets its land. The drawing shows the new shape and area in green.</li>
+<li>Press <b>Remove lot</b>, or Enter.</li></ol>
+<table><tr><th>Choice</th><th>What happens</th></tr>
+<tr><td>A neighbour gets all of it</td><td>That lot grows, and keeps its name and number.</td></tr>
+<tr><td>Two neighbours share it</td><td>Each gets half of the area. Only for a lot that lies between two others.</td></tr>
+<tr><td>No lot</td><td>For a road, a park or open space. <b>Put it back</b> in the list makes it a lot again.</td></tr></table>
+<p>The other lots keep their names, numbers and areas. If you delete a lot with the Delete key, the same question comes up, so that no hole is left.</p>
 <p class="tip">Areas are exact, with true curves. SketchUp's Entity Info measures curves as short straight pieces, so it can show a little less or more.</p></section><section id="ground"><h2>Make ground</h2><h3>From survey points</h3>
 <ol><li>Open <b>Toposolid &gt; Import</b> and choose where the points come from: a file, or what is selected.</li>
 <li>For a CSV, check the <b>Column order</b> and <b>Units</b>.</li>
@@ -159,7 +228,7 @@ Curve,S 36 30 00 E,14.142,10,R,Chord</pre>
 <li>Read what is dug, what stays, and the backfill.</li></ol>
 <ul><li>No solid yet? <b>Draw a void</b> makes a simple pit.</li>
 <li><b>After backfilling</b> shows the finished ground, <b>With open holes</b> the excavation.</li>
-<li>If you change the ground or a solid, press <b>Update cuts</b>. The window tells you when it is needed.</li></ul>
+<li>If you change the ground or a solid, press <b>Update cuts</b>. The panel tells you when it is needed.</li></ul>
 <p class="warn">Backfill takes off only the solids in the list. The inside of a basement counts as backfill until you draw a solid in it and choose <b>Kept empty</b>. Solids that are left out are named under the total.</p>
 <p>If a solid is refused, it is not closed. <b>Solid Doctor</b> can show where.</p></section><section id="coordinates"><h2>Set your coordinates</h2><p>Keep the model near the SketchUp origin, and tell it where one point really is.</p>
 <ol><li>Open <b>Coordinates &gt; Set point</b> and press <b>Pick a point</b>.</li>
@@ -220,13 +289,13 @@ Curve,S 36 30 00 E,14.142,10,R,Chord</pre>
 <tr><td>Numbers, <kbd>Enter</kbd></td><td>An exact length, height or radius</td></tr><tr><td><kbd>Esc</kbd></td><td>Step back or stop</td></tr>
 <tr><td><kbd>Ctrl</kbd> <kbd>Z</kbd></td><td>Undo. Each command is one step</td></tr></table>
 <p>While drawing an outline you can type a length and bearing together, like <code>12.5; N 45 E</code>.</p></section><section id="problems"><h2>If something goes wrong</h2><dl>
-<dt>A new version changes nothing</dt><dd>Restart SketchUp. Then look at the version number at the top right of the window.</dd>
+<dt>A new version changes nothing</dt><dd>Restart SketchUp. Then look at the version number at the top right of the panel.</dd>
 <dt>The plugin does not load</dt><dd>It is not signed. In Extension Manager, press the gear and choose <b>Unrestricted</b>, then restart.</dd>
 <dt>Lines are all black</dt><dd>Press <b>Show line colours</b> under Style.</dd>
 <dt>The line type did not change</dt><dd>Other objects are on the same tag. Give the lines a tag of their own.</dd>
 <dt>Text is too big or too small</dt><dd>Check the drawing scale under Style, or choose Automatic.</dd>
 <dt>To install a newer version</dt><dd>Choose <b>Extensions &gt; Site Survey Tools &gt; Update from File...</b> and pick the <code>.rbz</code> file you downloaded. Then restart SketchUp: the new version works from then on. Your drawings, styles and settings stay.</dd>
-<dt>I installed a new version but nothing changed</dt><dd>Restart SketchUp. Close all its windows, not only one. Until then the window shows <i>restart</i> at the top right.</dd>
+<dt>I installed a new version but nothing changed</dt><dd>Restart SketchUp. Close all its windows, not only one. Until then the panel shows <i>restart</i> at the top right.</dd>
 <dt>A label shows old coordinates</dt><dd>Press <b>Update all</b> under Coordinates, Labels.</dd>
 <dt>Volumes look old</dt><dd>Press <b>Update cuts</b>.</dd>
 <dt>SketchUp does not respond</dt><dd>Large ground takes a while: wait. Next time choose a lighter Detail.</dd>

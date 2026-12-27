@@ -22,7 +22,7 @@ module SiteSurveyTools
     end
 
     NAMES = { 'draw_lot' => 'DrawLot', 'complete_lot' => 'CompleteLot', 'edit_line' => 'EditLine', 'edit_texts' => 'EditTexts', 'divide' => 'DivideLot', 'edit_points' => 'EditPoints', 'place_labels' => 'PlaceLabel', 'inspect' => 'InspectPoints',
-              'pick_solids' => 'Cut', 'draw_void' => 'Cut', 'choose' => 'Choose' }.freeze
+              'pick_solids' => 'Cut', 'draw_void' => 'Cut', 'choose' => 'Choose', 'remove_lot' => 'RemoveLot' }.freeze
 
     # Class name of the tool that runs in this model, for the buttons.
     def tool

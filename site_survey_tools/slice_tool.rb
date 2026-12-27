@@ -54,7 +54,8 @@ module SiteSurveyTools
         @text = work['sub'] && work['sub']['box'] && work['sub']['box'].get_attribute(Builder::DICT, 'plan')
         @entity ||= work['entity']
         @first = @drag = @trial = @hover = nil
-        @line = nil if @line && @line >= slices.size
+        @seen = Slices.visible(@plan, @lots)
+        @line = nil unless @seen.key?(@line)
         @outer = nil if @outer && @outer[1] >= @plan['points'].size
         parcel = @work['sub'] && Builder.parcel_line(@plan)
         # The outline of a lot that was divided again belongs to the other subdivision.
@@ -106,9 +107,22 @@ module SiteSurveyTools
 
       def changed
         Dialog.tool_changed('slicer', @mode)
-        Dialog.slicer_changed({ 'line' => !@line.nil?, 'lot' => @lot, 'all' => @all, 'outer' => @outer && @outer[0].to_s })
+        Dialog.slicer_changed({ 'line' => !@line.nil?, 'lot' => @lot, 'all' => @all, 'outer' => @outer && @outer[0].to_s, 'joins' => joins })
         status
         Sketchup.active_model.active_view.invalidate
+      end
+
+      # What taking the chosen line out would do, before it is done.
+      def joins
+        return nil unless @line && @plan['slices'].size <= Slices::TIDY
+        after = Slices.evaluate(Slices.remove(@plan, @line))[0]
+        kept = after.keys.select { |id| (after[id]['area'] - @lots[id]['area']).abs > 0.005 }
+        names = (@work['sub'] || {})['lots'] || {}
+        called = ->(id) { names[id] && names[id].valid? ? names[id].name : "Lot #{id}" }
+        gone = (@lots.keys - after.keys).map(&called).join(', ')
+        "Remove this line: #{gone} goes, and #{kept.map(&called).join(', ')} gets its land."
+      rescue ArgumentError => e
+        e.message
       end
 
       def status
@@ -161,7 +175,7 @@ module SiteSurveyTools
       end
 
       def lock_sides
-        lines = @plan['slices'].each_with_index.reject { |_, i| @drag && i == @line }.map { |s, _| [s['a'], s['b']] }
+        lines = @plan['slices'].each_with_index.reject { |s, i| !Slices.line?(s) || (@drag && i == @line) }.map { |s, _| [s['a'], s['b']] }
         lines + [@first && @first[:side]].compact
       end
 
@@ -284,7 +298,7 @@ module SiteSurveyTools
       end
 
       def save(plan, title)
-        if plan['slices'].empty? && @work['sub']
+        if Slices.whole?(plan) && @work['sub']
           # Without lines it is the undivided property line again.
           line = Actions.clear_subdivision(@work['sub'], title)[0]
           return @model.select_tool(nil) unless line # it was made from a face
@@ -303,7 +317,7 @@ module SiteSurveyTools
           tip = %w[a b].find { |k| Math.hypot(*screen(view, s[k]).zip([x, y]).map { |p, q| p - q }) < CLOSE }
           return { line: @line, end: tip } if tip
         end
-        best = @plan['slices'].each_with_index.map { |q, i| [TopoEdit.to_segment(x, y, screen(view, q['a']), screen(view, q['b'])), i] }.min_by(&:first)
+        best = @seen.map { |i, list| [list.map { |a, b| TopoEdit.to_segment(x, y, screen(view, a), screen(view, b)) }.min, i] }.min_by(&:first)
         return { line: best[1] } if best && best[0] < CLOSE
         rim = @rim && Outline.under(@plan['points'], @plan['bulges'], @plan['points'].each_index.to_a, x, y, CLOSE) { |q| screen(view, q) }
         return { outer: rim } if rim
@@ -497,14 +511,14 @@ module SiteSurveyTools
         Guide.draw(view)
         return unless ready?
         draw_rim(view) if @mode == 'change' && @rim
-        slices = (@trial || @plan)['slices']
-        slices.each_with_index do |s, i|
+        shown = @trial ? Slices.visible(@trial) : @seen
+        shown.each do |i, pieces|
           chosen = @mode == 'change' && i == @line
           over = @mode == 'change' && @hover && @hover[:line] == i
           view.line_width = (chosen || over) ? 5 : 3
           view.drawing_color = chosen ? 'blue' : over ? 'orange' : 'black'
-          view.draw(GL_LINES, [world(s['a']), world(s['b'])])
-          view.draw_points([world(s['a']), world(s['b'])], 10, 2, 'blue') if chosen
+          view.draw(GL_LINES, pieces.flatten(1).map { |p| world(p) })
+          view.draw_points((@trial || @plan)['slices'][i].values_at('a', 'b').map { |p| world(p) }, 10, 2, 'blue') if chosen
         end
         if @mode == 'slice'
           draw_aim(view)

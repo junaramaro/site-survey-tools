@@ -47,6 +47,14 @@
   #version.next { padding: 2px 7px; border-radius: 9px; background: #f3c65b; color: #33290a; }
   #why { flex: 1; align-self: center; font-size: 12px; line-height: 1.3; color: #68756d; }
   tr.new input { background: #fffbe9; }
+  td input.found { background: #dff3e4; border-color: #3c7a5a; }
+  button.act.wide { display: block; width: 100%; height: auto; margin: 6px 0; padding: 9px 12px; text-align: left; white-space: normal; }
+  button.act.wide.on { border-color: #2f4b3c; background: #dff3e4; font-weight: 600; }
+  .ask { margin: 14px 0 8px; font-size: 14px; font-weight: 600; }
+  .answers { overflow: hidden; margin: 6px -4px; }
+  button.answer { float: left; width: calc(50% - 8px); height: auto; margin: 4px; padding: 8px; text-align: left; white-space: pre-line; }
+  .answer svg { display: block; width: 130px; height: 100px; margin: 0 auto 6px; }
+  .answer polyline { fill: none; stroke: #2f4b3c; stroke-width: 1.6; } .answer polyline.new { stroke: #c81e1e; stroke-width: 2.4; }
   button.small { height: 26px; padding: 0 9px; }
   /* The commands of a tab, and other choices of one out of a few. */
   .seg { display: flex; margin-bottom: 4px; padding: 3px; background: #e6eae5; border-radius: 7px; }
@@ -170,6 +178,16 @@
       <button class="act" data-if="p_new" data-need="rows" onclick="clearRows()">Clear</button>
       <button class="act" data-if="p_edit" data-need="edits" onclick="putBack()">Put back</button>
     </div>
+    <div data-if="p_joining">
+      <p class="hint" id="joining_text"></p>
+      <div class="bar"><button class="act" title="For a second line whose bearings run against those of the first" onclick="turnSecond()">Turn the second line round</button>
+        <button class="act" onclick="endJoin()">Cancel</button></div>
+    </div>
+    <div data-if="p_answers">
+      <p class="status todo">More than one shape fits. Click the one that looks like your survey:</p>
+      <div class="answers" id="answers"></div>
+    </div>
+    <p class="hint" data-if="p_unknown">Leave a box empty, or type <b>?</b>, where a bearing or length is missing. Two missing values of a closed lot can be worked out.</p>
     <p class="hint" data-if="p_follow">The sides next to one you change follow it, so the lot stays closed.</p>
     <div data-if="p_removed">
       <p class="status todo" id="removed_text"></p>
@@ -197,6 +215,12 @@
     <div data-if="p_dxf"><label>Layer name contains</label><input id="p_layer" placeholder="all layers"></div>
   </div>
   <p class="status" data-if="p_lots">This is a subdivision. Names, labels and lines are under Subdivide.<button class="act small" onclick="showTab('subdivide')">Open</button></p>
+  <div data-if="p_join">
+    <p class="status todo" id="join_text"></p>
+    <div class="bar"><button class="act" id="join_drawn" onclick="run('join_drawn', {})"></button>
+      <button class="act" data-if="p_join_find" onclick="startJoin()">Find the missing sides</button></div>
+    <p class="hint" data-if="p_join_find"><b>Join as drawn:</b> both lines stay where they are, and straight sides fill the gaps. <b>Find the missing sides:</b> for lines that are not in their right place yet. Type the bearings or lengths you know, and the rest is worked out.</p>
+  </div>
   <div data-if="p_gap">
     <p class="status todo">A side is missing, so this line has no area and cannot be divided. It can stay open until you need that.</p>
     <label>Close it with</label>
@@ -239,17 +263,23 @@
 </section>
 
 <section id="subdivide">
+  <div data-if="s_removing">
+    <h3 class="ask" id="removing_text"></h3>
+    <div id="removing"></div>
+    <p class="status" id="removing_told" data-if="s_told"></p>
+  </div>
   <div data-if="s_slice">
     <div class="icons" id="slice_modes"></div>
     <p class="hint" id="slice_hint"></p>
     <label class="check" data-if="s_cutting"><input type="checkbox" id="s_all">Cut every lot the line crosses</label>
-    <div class="bar" data-if="s_line"><button class="act" onclick="run('remove_slice', {})">Remove this line</button></div>
+    <div data-if="s_line"><p class="hint" id="line_joins"></p><div class="bar"><button class="act" onclick="run('remove_slice', {})">Remove this line</button></div></div>
   </div>
   <div data-if="s_lots">
     <table>
-      <thead><tr><th>Lot name (click to change)</th><th style="width:32%">Area (sq.m)</th><th style="width:17%">Remainder</th></tr></thead>
+      <thead><tr><th>Lot name (click to change)</th><th style="width:26%">Area (sq.m)</th><th style="width:17%">Remainder</th><th style="width:18%"></th></tr></thead>
       <tbody id="lots"></tbody>
     </table>
+    <div id="outs"></div>
     <p class="hint" id="rest_hint"></p>
     <div data-if="s_ground">
       <label class="check"><input type="checkbox" id="s_ground">Slice the ground with the lots</label>
@@ -453,7 +483,7 @@
   <h4>Lots</h4>
   <div class="cards">
     <button onclick="start('draw')"><b>Draw a lot</b>Click its corners, or type sizes</button>
-    <button onclick="go('property', 'table')"><b>Type bearings from a survey</b>Fill in a table and check that it closes</button>
+    <button onclick="go('property', 'table')"><b>Type bearings from a survey</b>Fill in a table. Missing values can be found</button>
     <button data-need="any_lot" onclick="start('slice')"><b>Slice a lot</b>Cut it in two with a line</button>
     <button data-need="whole_lot" onclick="start('divide')"><b>Divide into equal lots</b>Point at the road side, type how many</button>
   </div>
@@ -718,6 +748,7 @@
     style: [['lines', 'Lines'], ['text', 'Texts'], ['contours', 'Contours']]
   };
   var tab = 'property';
+  var answers = [], joining = null; // see Find missing and Join Lines
   var cmds = { property: 'table', subdivide: 'slice', topo: 'create', settings: 'inspect', style: 'lines' };
   var picks = 0;         // survey points selected with the tool
   var dirty = {};       // tabs with values typed since the last result
@@ -783,14 +814,15 @@
     var source = val('t_source');
     var draw = t && c === 'draw', edit = t && c === 'edit' && (ctx.kind === 'toposolid' || shaping()), crease = edit && creasing();
     return {
-      p_table: p && c === 'table', no_curves: !hasCurves(), has_curves: hasCurves(),
-      p_file: p && c === 'file', p_nofile: !val('p_file'), p_units: p && c !== 'edges', p_dxf: c === 'file' && isDxf('p_file'),
+      p_table: p && c === 'table' && (!ctx.join || !!joining), no_curves: !hasCurves(), has_curves: hasCurves(),
+      p_file: p && c === 'file', p_nofile: !val('p_file'), p_units: p && c !== 'edges' && (!ctx.join || !!joining || c === 'file'), p_dxf: c === 'file' && isDxf('p_file'),
       p_open: p && c === 'edges' && canClose(),
-      p_new: !(c === 'table' && sides), p_edit: !!sides, p_unmet: !!unmet, p_follow: c === 'table' && !!sides && sides.closed && !removed(), p_removed: c === 'table' && !!removed(), p_fit: !!unmet && unmet.last, p_spread: !!unmet && unmet.spread, p_area: $('labels').checked && !(c === 'table' && sides), p_single: !!ctx.numbered && ctx.numbered.count === 1, p_far: c !== 'table' && !!ctx.sides && !!ctx.sides.rows, p_lots: hasLots(),
-      g_label: !!ctx.label && ((p && !ctx.label.lots) || (s && c === 'slice' && ctx.label.lots)), g_named: !!ctx.label && !ctx.label.lots && ctx.label.name !== null, p_number: !!ctx.numbered, p_gap: p && !!ctx.numbered && ctx.numbered.open, p_missing: p && c === 'table' && !!missing, p_ring: !!ctx.numbered && ctx.numbered.closed, p_renumbered: !!ctx.numbered && ctx.numbered.changed,
+      p_new: !(c === 'table' && (sides || joining)), p_edit: !!sides, p_unmet: !!unmet, p_follow: c === 'table' && !!sides && sides.closed && !removed(), p_removed: c === 'table' && !!removed(), p_fit: !!unmet && unmet.last, p_spread: !!unmet && unmet.spread, p_area: $('labels').checked && !(c === 'table' && (sides || joining || ctx.join)), p_single: !!ctx.numbered && ctx.numbered.count === 1, p_far: c !== 'table' && !!ctx.sides && !!ctx.sides.rows, p_lots: hasLots(),
+      g_label: !!ctx.label && !joining && ((p && !ctx.label.lots) || (s && c === 'slice' && ctx.label.lots && tool !== 'remove_lot')), g_named: !!ctx.label && !ctx.label.lots && ctx.label.name !== null, p_number: !!ctx.numbered && !joining, p_gap: p && !!ctx.numbered && ctx.numbered.open && !ctx.join && !joining, p_join: p && !!ctx.join && !joining, p_join_find: !!ctx.join && !ctx.join.meet && !!ctx.join.rows, p_joining: !!joining, p_answers: c === 'table' && answers.length > 1, p_unknown: c === 'table' && !joining && (!sides || !sides.closed || unknowns() > 0), p_missing: p && c === 'table' && !!missing, p_ring: !!ctx.numbered && ctx.numbered.closed, p_renumbered: !!ctx.numbered && ctx.numbered.changed,
       p_start: c === 'table' || (c === 'file' && !isDxf('p_file')), p_labels: $('labels').checked,
-      s_slice: s && c === 'slice' && (hasParcel() || tool === 'slicer'), s_cutting: tool === 'slicer' && toolMode === 'slice',
-      s_line: tool === 'slicer' && toolMode === 'change' && slicer.line, s_lots: s && c === 'slice' && hasLots(), s_ground: hasLots() && ctx.ground !== null && ctx.ground !== undefined,
+      s_removing: tool === 'remove_lot', s_told: !!removing && !!removing.key,
+      s_slice: s && c === 'slice' && tool !== 'remove_lot' && (hasParcel() || tool === 'slicer'), s_cutting: tool === 'slicer' && toolMode === 'slice',
+      s_line: tool === 'slicer' && toolMode === 'change' && slicer.line, s_lots: s && c === 'slice' && hasLots() && tool !== 'remove_lot', s_ground: hasLots() && ctx.ground !== null && ctx.ground !== undefined,
       s_auto: s && c === 'auto' && hasParcel(), s_area: mode === 'area', s_replaces: hasLots(),
       t_create: t && c === 'create', t_file: source === 'file', t_dxf: isDxf('t_file'), t_csv: !!val('t_file') && !isDxf('t_file'),
       t_selection: source === 'selection', t_points: source === 'points', t_clip: ctx.clip && source !== 'draw',
@@ -841,6 +873,8 @@
     if (c === 'property/table') {
       if (sides) return ['Editing ' + sides.name + ': ' + sides.count + (sides.count === 1 ? ' side' : ' sides') + (sides.closed ? ', ' + area(sides.area) : ', open'), true, ['Type a new one', function () { run('deselect', {}); }]];
       if (ctx.sides) return [ctx.sides.name + ' has ' + ctx.sides.count + ' sides, too many for this table. Edit its lines in the model.', false];
+      if (joining) return ['Joining ' + (joining.names[0] === joining.names[1] ? 'the two selected lines' : joining.names.join(' and ')), true];
+      if (ctx.join) return ['Two incomplete property lines are selected', true];
       if (ctx.numbered && ctx.numbered.count > 1) return [ctx.numbered.count + ' property lines are selected. Select one to edit its sides here.', false];
       return hasLots() ? null : ['Type the sides of a new lot. To edit one that is made, select it in the model.', false];
     }
@@ -874,6 +908,10 @@
       case 'property/table': case 'property/file': return boundaryButtons();
       case 'property/edges': return ctx.edges && !(ctx.outline && ctx.outline.problem) ? boundaryButtons() : [];
       case 'subdivide/slice':
+        if (tool === 'remove_lot') {
+          var ready = removing && removing.key ? '' : removing && removing.lot ? 'Choose who gets the land first' : 'Click the lot in the model first';
+          return [removing && removing.deleted ? ['Put the lot back', function () { run('put_lot_back', {}); }] : ['Cancel', finish], ['Remove lot', function () { run('remove_lot', {}); }, true, ready]];
+        }
         var end = hasLots() ? [['Remove subdivision', function () { run('remove_subdivision', {}); }]] : [];
         if (tool === 'slicer') return end.concat([['Done', finish, true]]);
         return hasParcel() ? end.concat([['Start slicing', function () { startSlicer('slice'); }, true]]) : [];
@@ -918,6 +956,11 @@
   }
   function boundaryButtons() {
     var c = cmds.property, why = c === 'table' ? tableGap() : c === 'file' && !val('p_file') ? 'Choose a file first' : '';
+    if (c === 'table' && ctx.join && !joining) return [];
+    var lacks = c === 'table' ? unknowns() : 0, find = lacks > 0 && completeRows() > 0 ? ['Find missing', findMissing, true, lacks > 2 ? lacks + ' values are missing. Type ' + (lacks - 2) + ' more' : ''] : null;
+    if (joining) return find ? [['Join lines', function () {}, false, 'Find what is missing first'], find] :
+      [['Join lines', function () { run('join_table', joinValues()); }, true, why]];
+    if (find) return [sides ? ['Update property line', function () {}, false, why] : ['Create property line', function () {}, false, why], find];
     if (c === 'table' && sides) {
       return [['Check closure', function () { updateLine(true); }, false, why],
               ['Update property line', function () { updateLine(false); }, true, why || (edited() ? '' : 'Change a bearing or a length first')]];
@@ -929,9 +972,9 @@
   function pickingText() {
     switch (tool) {
       case 'pick_direction': return [toolMode === 'points' ? 'Click two points in the model for the direction.' + LOCKS : 'Click a line in the model to follow its direction.', 'Cancel'];
-      case 'draw_lot': return ['Click the corners of the lot in the model, or type a length and bearing, like 40; N 45 E. Click the first corner again to close it.', 'Done'];
+      case 'draw_lot': return ['Click the corners of the lot in the model, or type a length and bearing, like 40; N 45 E. Click the first corner to close it. To go on from an open line or to connect two, click their orange dots. Tab: straight or curve. Enter: leave it open; Enter again: close it.', 'Done'];
       case 'divide': return ['Point at the side along the road, type how many lots, and click.', 'Done'];
-      case 'complete_lot': return ['Draw the missing side from the last corner. Click the first corner to close the lot, or press Enter for a straight last side. For a curve, click how far it bends or type its radius.', 'Cancel'];
+      case 'complete_lot': return ['Draw the missing side from the last corner: click the orange dot to close the lot, or anywhere for a new corner. Tab: straight or curve. For a curve, click how far it bends or type its radius. Enter: stop and leave it open.', 'Cancel'];
       case 'edit_texts': return ['Drag a text to move it. Click a bearing to put it on the other side of its line. Double-click a text to change it. Click a text and press Delete to put it back.', 'Done'];
       case 'edit_line': return ['Drag a side to move it, or click it and type how far. Drag a corner, or click it and type how far it moves, like 2.5,-1 (east, north). Drag the dot in the middle of a side to add a corner. Delete takes away what you clicked. Arrow keys lock the direction.', 'Done'];
       case 'choose': return ['Click the lot or ground in the model that you want to work on.', 'Cancel'];
@@ -1149,6 +1192,7 @@
   }
   function setContext(c) {
     ctx = c;
+    checkJoin();
     setSides(c.sides);
     showSpacing();
     showScales();
@@ -1161,10 +1205,11 @@
   // Called by SketchUp when one of our tools starts or ends.
   function setTool(t) {
     if (tool === 'sketch' && !t.name) clearMessage(); // it was about the drawing
-    var home = { edit_points: ['topo', 'edit'], slicer: ['subdivide', 'slice'], inspect: ['settings', 'inspect'],
+    var home = { edit_points: ['topo', 'edit'], slicer: ['subdivide', 'slice'], remove_lot: ['subdivide', 'slice'], inspect: ['settings', 'inspect'],
                  pick_solids: ['topo', 'cut'], draw_void: ['topo', 'cut'], edit_outline: ['topo', 'edit'], edit_line: ['property', 'table'], edit_texts: null,
                  slope: ['topo', 'edit'], support: ['topo', 'edit'],
                  sketch: ['topo', t.mode === 'new' ? 'draw' : 'edit'] }[t.name];
+    if (t.name !== 'remove_lot') removing = null;
     tool = t.name;
     toolMode = t.mode;
     if (tool === 'edit_points' || (tool === 'sketch' && toolMode !== 'new')) work = toolMode;
@@ -1214,7 +1259,7 @@
     if (c.keep !== undefined) {
       tr.setAttribute('data-keep', c.keep);
       tr.setAttribute('data-was', JSON.stringify(rowOf(tr)));
-    } else if (c.row !== undefined && sides) { // typed over, and put back in the table
+    } else if (c.row !== undefined && (sides || joining)) { // typed over, and put back in the table
       tr.setAttribute('data-keep', c.row);
       tr.setAttribute('data-was', c.was);
     }
@@ -1229,7 +1274,7 @@
     if (m) $('missing_text').textContent = 'One side is missing: ' + m.bearing + ', ' + m.distance + '. If you left one out in the middle, it has this same bearing and length. For a curve, add it and change Line to Curve.';
   }
   // It is out of date as soon as the table changes.
-  function forgetMissing() { if (missing || unmet) { unmet = null; setMissing(null); refresh(); } }
+  function forgetMissing() { if (missing || unmet || answers.length) { answers = []; unmet = null; setMissing(null); refresh(); } }
   ['input', 'change', 'click'].forEach(function (e) { $('courses').addEventListener(e, function (ev) { if (e !== 'click' || ev.target.tagName === 'BUTTON') forgetMissing(); }); });
   function addMissing() {
     all('#courses tr').forEach(function (tr) { // in place of an empty row
@@ -1279,7 +1324,8 @@
   }
   function fillRows(rows) {
     $('courses').innerHTML = '';
-    rows.forEach(function (c) { addRow(c.keep !== undefined && sides ? inUnits(sides.rows[c.keep], c.keep) : c); });
+    var known = sides ? sides.rows : joining ? joining.rows[joining.turn ? 1 : 0] : null;
+    rows.forEach(function (c) { addRow(c.keep !== undefined && known ? inUnits(known[c.keep], c.keep) : c); });
   }
   function setSides(s) {
     s = s && s.rows ? s : null;
@@ -1301,12 +1347,12 @@
   function putBack() { forgetMissing(); fillRows(sides.rows.map(inUnits)); refresh(); }
   function updateLine(check, how) {
     forgetMissing();
-    run('update_line', { pid: sides.pid, courses: courses(), units: val('p_units'), check: check, how: how });
+    run('update_line', { pid: sides.pid, courses: sent(), units: val('p_units'), check: check, how: how });
   }
   $('p_units').onchange = function () {
     var ratio = FACTORS[unitsWas] / FACTORS[val('p_units')];
     unitsWas = val('p_units');
-    if (!sides) return; // what is typed for a new line is meant in the new units
+    if (!sides && !joining) return; // what is typed for a new line is meant in the new units
     var rows = courses();
     rows.forEach(function (c) {
       ['distance', 'radius'].forEach(function (k) {
@@ -1315,6 +1361,126 @@
     });
     fillRows(rows);
   };
+  // ---- what is missing in the table, and two lines into one
+  // The buttons change while typing, or a click right after it would miss them.
+  var lackedBefore = '';
+  $('courses').addEventListener('input', function (ev) {
+    ev.target.classList.remove('found');
+    ev.target.title = '';
+    var now = unknowns() + '/' + completeRows();
+    if (now !== lackedBefore) { lackedBefore = now; refresh(); }
+  });
+  function lacking(text) { return !text.trim() || text.trim() === '?'; }
+  function emptyRow(c) { return c.keep === undefined && !c.bearing.trim() && !c.distance.trim(); }
+  function lacksOf(c) {
+    if (c.keep !== undefined) return 0;
+    return (c.type === 'curve' ? c.bearing.trim() === '?' : lacking(c.bearing)) + lacking(c.distance);
+  }
+  // How many values are missing. Empty rows count between others only, as in SketchUp.
+  function unknowns() {
+    var rows = courses(), full = rows.map(function (c, i) { return emptyRow(c) ? -1 : i; }).filter(function (i) { return i >= 0; });
+    if (!full.length) return 0;
+    return rows.slice(full[0], full[full.length - 1] + 1).reduce(function (sum, c) { return sum + lacksOf(c); }, 0);
+  }
+  function completeRows() { return courses().filter(function (c) { return c.type !== 'tie' && !emptyRow(c) && !lacksOf(c); }).length; }
+  // What was worked out counts with all its decimals, until it is typed over.
+  function sent() {
+    var trs = all('#courses tr');
+    return courses().map(function (c, i) {
+      ['bearing', 'distance'].forEach(function (k) {
+        var box = trs[i].querySelector('.c_' + k);
+        if (box.getAttribute('data-exact') && box.value === box.getAttribute('data-shown')) c[k] = box.getAttribute('data-exact');
+      });
+      return c;
+    });
+  }
+  function joinValues() { return { join: joining.pids, turn: joining.turn, courses: sent(), units: val('p_units') }; }
+  function findMissing() {
+    forgetMissing();
+    run('find_missing', joining ? joinValues() : { pid: sides ? sides.pid : null, courses: sent(), units: val('p_units') });
+  }
+  function setAnswers(list) {
+    answers = list;
+    $('answers').innerHTML = '';
+    if (list.length === 1) return useAnswer(list[0]);
+    list.forEach(function (a, i) {
+      var b = document.createElement('button');
+      b.className = 'act answer';
+      b.innerHTML = picture(a);
+      var told = document.createElement('span');
+      told.textContent = a.fill.map(function (f) { return 'Row ' + ((f.at === null ? all('#courses tr').length : f.at) + 1) + ': ' + [f.bearing, f.distance].filter(Boolean).join(', '); }).concat(area(a.area)).join('\n');
+      b.appendChild(told);
+      b.title = 'Use shape ' + (i + 1);
+      b.onclick = function () { answers = []; useAnswer(a); show('Filled in, marked green in the table. Worked out, not measured: a mistake in another side does not show, so compare it with your survey.', true); refresh(); };
+      $('answers').appendChild(b);
+    });
+  }
+  // The shape, north up, with what was found in red.
+  function picture(a) {
+    var pts = [].concat.apply([], a.sides.map(function (s) { return s.at; }));
+    var xs = pts.map(function (p) { return p[0]; }), ys = pts.map(function (p) { return p[1]; });
+    var x0 = Math.min.apply(null, xs), y1 = Math.max.apply(null, ys), size = Math.max(Math.max.apply(null, xs) - x0, y1 - Math.min.apply(null, ys)) || 1, k = 88 / size;
+    function line(s) {
+      return '<polyline class="' + (s.found ? 'new' : '') + '" points="' + s.at.map(function (p) { return (6 + (p[0] - x0) * k).toFixed(1) + ',' + (6 + (y1 - p[1]) * k).toFixed(1); }).join(' ') + '"/>';
+    }
+    return '<svg viewBox="0 0 100 ' + Math.max(40, 12 + (y1 - Math.min.apply(null, ys)) * k).toFixed(0) + '">' + a.sides.map(line).join('') + '</svg>';
+  }
+  function useAnswer(a) {
+    a.fill.forEach(function (f) {
+      if (f.at === null) addRow();
+      var trs = all('#courses tr'), tr = trs[f.at === null ? trs.length - 1 : f.at];
+      ['bearing', 'distance'].forEach(function (k) {
+        if (!f[k]) return;
+        var box = tr.querySelector('.c_' + k);
+        box.value = f[k];
+        box.classList.add('found');
+        box.setAttribute('data-shown', f[k]);
+        box.setAttribute('data-exact', f.exact[k]);
+        box.title = 'Worked out, not measured';
+      });
+    });
+  }
+  function startJoin() {
+    if (!ctx.join || !ctx.join.rows) return;
+    draft = courses();
+    joining = { pids: ctx.join.pids, names: ctx.join.names, rows: ctx.join.rows, first: ctx.join.first, turn: false };
+    cmds.property = 'table';
+    joinRows();
+  }
+  function joinRows() {
+    var rows = joining.rows[joining.turn ? 1 : 0], unknown = { bearing: '?', distance: '?' };
+    clearMessage();
+    forgetMissing();
+    $('courses').innerHTML = '';
+    rows.forEach(function (r, i) {
+      if (i === joining.first) addRow(unknown);
+      addRow(inUnits(r, i));
+    });
+    addRow(unknown);
+    $('joining_text').innerHTML = 'Row ' + (joining.first + 1) + ' and row ' + (rows.length + 2) + ' are the missing sides between the two lines. Type what you know over a <b>?</b>, and press <b>Find missing</b>: it works out the last two. The second line moves to where it fits.';
+    refresh();
+  }
+  function turnSecond() { joining.turn = !joining.turn; joinRows(); }
+  function endJoin() {
+    joining = null;
+    answers = [];
+    clearMessage();
+    draft ? fillRows(draft) : clearRows();
+    draft = null;
+    refresh();
+  }
+  // Something else is selected now.
+  var pairShown = '';
+  function checkJoin() {
+    var j = ctx.join;
+    if (!j) pairShown = '';
+    if (joining && !(j && j.pids.join() === joining.pids.join() && JSON.stringify(j.rows) === JSON.stringify(joining.rows))) endJoin();
+    if (!j) return;
+    if (!joining && j.pids.join() !== pairShown) clearMessage(); // it was about something else
+    pairShown = j.pids.join();
+    $('join_text').textContent = j.meet ? 'These two lines meet at an end, so they can become one line.' : 'These two lines do not meet. Two sides between them are missing.';
+    $('join_drawn').textContent = j.meet ? 'Join them' : 'Join as drawn';
+  }
   // Why the table cannot be used yet, or ''.
   function tableGap() {
     var rows = courses(), some = false, why = '';
@@ -1323,8 +1489,8 @@
       if (!c.bearing.trim() && !c.distance.trim()) return;
       if (c.type !== 'tie') some = true;
       if (why) return;
-      if (!c.bearing.trim() && c.type !== 'curve') why = 'Row ' + (i + 1) + ' has no bearing yet';
-      else if (!c.distance.trim()) why = 'Row ' + (i + 1) + ' has no length yet';
+      if (lacking(c.bearing) && (c.type !== 'curve' || c.bearing.trim() === '?')) why = 'Row ' + (i + 1) + ' has no bearing yet';
+      else if (lacking(c.distance)) why = 'Row ' + (i + 1) + ' has no length yet';
       else if (c.type === 'curve' && !c.radius.trim()) why = 'Row ' + (i + 1) + ' has no radius yet';
     });
     return why || (some ? '' : 'Type the bearing and length of each side first');
@@ -1334,7 +1500,7 @@
     return {
       source: c === 'table' ? 'table' : c === 'edges' ? 'selection' : isDxf('p_file') ? 'dxf' : 'csv',
       units: val('p_units'), file: val('p_file'), layer: val('p_layer'),
-      start_e: val('start_e'), start_n: val('start_n'), courses: courses(), name: val('p_name'),
+      start_e: val('start_e'), start_n: val('start_n'), courses: sent(), name: val('p_name'),
       text_height: val('text_height'), elevation: val('elevation'),
       labels: $('labels').checked, adjust: $('adjust').checked, close: $('p_close').checked, face: $('p_face').checked, area_as: val('p_area')
     };
@@ -1370,26 +1536,60 @@
       slicer.outer ? 'Drag the corner, or type how far it moves, like 2.5,-1 (east, north). Delete takes it away.' :
       slicer.line ? 'Drag the line to move it, or a blue end to turn it. Type a distance to move it exactly, or press Delete.' :
       'Drag any line: between the lots, or a side or corner around them. Click a lot to type its area.';
+    $('line_joins').textContent = slicer.joins || '';
     if (!hasLots()) return;
     $('s_labels').checked = ctx.labels;
     $('s_hide').checked = ctx.hide_original;
     $('s_face').checked = ctx.face;
     $('s_ground').checked = !!ctx.ground;
     // Rebuilt only when something changed, so that typing is not disturbed.
-    var key = JSON.stringify([ctx.id, ctx.lots, ctx.rest]);
+    var key = JSON.stringify([ctx.id, ctx.lots, ctx.rest, ctx.outs]);
     if ($('lots').getAttribute('data-key') !== key) {
       $('lots').setAttribute('data-key', key);
       $('lots').innerHTML = '';
       ctx.lots.forEach(function (l) { $('lots').appendChild(lotRow(l)); });
+      showOuts();
       $('rest_hint').textContent = ctx.rest.length ? 'Type an area: ' + (ctx.rest.length > 1 ? 'the ticked lots share what is left, in proportion to their size,' : 'the ticked lot takes what is left') + ' and the others keep their area. Dragging a line still changes the lots beside it.' :
         'Type an area to move the line that cut the lot last, or the line you clicked. To keep the other lots as they are, tick the lots that take the remainder.';
     }
     all('#lots tr').forEach(function (tr) { tr.classList.toggle('on', tool === 'slicer' && Number(tr.getAttribute('data-lot')) === slicer.lot); });
   }
+  // Land that was left out of the lots.
+  function showOuts() {
+    $('outs').innerHTML = '';
+    (ctx.outs || []).forEach(function (o) {
+      var p = document.createElement('p'), b = document.createElement('button');
+      p.className = 'status';
+      p.textContent = 'Lot ' + o.id + ' was left out: ' + area(o.area) + ' belongs to no lot. ';
+      b.className = 'act small';
+      b.textContent = 'Put it back';
+      b.onclick = function () { run('put_lot_back', { id: o.id }); };
+      p.appendChild(b);
+      $('outs').appendChild(p);
+    });
+  }
+  // Which lot goes, and who gets its land. Called by SketchUp.
+  var removing = null;
+  function setRemoving(r) {
+    if (!removing) clearMessage(); // it was about something else
+    removing = r;
+    $('removing').innerHTML = '';
+    $('removing_text').textContent = !r.lot ? 'Click the lot to remove in the model.' :
+      r.deleted ? 'A lot was deleted (' + r.lot + ', ' + area(r.area) + '). Who gets its land?' : 'Remove ' + r.lot + ' (' + area(r.area) + '). Who gets its land?';
+    r.choices.forEach(function (c) {
+      var b = document.createElement('button');
+      b.className = 'act wide' + (c.key === r.key ? ' on' : '');
+      b.textContent = c.label;
+      b.onclick = function () { run('remove_choice', { key: c.key }); };
+      $('removing').appendChild(b);
+      if (c.key === r.key) $('removing_told').textContent = 'Preview: ' + c.told + ' The other lots stay as they are.';
+    });
+    refresh();
+  }
   function lotRow(l) {
     var tr = document.createElement('tr');
     tr.setAttribute('data-lot', l.id);
-    tr.innerHTML = '<td><input class="n"></td><td><input class="z"></td><td style="text-align:center"><input type="checkbox" class="r" title="Takes what is left"></td>';
+    tr.innerHTML = '<td><input class="n"></td><td><input class="z"></td><td style="text-align:center"><input type="checkbox" class="r" title="Takes what is left"></td><td><button class="act small x" title="Take this lot out, and choose who gets its land">Remove</button></td>';
     var name = tr.querySelector('.n'), size = tr.querySelector('.z'), rest = tr.querySelector('.r');
     name.value = l.name;
     size.value = l.area.toFixed(2);
@@ -1399,6 +1599,8 @@
     rest.onchange = function () {
       run('set_rest', { ids: all('#lots tr').filter(function (t) { return t.querySelector('.r').checked; }).map(function (t) { return Number(t.getAttribute('data-lot')); }) });
     };
+    tr.querySelector('.x').style.visibility = ctx.lots.length < 2 ? 'hidden' : '';
+    tr.querySelector('.x').onclick = function () { run('ask_remove', { id: l.id }); };
     name.onchange = size.onchange = function () { run('set_lot', { id: l.id, name: name.value, area: size.disabled ? '' : size.value }); };
     return tr;
   }
@@ -2223,6 +2425,7 @@
         r.start ? $('start_e').setAttribute('data-file', '1') : $('start_e').removeAttribute('data-file');
       }
     }
+    if (r.answers) { setAnswers(r.answers); refresh(); }
     if (r.missing !== undefined) { setMissing(r.missing); refresh(); }
     if (r.placing) setPlacing(r.placing);
     if (r.cut !== undefined) cut = r.cut;
@@ -2236,7 +2439,7 @@
       if (unmet) $('unmet_text').textContent = 'You typed all sides, and they do not meet: the last one ends ' + unmet.gap + ' m from corner 1 (' + unmet.bearing + '). Check them, or choose how to close the lot:';
     }
     if (!r.ok) creating = false;
-    if (r.context) { ctx = r.context; setSides(ctx.sides); showSpacing(); showScales(); }
+    if (r.context) { ctx = r.context; checkJoin(); setSides(ctx.sides); showSpacing(); showScales(); }
     if (r.fixed_texts !== undefined) {
       fixedTexts = r.fixed_texts;
       $('s_fixed_text').textContent = 'Write the texts of ' + fixedTexts + (fixedTexts === 1 ? ' line or lot' : ' lines or lots') + ' in mm on paper. Now they are the same at every scale.';

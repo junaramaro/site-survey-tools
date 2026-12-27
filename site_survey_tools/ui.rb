@@ -6,8 +6,8 @@ require 'json'
 
 module SiteSurveyTools
   module Dialog
-    ALLOWED = %w[check_boundary create_boundary load_courses pick_corner reverse_corners reset_corners close_line draw_missing update_line edit_line edit_texts set_contours set_scales scales_page set_scene_scale deselect create_topo set_detail
-                 slice_start set_lot set_rest set_ground remove_slice slice_options set_labels
+    ALLOWED = %w[check_boundary create_boundary load_courses pick_corner reverse_corners reset_corners close_line draw_missing find_missing join_lines join_drawn join_table update_line edit_line edit_texts set_contours set_scales scales_page set_scene_scale deselect create_topo set_detail
+                 slice_start set_lot set_rest set_ground remove_slice ask_remove remove_choice remove_lot put_lot_back slice_options set_labels
                  check_auto create_auto pick_direction remove_subdivision finish_tool edit_topo reset_topo
                  tool_options apply_point add_point set_placing
                  get_coordinates pick_reference set_north pick_north north_scenes show_north set_reference save_origin reset_origin
@@ -56,6 +56,11 @@ module SiteSurveyTools
         @dialog.execute_script("setFonts(#{Looks.fonts.to_json})")
         @dialog.execute_script("showTab(#{@tab.to_json})")
         start_watching
+        asking = Tools::RemoveLot.active # it can be what opened the window
+        if asking
+          tool_changed('remove_lot')
+          removing_changed(asking.state)
+        end
       end
       @dialog.add_action_callback('browse') do |_, kind|
         filter = kind == 'csv' ? 'CSV Files|*.csv;*.txt||' : 'CSV or DXF Files|*.csv;*.txt;*.dxf||'
@@ -185,6 +190,17 @@ module SiteSurveyTools
       reply(result.merge('ok' => true))
     end
 
+    # The lot that is being removed, and who can get it.
+    def removing_changed(info)
+      @dialog.execute_script("setRemoving(#{JSON.generate(info)})") if open?
+    end
+
+    # What a tool did, in the window if it is open.
+    def told(result)
+      return reply(result.merge('ok' => true)) if open?
+      Guide.say(result['message'].to_s.tr("\n", ' '))
+    end
+
     # What is chosen with the slicing tool.
     def slicer_changed(info)
       return unless @dialog && @dialog.visible?
@@ -236,7 +252,7 @@ module SiteSurveyTools
       path = File.join(PATH, 'icons', "#{icon}.#{pdf ? 'pdf' : 'svg'}")
       cmd.small_icon = path
       cmd.large_icon = path
-      cmd.tooltip = title
+      cmd.tooltip = tab ? "Open the Panel: #{title}" : title
       cmd.status_bar_text = tip
       cmd
     end

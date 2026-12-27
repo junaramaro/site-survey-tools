@@ -192,6 +192,7 @@ module SiteSurveyTools
     def lots_menu(menu)
       item(menu, 'Slice') { slice('slice') }
       item(menu, 'Edit Lines') { slice('change') }
+      item(menu, 'Remove a Lot') { run('ask_remove') }
       item(menu, 'Edit Texts') { edit_texts }
       label_menu(menu)
       menu.add_separator
@@ -203,6 +204,7 @@ module SiteSurveyTools
       state = Actions.numbered_state || {}
       # Only what can be done: an open line has nothing to divide yet.
       if state['open']
+        item(menu, 'Join Lines') { run('join_lines') } if Actions.open_pair
         sub = menu.add_submenu('Close the Lot')
         item(sub, 'With a Straight Side') { run('close_line') }
         item(sub, 'With a Curve') { run('draw_missing', 'shape' => 'arc') }
@@ -217,6 +219,7 @@ module SiteSurveyTools
       item(menu, 'Pick Corner 1') { run('pick_corner') } if state['closed']
       item(menu, 'Edit Lines') { run('edit_line') }
       item(menu, 'Edit Texts') { edit_texts }
+      item(menu, 'Find Missing Bearings and Lengths...') { Dialog.show('property/table') } if state['open']
       item(menu, 'Edit Bearings and Lengths...') { Dialog.show('property/table') }
       item(menu, 'Reverse Direction') { run('reverse_corners') }
       item(menu, 'Options...') { Dialog.show('property') }
@@ -307,7 +310,7 @@ module SiteSurveyTools
     # the model has nothing to use it on; otherwise it asks you to click that.
     def commands
       [
-        ['Draw Lot', 'draw', 'Click the corners of a lot, or type lengths and bearings', 'draw', -> { run('draw_lot') }],
+        ['Draw Lot', 'draw', 'Click the corners of a lot, go on from an open line, or connect two lines', 'draw', -> { run('draw_lot') }],
         ['Slice Lots', 'slice', 'Cut a lot in two with a line', 'slice', -> { slice('slice') }],
         ['Divide into Equal Lots', 'divide', 'Point at the road side, type how many lots, click', 'divide', -> { divide }],
         ['Edit Lines', 'lines', 'Drag any line or corner: of a property line, around lots or between them', 'lines', -> { edit_lines }],

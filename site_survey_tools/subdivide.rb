@@ -109,20 +109,6 @@ module SiteSurveyTools
       [a, b, SurveyMath.distance(a, b)]
     end
 
-    # The division line that passes through a point (such as the mouse):
-    # { 'cut' => its two ends, 'area' => total area of the lots before it },
-    # or nil where no single line can go.
-    def line_at(points, bulges, options, point)
-      if options['method'] == 'fan'
-        fan_line_at(points, bulges, options, point)
-      else
-        shape, _, height = parallel_frame(points, bulges, options)
-        cut = height.call(point)
-        ends = cut_points(shape, height, cut)
-        ends.size == 2 ? { 'cut' => ends, 'area' => area(clip(shape, height, cut, 1)) } : nil
-      end
-    end
-
     # --- shapes ----------------------------------------------------------------
 
     # Returns [shape, arcs, corner_indices]. The shape is counter-clockwise.
@@ -350,35 +336,6 @@ module SiteSurveyTools
       shape, arcs, corners = build_shape(flipped, bulges.map { |b| b * mirror })
 
       [mirror, shape, arcs, shape.rotate(corners[corner - 1])]
-    end
-
-    def fan_line_at(points, bulges, options, point)
-      mirror, shape, _, ring = fan_frame(points, bulges, options)
-      pivot = ring.first[0]
-      dx = point[0] * mirror - pivot[0]
-      dy = point[1] - pivot[1]
-      swept = 0.0
-      best = nil
-      ring.drop(1).map(&:first).each_cons(2) do |a, b|
-        ax = a[0] - pivot[0]
-        ay = a[1] - pivot[1]
-        bx = b[0] - pivot[0]
-        by = b[1] - pivot[1]
-        ca = dx * ay - dy * ax
-        cb = dx * by - dy * bx
-        if ca <= 0 && cb > 0 # the line leaves the parcel through this side
-          t = ca / (ca - cb)
-          qx = ax + (bx - ax) * t
-          qy = ay + (by - ay) * t
-          far = Math.hypot(qx, qy)
-          if qx * dx + qy * dy > 0 && (best.nil? || far < best[0])
-            best = [far, [pivot[0] + qx, pivot[1] + qy], swept + (ax * qy - qx * ay) / 2.0]
-          end
-        end
-        swept += (ax * by - bx * ay) / 2.0
-      end
-      return nil unless best && sees?(shape, pivot, best[1])
-      { 'cut' => [pivot, best[1]].map { |x, y| [x * mirror, y] }, 'area' => best[2] }
     end
 
     def fan(points, bulges, options)
