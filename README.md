@@ -76,7 +76,7 @@ line and its sides are in the table: type over one and press **Update property l
 you type gets exactly that size, and the ones next to it follow, so the lot stays closed.
 Take a side away with × and only that side goes: the others stay where they are, and the line is
 open there. With **When I take a side away, join its neighbours** ticked, the lot stays closed.
-**Edit Lines** on the toolbar drags sides and corners in the model.
+**Edit lines**, on the toolbar and at the top of the page, drags sides and corners in the model.
 When a line is turned with Rotate, its bearings follow.
 
 <img src="docs/window-property-line.png" width="420" alt="Property Line tab with the sides of the selected line in the table"> <img src="docs/window-property-label.png" width="420" alt="Label, name and corner settings of the selected property line">
@@ -114,6 +114,8 @@ Press **Remove** beside the lot, choose who gets its land, and see the new areas
 
 An area is exact, with true curves. SketchUp's Entity Info measures the straight
 pieces it draws a curve with, so a lot with a curve shows slightly different there.
+To see it, right-click the line or lots and choose **Show Area in Entity Info**. The face it needs
+is made if there is none. **Face inside** puts faces in or takes them away.
 
 ## Drawing and shaping ground
 
@@ -139,8 +141,11 @@ side slopes and overcut are set per solid.
 
 ## Style
 
-Style has three pages: lines, texts and contours.
-Saving a style updates everything that uses it. Text can fit its side, have a height in
+Style has three pages: lines, texts and contours. To make a style of your own, select a line or
+lots, press **Duplicate**, change what you like and press **Save style**. Saving updates everything
+that uses the style. **Give to selected** puts a style on other lines, and **Change selected only**
+leaves the style as it is. The same list is on the Property Line and Subdivide
+pages, for a new line or for what is selected. Lots get the style of the line they are cut from. Text can fit its side, have a height in
 the model, or a height in millimetres on paper at the drawing scale of the model. One
 tick gives the name and area the same text as the bearings; without it they have their own font,
 size and colour. Both can be level or turned.
@@ -167,7 +172,7 @@ Under **Coordinates > Scales**, give a scene a scale of its own, or use
 
 ## Install
 
-1. Download `dist/site_survey_tools_4.10.0.rbz`. Older versions stay in the same folder.
+1. Download `dist/site_survey_tools_4.11.2.rbz`. Older versions stay in the same folder.
 2. In SketchUp, open **Extension Manager > Install Extension** and choose the file.
 3. Restart SketchUp and open **Extensions > Site Survey Tools**.
 
@@ -191,13 +196,15 @@ Your models are not affected. Later updates install normally.
 - Save your model first, or try it on a copy.
 - Check one result by hand before using areas or volumes for quantities, and have
   boundaries confirmed by a licensed surveyor.
-- Tested inside SketchUp 2020 on Windows with version 4.10.0: drawing, editing, connecting,
-  dividing, removing lots, contours, scales and a LayOut PDF. For SketchUp 2017 to 2027 the code
+- Tested inside SketchUp 2020 on Windows with version 4.11.2: drawing, editing, connecting,
+  dividing, removing lots, styles, faces, contours, scales and a LayOut PDF. For SketchUp 2017 to 2027 the code
   was tested on Ruby 2.2, 2.5, 3.2 and 3.4, but not inside those versions.
 - Plans with very many lots are slow: 150 lots took 7 to 9 seconds to make in our tests, and 12 to
   15 seconds to redraw at one scale.
 - In versions before 4.10.0 on Windows, the Delete key in Edit Lines and Edit Texts erases the whole
   selected line or all the lots. Use 4.10.0 or newer, or Backspace.
+- In versions before 4.11.0, new lots can get another style than the line they are cut from. Select
+  them and use **Give to selected** to put that right.
 - Edit a project in which a lot was removed only with 4.9.0 or newer.
 - On a slow computer, leave **Detail** on Automatic: it uses fewer ground points if needed.
 - Big ground takes a while and SketchUp does not respond meanwhile: about half a

@@ -140,6 +140,11 @@ module SiteSurveyTools
       offer(inside, found)
     end
 
+    # We open this one ourselves, so there is nothing to warn about.
+    def expected(group)
+      (@told ||= {})[kind_of(group)] = true
+    end
+
     def offer(group, found)
       title = found == 'ground' ? 'Edit Points' : 'Options'
       thing = found == 'ground' ? 'ground' : 'property line'
@@ -197,8 +202,10 @@ module SiteSurveyTools
       item(menu, 'Remove a Lot') { run('ask_remove') }
       item(menu, 'Edit Texts') { edit_texts }
       label_menu(menu)
+      face_items(menu)
       menu.add_separator
       item(menu, 'Remove Subdivision') { run('remove_subdivision') }
+      item(menu, 'Style...') { Dialog.show('style/lines') }
       item(menu, 'Areas and Options...') { Dialog.show('subdivide') }
     end
 
@@ -217,6 +224,7 @@ module SiteSurveyTools
         item(menu, 'Divide into Equal Lots') { divide }
       end
       label_menu(menu)
+      face_items(menu)
       menu.add_separator
       item(menu, 'Pick Corner 1') { run('pick_corner') } if state['closed']
       item(menu, 'Edit Lines') { run('edit_line') }
@@ -224,7 +232,15 @@ module SiteSurveyTools
       item(menu, 'Find Missing Bearings and Lengths...') { Dialog.show('property/table') } if state['open']
       item(menu, 'Edit Bearings and Lengths...') { Dialog.show('property/table') }
       item(menu, 'Reverse Direction') { run('reverse_corners') }
+      item(menu, 'Style...') { Dialog.show('style/lines') }
       item(menu, 'Options...') { Dialog.show('property') }
+    end
+
+    def face_items(menu)
+      now = (Actions.label_state || {})['face']
+      return if now.nil?
+      item(menu, 'Face Inside', now) { run('set_face', 'on' => !now) }
+      item(menu, 'Show Area in Entity Info') { run('check_area') } if Actions.one_to_read?
     end
 
     def label_menu(menu)

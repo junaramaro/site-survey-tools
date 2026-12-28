@@ -1199,6 +1199,7 @@ module SiteSurveyTools
       have = sub ? sub['lots'] : {}
       check_not_divided(box, have.reject { |id, g| lots[id] && same_outline?(g, lots[id], plan) }.values) if box && sub
       home = box ? box.entities : sub['entities']
+      first = have.empty? ? look_of_parcel(plan) : nil
       used = lots.keys.map { |id| names[id] || (have[id] && have[id].valid? ? have[id].name : nil) }.compact
       lots.sort.each do |id, lot|
         next if (names[:without] || []).include?(id) # deleted, and still to be asked about
@@ -1206,10 +1207,13 @@ module SiteSurveyTools
         name = names[id] || (group ? group.name : free_name(used))
         used << name
         unless group && group.name == name && same_outline?(group, lot, plan) && !names[:redraw]
-          # A new lot looks like the one it was cut from.
+          # A new lot looks like the one it was cut from, and the first ones like their
+          # property line. What is there keeps its own look.
           cut = group.nil? && slices.find { |s| s['new'] == id }
-          kin = cut && (have[cut['of']] || have.values.first)
-          group = draw_lot(group, lot, name, plan, home, sub && sub['local'], kin && Looks.of(kin))
+          kin = group.nil? && ((cut && have[cut['of']]) || have.values.first)
+          known = kin || group
+          set = names[:redraw] || (known && known.get_attribute(DICT, 'look') ? {} : plan['options'])
+          group = draw_lot(group, lot, name, plan, home, sub && sub['local'], kin ? Looks.of(kin) : (first unless group), set)
         end
         group.set_attribute(DICT, 'subdivision', JSON.generate({ 'id' => plan['id'], 'index' => id }))
       end
@@ -1232,14 +1236,26 @@ module SiteSurveyTools
       line if line && line.valid?
     end
 
-    def draw_lot(group, lot, name, plan, home, place, look = nil)
+    # The style of the property line that is divided, for its lots. What was chosen for
+    # the label of the line itself is not for them.
+    def look_of_parcel(plan)
+      line = parcel_line(plan)
+      return unless line && line.get_attribute(DICT, 'look')
+      look = Looks.of(line)
+      own = look['own'] || {}
+      look = look.merge('text' => true) if own['text'] == false
+      look.merge('caption' => '', 'lot_corners' => false, 'own' => own.reject { |k, _| %w[caption corners lot_corners text].include?(k) })
+    end
+
+    # set: options that all lots get now; the others stay as each lot has them.
+    def draw_lot(group, lot, name, plan, home, place, look = nil, set = plan['options'])
       fresh = group.nil?
       o = origin || [0.0, 0.0]
       group = property_line(
         { 'points' => lot['points'].map { |x, y| [x + o[0], y + o[1]] }, 'bulges' => lot['bulges'], 'closed' => true, 'tie' => [],
           'in_place' => true },
-        { 'name' => name, 'title' => name.upcase, 'labels' => plan['options']['labels'] != false, 'labels_inside' => true,
-          'elevation' => elevation_of(plan['z']), 'group' => group, 'look' => look, 'entities' => home }.merge(plan['options'].select { |k, _| %w[face caption corners bearings].include?(k) })
+        { 'name' => name, 'title' => name.upcase, 'labels_inside' => true,
+          'elevation' => elevation_of(plan['z']), 'group' => group, 'look' => look, 'entities' => home }.merge(set.select { |k, _| %w[labels face caption corners bearings].include?(k) })
       )
       group.transform!(place) if fresh && place
       group

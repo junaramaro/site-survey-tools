@@ -205,6 +205,11 @@ module SiteSurveyTools
       targets(part, 'all').select { |g| of(g)["#{part}_style"] == name }
     end
 
+    # How many lines, or contours, use each style.
+    def counts(part)
+      targets(part, 'all').each_with_object(Hash.new(0)) { |g, all| all[of(g)["#{part}_style"].to_s] += 1 }
+    end
+
     def style_name(name)
       name = name.to_s.strip
       raise ArgumentError, 'Enter a name for the style' if name.empty?

@@ -776,14 +776,30 @@ module SiteSurveyTools
 
     # Everything the panel behind the gear shows.
     def looks_get(_p = nil)
-      picked = Looks::PARTS.map { |part| [part, Looks.targets(part, 'selected').first] }.to_h
       { 'quiet' => true,
         'styles' => Looks::PARTS.map { |part| [part, Looks.styles(part)] }.to_h,
         'styles_used' => Looks::PARTS.map { |part| [part, Looks.in_use(part)] }.to_h,
-        'picked' => picked.map { |part, g| [part, g && Looks.of(g).select { |k, _| Looks.keys_of(part).include?(k) || k == "#{part}_style" }] }.to_h,
+        'styles_count' => Looks::PARTS.map { |part| [part, Looks.counts(part)] }.to_h,
+        'picked' => Looks::PARTS.map { |part| [part, picked_style(part)] }.to_h,
         'look_types' => Looks.types, 'look_tags' => Looks.tags, 'look_colors' => Looks.colors_shown?, 'text_fonts' => Labels.fonts?,
         'drawing_scale' => Looks.drawing_scale, 'scale_set' => Looks.scale_set?,
         'model_colors' => Looks.model_colors }
+    end
+
+    # What the selected lines or contours look like: how many use which style, the
+    # settings of the first, and what one has different from its style. nil without any.
+    def picked_style(part)
+      found = Looks.targets(part, 'selected')
+      return if found.empty?
+      looks = found.map { |g| Looks.of(g) }
+      names = looks.map { |l| l["#{part}_style"] }
+      known = Looks.styles(part)
+      name = known.key?(names[0]) ? names[0] : nil
+      own = looks.zip(names).flat_map do |look, n|
+        known.key?(n) ? known[n].reject { |k, v| k == 'caption' || k == 'lot_corners' || look[k].to_s == v.to_s }.keys : []
+      end
+      { 'count' => found.size, 'names' => names.map { |n| known.key?(n) ? n : nil }.uniq, 'name' => name, 'own' => own.uniq,
+        'look' => looks[0].select { |k, _| Looks.keys_of(part).include?(k) } }
     end
 
     def style_part(p)
@@ -841,13 +857,24 @@ module SiteSurveyTools
       style_done("Style \"#{name}\" saved. #{used.size} updated in the model.#{type_note(values)}", name)
     end
 
-    # A new style with the values shown.
+    # A new style with the values shown. give: the selected lines get it.
+    # use: new ones get it too.
     def looks_duplicate(p)
       part = style_part(p)
       name = free_style(p)
       values = style_values(p)
-      Builder.operation('New Survey Style') { keep_styles(part, Looks.styles(part).merge(name => values)) }
-      style_done("Style \"#{name}\" made.", name)
+      found = p['give'] == true ? Looks.targets(part, 'selected') : []
+      Sketchup.active_model.select_tool(nil) unless found.empty?
+      picked = selected_contours
+      Builder.operation('New Survey Style') do
+        keep_styles(part, Looks.styles(part).merge(name => values))
+        Looks.use(part, name) if p['use'] == true
+        settle_scale(p, values) unless found.empty?
+        (found + (part == 'lines' ? hidden_parcels(found) : [])).each { |g| restyle(part, g, values, name) }
+        select_again(picked) unless found.empty?
+      end
+      gets = [("the #{found.size} selected" unless found.empty?), ('new ones' if p['use'] == true)].compact
+      style_done("Style \"#{name}\" made.#{" It is used for #{gets.join(' and ')}." unless gets.empty?}", name)
     end
 
     def looks_rename(p)
@@ -887,6 +914,24 @@ module SiteSurveyTools
       style_done("New ones in this model get the style \"#{name}\".", name)
     end
 
+    # The list of styles beside the lines themselves: for what is selected, or for new ones.
+    def give_style(p)
+      name = known_style(p)
+      if p['new'] == true
+        Builder.operation('Choose Survey Style') { Looks.use('lines', name) }
+        return { 'quiet' => true, 'context' => context }
+      end
+      done = looks_apply('part' => 'lines', 'name' => name, 'scope' => 'selected', 'look' => Looks.styles('lines')[name], 'known' => true)
+      { 'message' => done['message'], 'context' => context }
+    end
+
+    # What that list shows. now: styles of what is selected; nil for settings that are no style.
+    def style_state
+      known = Looks.styles('lines').keys
+      now = Looks.targets('lines', 'selected').map { |g| Looks.of(g)['lines_style'] }.uniq
+      { 'names' => known, 'used' => Looks.in_use('lines'), 'now' => now.map { |n| known.include?(n) ? n : nil }.uniq }
+    end
+
     # Gives lines the values shown. They belong to the style if those are its own.
     def looks_apply(p)
       part = style_part(p)
@@ -896,33 +941,33 @@ module SiteSurveyTools
         raise ArgumentError, p['scope'] == 'selected' ? "Select #{what} in the model first" : "There are no #{what} there"
       end
       values = style_values(p)
+      hidden = part == 'lines' ? hidden_parcels(found) : []
+      found += hidden
       name = p['name'].to_s
-      name = nil unless Looks.styles(part)[name] == values
+      name = nil unless p['known'] || Looks.styles(part)[name] == values
       Sketchup.active_model.select_tool(nil)
       picked = selected_contours
       Builder.operation('Change Survey Style') do
         settle_scale(p, values)
         found.each { |g| restyle(part, g, values, name) }
         select_again(picked)
-        forget_bearings(found) if part == 'lines'
       end
+      found -= hidden
       note = name ? "Style \"#{name}\" given to" : 'Changed'
       style_done("#{note} #{found.size} #{part == 'contours' ? 'contour group(s)' : 'line(s) or lot(s)'}.#{type_note(values)}#{Contours.note(contours_now) if part == 'contours'}", p['name'])
     end
 
-    # Lots that were all given a style show bearings as that style says.
-    def forget_bearings(lots)
-      boxes = lots.map { |g| g.parent.instances[0] if Builder.lot_data(g) && g.parent.respond_to?(:instances) }.compact.uniq.select { |g| Builder.subdivision_box(g) }
-      boxes.each do |box|
-        plan = JSON.parse(box.get_attribute(Builder::DICT, 'plan'))
-        next unless plan['options'].key?('bearings') && (Builder.lots_in(box) - lots).empty?
-        plan['options'].delete('bearings')
-        box.set_attribute(Builder::DICT, 'plan', JSON.generate(plan))
-      end
+    # The undivided line of lots that all get a style gets it too, for when it comes back.
+    def hidden_parcels(lots)
+      boxes = lots.select { |g| Builder.lot_data(g) }.map { |g| Builder.around(g) }.compact.uniq.select { |g| Builder.subdivision_box(g) }
+      whole = boxes.select { |box| (Builder.lots_in(box) - lots).empty? }
+      whole.map { |box| Builder.parcel_line(JSON.parse(box.get_attribute(Builder::DICT, 'plan'))) }.compact.select { |g| g.hidden? && Looks.line?(g) } - lots
     end
 
-    # own: settings that this line has for itself.
+    # own: settings that this line has for itself. Without them it gets all of the style;
+    # what a lot shows in its middle is not part of a style.
     def restyle(part, group, values, name, own = nil)
+      own ||= (Looks.of(group)['own'] || {}).select { |k, _| %w[caption lot_corners].include?(k) } if part == 'lines' && Builder.lot_data(group)
       look = Looks.of(group).merge(values).merge("#{part}_style" => name)
       return Looks.restyle_contours(group, look) if part == 'contours'
       Looks.redraw_line(group, look.merge(own || {}).merge('own' => own || {}))
@@ -1594,9 +1639,10 @@ module SiteSurveyTools
 
     def slice_options(p)
       sub = require_subdivision
-      plan = sub['plan'].merge('options' => sub['plan']['options'].merge('labels' => p['labels'] != false, 'hide_original' => p['hide_original'] != false, 'face' => p['face'] == true))
+      plan = sub['plan'].merge('options' => sub['plan']['options'].merge('labels' => p['labels'] != false, 'hide_original' => p['hide_original'] != false).merge(p.key?('face') ? { 'face' => p['face'] == true } : {}))
       line = plan['original'] && Sketchup.active_model.find_entity_by_persistent_id(plan['original'])
-      save_plan({ 'sub' => sub }, plan, 'Lot Settings', { redraw: %w[labels face].any? { |k| sub['plan']['options'][k] != plan['options'][k] } })
+      changed = plan['options'].select { |k, v| %w[labels face].include?(k) && sub['plan']['options'][k] != v }
+      save_plan({ 'sub' => sub }, plan, 'Lot Settings', changed.empty? ? {} : { redraw: changed })
       line.hidden = plan['options']['hide_original'] if line && line.valid?
       Tools::Slicer.active.reload if Tools::Slicer.active
       { 'quiet' => true }
@@ -1610,7 +1656,9 @@ module SiteSurveyTools
       if sub
         o = sub['plan']['options']
         on = o['labels'] != false
-        return { 'lots' => true, 'caption' => on ? o['caption'] || 'both' : 'none', 'corners' => on && o['corners'] == true, 'bearings' => on && lot_bearings?(sub) }
+        look = sub['lots'].empty? ? Looks.current : Looks.of(sub['lots'].values.first)
+        return { 'lots' => true, 'caption' => on ? (look['caption'].to_s.empty? ? (look['area'] && look['area_as'] != 'none' ? 'both' : 'name') : look['caption']) : 'none', 'corners' => on && look['lot_corners'] == true, 'bearings' => on && look['bearings'] != false,
+                 'face' => face_state(sub['lots'].values) }
       end
       lines = numbered_lines
       return nil if lines.empty?
@@ -1618,14 +1666,7 @@ module SiteSurveyTools
       area = look['area'] && look['area_as'] != 'none'
       caption = look['caption'].to_s.empty? ? (area ? 'area' : 'none') : look['caption']
       { 'lots' => false, 'caption' => look['text'] ? caption : 'none', 'corners' => look['text'] && look['corners'],
-        'bearings' => look['text'] && look['bearings'], 'name' => lines.size == 1 ? lines[0].name : nil }
-    end
-
-    # Chosen for the subdivision, or else as the style of its lots says.
-    def lot_bearings?(sub)
-      chosen = sub['plan']['options']['bearings']
-      lot = sub['lots'].values.first
-      chosen.nil? ? lot.nil? || Looks.of(lot)['bearings'] != false : chosen
+        'bearings' => look['text'] && look['bearings'], 'name' => lines.size == 1 ? lines[0].name : nil, 'face' => face_state(lines) }
     end
 
     # 'bearings' only comes along when it was changed: otherwise the style decides.
@@ -1652,7 +1693,7 @@ module SiteSurveyTools
 
     def label_lots(sub, chosen)
       plan = sub['plan'].merge('options' => sub['plan']['options'].merge('labels' => true).merge(chosen))
-      save_plan({ 'sub' => sub }, plan, 'Change Labels', { redraw: true })
+      save_plan({ 'sub' => sub }, plan, 'Change Labels', { redraw: { 'labels' => true }.merge(chosen) })
       Tools::Slicer.active.reload if Tools::Slicer.active
       { 'quiet' => true, 'context' => context }
     end
@@ -1715,7 +1756,7 @@ module SiteSurveyTools
         box = sub['box']
         Builder.check_not_divided(box, sub['lots'].values)
         place = box.transformation * sub['local']
-        line = undivided(sub['plan'], place, box.parent.entities)
+        line = undivided(sub['plan'], place, box.parent.entities, sub['lots'].values.map { |g| Looks.of(g) }.first)
         Follow.join(box, line, true) if sub['strays'].zero?
         sub['strays'].zero? ? box.erase! : sub['lots'].each_value(&:erase!)
         line
@@ -1725,7 +1766,8 @@ module SiteSurveyTools
     end
 
     # The property line that was divided, where the lots are now. nil if a face was.
-    def undivided(plan, place, home)
+    # look: that of a lot, for a line that has to be drawn again.
+    def undivided(plan, place, home, look = nil)
       return nil unless plan['original']
       line = Sketchup.active_model.find_entity_by_persistent_id(plan['original'])
       if line && line.valid?
@@ -1735,7 +1777,7 @@ module SiteSurveyTools
         return line
       end
       # It was deleted, or belongs to another copy: draw it again.
-      line = Builder.draw_lot(nil, { 'points' => plan['points'], 'bulges' => plan['bulges'] }, 'Property Line', plan.merge('options' => { 'labels' => false }), home, place)
+      line = Builder.draw_lot(nil, { 'points' => plan['points'], 'bulges' => plan['bulges'] }, 'Property Line', plan, home, place, look && look.merge('caption' => ''), { 'labels' => false })
       look = Looks.of(line)
       Looks.redraw_line(line, look.merge('own' => {}, 'text' => Looks.styles('lines')[look['lines_style'] || 'Standard']['text']))
       line
@@ -1751,7 +1793,7 @@ module SiteSurveyTools
       topo = kind.call('toposolid')
       info = { 'detail' => Detail.state, 'scales' => Scales.state, 'styled' => { 'lines' => Looks.with_lots(picked).count { |e| Looks.line?(e) }, 'contours' => picked.map { |e| Looks.contours(e) }.compact.uniq.size },
                'numbered' => numbered_state, 'sides' => sides_state, 'join' => join_state, 'join_sides' => join_sides?, 'here' => Quick.here,
-               'picked' => picked.size, 'guides' => picked.count { |e| e.is_a?(Sketchup::ConstructionPoint) }, 'label' => label_state, 'kind' => nil, 'edges' => Builder.boundary_edges.size, 'outline' => outline_state,
+               'picked' => picked.size, 'guides' => picked.count { |e| e.is_a?(Sketchup::ConstructionPoint) }, 'label' => label_state, 'style' => style_state, 'kind' => nil, 'edges' => Builder.boundary_edges.size, 'outline' => outline_state,
                'labels' => groups.count { |g| Labels.label?(g) }, 'clip' => !(line || face).nil?,
                'solids' => picked.count { |e| Voids.candidate?(e) }, 'pid' => picked.size == 1 && Voids.container?(picked[0]) ? picked[0].persistent_id : nil }
       box = groups.find { |g| Builder.subdivision_box(g) }
@@ -1783,7 +1825,7 @@ module SiteSurveyTools
         'ground' => sub['box'] && Follow.sliced?(sub['box'], sub['plan']),
         'rest' => Slices.rest_of(sub['plan']), 'outs' => outs_state(sub['plan']),
         'total' => lots.values.inject(0.0) { |s, l| s + l['area'] }, 'labels' => options['labels'] != false,
-        'hide_original' => options['hide_original'] != false, 'face' => options['face'] == true }
+        'hide_original' => options['hide_original'] != false, 'face' => face_state(sub['lots'].values) == true }
     end
 
     # Land that belongs to no lot.

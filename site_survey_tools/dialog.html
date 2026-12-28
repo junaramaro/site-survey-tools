@@ -74,6 +74,8 @@
   .status.todo { background: #eceeea; color: #55635b; }
   .status.old { background: #fdf0d5; color: #6b4a05; }
   .status button { margin-left: 8px; }
+  .asking { margin: 10px 0 4px; padding: 2px 12px 8px; border: 1px solid #b9cdbf; border-radius: 6px; background: #f0f6f1; }
+  .pair { display: flex; align-items: center; justify-content: space-between; }
   #out { flex: none; position: relative; max-height: 45%; overflow-y: auto; margin: 0 14px 12px; padding: 9px 30px 9px 11px; background: #fff; border: 1px solid #a9c4b3; border-left: 4px solid #4c9a6d; border-radius: 6px; white-space: pre-wrap; }
   #out.bad { border-color: #e0a69c; border-left-color: #c0392b; color: #8f2a1c; }
   #out.warn { border-color: #e6cf9b; border-left-color: #d69a1c; color: #6b4a05; }
@@ -115,7 +117,8 @@
   /* Drawing shapes and ways to shape the ground */
   .icons { display: flex; flex-wrap: wrap; margin: 0 -5px 4px 0; }
   .icons button { width: 80px; height: 54px; margin: 0 5px 5px 0; padding: 4px 1px 2px; border: 1px solid #c9d0ca; border-radius: 6px; background: #fff; color: #37463e; font: 11px/1.2 "Segoe UI", -apple-system, sans-serif; cursor: pointer; }
-  .icons button:hover { border-color: #93a298; background: #eef3ef; }
+  .icons button:disabled { opacity: .45; cursor: default; }
+  .icons button:not(:disabled):hover { border-color: #93a298; background: #eef3ef; }
   .icons button.on { border-color: #2f6b4c; background: #e1efe6; color: #1f4d36; font-weight: 600; }
   .icons svg { display: block; width: 24px; height: 24px; margin: 0 auto 2px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
   .icons .dot { fill: currentColor; stroke: none; }
@@ -167,6 +170,7 @@
 <div id="status" class="status hide"></div>
 
 <section id="property">
+  <div class="icons" id="line_tools" data-if="p_tools"></div>
   <div data-if="p_table">
     <table id="courses_table">
       <thead><tr><th style="width:17%">Type</th><th>Bearing</th><th class="cv" style="width:16%">Curve by</th><th style="width:16%">Length</th><th class="cv" style="width:14%">Radius</th><th class="cv" style="width:11%">Turn</th><th style="width:32px"></th></tr></thead>
@@ -231,8 +235,6 @@
   <div data-if="p_number">
     <label id="p_corners"></label>
     <div class="bar">
-      <button class="act" data-if="p_single" onclick="run('edit_line', {})">Edit lines in the model</button>
-      <button class="act" data-if="p_single" onclick="run('edit_texts', {})">Edit texts</button>
       <button class="act" data-if="p_far" onclick="choose('table')">Edit bearings and lengths</button>
       <button class="act" data-if="p_ring" onclick="run('pick_corner', {})">Set corner 1</button>
       <button class="act" onclick="run('reverse_corners', {})">Reverse direction</button>
@@ -240,12 +242,15 @@
     </div>
   </div>
   <label class="check" data-if="p_open"><input type="checkbox" id="p_close" checked>Close the shape with a straight side, so that it has an area</label>
+  <div data-if="p_faced"><label>Style of the new line</label>
+    <div class="file"><select id="p_style"></select><button class="act" title="Colours, line type and texts" onclick="go('style', 'lines')">Edit style</button></div></div>
   <div data-if="p_area"><label>Show the area in</label>
     <select id="p_area">
       <option value="">As set in its style</option><option value="auto">Square metres (and hectares from 1 ha)</option><option value="m2">Square metres</option>
       <option value="ha">Hectares</option><option value="ft2">Square feet</option><option value="acre">Acres</option>
       <option value="m2_ft2">Square metres and square feet</option><option value="none">Do not show the area</option>
     </select></div>
+  <label class="check" data-if="p_faced"><input type="checkbox" id="p_face">Make a face inside, to see the area in Entity Info</label>
   <details data-if="p_new"><summary>More options</summary>
     <div class="row" data-if="p_start">
       <div><label>Start Easting</label><input id="start_e" placeholder="your set point"></div>
@@ -256,7 +261,6 @@
       <div><label>Elevation (m)</label><input id="elevation" placeholder="model height 0"></div>
       <div data-if="p_labels"><label>Text height in the model (m)</label><input id="text_height" placeholder="as in its style"></div>
     </div>
-    <label class="check"><input type="checkbox" id="p_face">Make a face inside, to check the area in Entity Info</label>
     <label class="check"><input type="checkbox" id="labels" checked>Label bearings, distances, corners and area</label>
     <label class="check" data-if="p_start"><input type="checkbox" id="adjust" checked>Distribute closure error (compass rule)</label>
   </details>
@@ -287,7 +291,6 @@
     </div>
     <details><summary>More options</summary>
       <label class="check"><input type="checkbox" id="s_labels" checked>Label each lot</label>
-      <label class="check"><input type="checkbox" id="s_face">Make a face in each lot, to check its area in Entity Info</label>
       <label class="check"><input type="checkbox" id="s_hide" checked>Hide the original property line</label>
     </details>
   </div>
@@ -458,10 +461,14 @@
 
 <div id="combo" class="hide"></div>
 <div id="labelbox" data-if="g_label">
+  <label id="g_style_title"></label>
+  <div class="file"><select id="g_style"></select><button class="act" title="Colours, line type and texts" onclick="go('style', 'lines')">Edit style</button></div>
   <label id="g_title"></label>
   <div class="seg" id="g_caption"><button data-value="both">Name and area</button><button data-value="name">Name</button><button data-value="area">Area</button><button data-value="none">None</button></div>
   <label class="check"><input type="checkbox" id="g_bearings">Bearings and distances</label>
   <label class="check"><input type="checkbox" id="g_corners">Corner numbers</label>
+  <div data-if="g_closed" class="pair"><label class="check"><input type="checkbox" id="g_face"><span id="g_face_text"></span></label>
+    <button class="act small" data-need="one_line" onclick="run('check_area', {})">Show area in Entity Info</button></div>
   <div data-if="g_named"><label>Name of the line</label><input id="g_name"></div>
 </div>
 <div id="picker" class="hide">
@@ -503,16 +510,21 @@
 </section>
 
 <section id="style">
-  <div class="row">
-    <div><label>Style</label><select id="y_name"></select></div>
-    <div><label>New name</label><input id="y_new" placeholder="to duplicate or rename"></div>
+  <label>Style</label>
+  <div class="file"><select id="y_name"></select>
+    <button class="act" id="y_dup" onclick="askName('duplicate')">Duplicate</button>
+    <button class="act" data-need="y_named" onclick="askName('rename')">Rename</button>
+    <button class="act" data-need="y_named" onclick="styleRun('looks_delete')">Delete</button>
   </div>
-  <div class="bar">
-    <button class="act small" data-need="y_name" onclick="styleRun('looks_duplicate')">Duplicate</button>
-    <button class="act small" data-need="y_rename" onclick="styleRun('looks_rename')">Rename</button>
-    <button class="act small" data-need="y_delete" onclick="styleRun('looks_delete')">Delete</button>
-    <button class="act small" data-if="y_other" onclick="styleRun('looks_use')">Use for new ones</button>
+  <div data-if="y_asking" class="asking">
+    <label id="y_ask"></label>
+    <div class="file"><input id="y_new"><button class="act" onclick="askName(null)">Cancel</button><button class="act primary" id="y_ok" data-need="y_new" onclick="nameDone()"></button></div>
+    <div data-if="y_copying">
+      <label class="check" data-if="y_picked"><input type="checkbox" id="y_give" checked><span id="y_give_text"></span></label>
+      <label class="check"><input type="checkbox" id="y_too" checked><span id="y_too_text"></span></label>
+    </div>
   </div>
+  <label class="check" data-if="y_saved"><input type="checkbox" id="y_use"><span id="y_use_text"></span></label>
   <p class="hint" id="y_state"></p>
   <div data-if="y_plain" class="status old">This model draws all edges in one colour, so line colours do not show.
     <button class="act small" onclick="run('looks_colors', {})">Show line colours</button></div>
@@ -631,7 +643,7 @@
   </div>
   <p class="hint">A line type belongs to its tag, so it changes for everything on that tag. Use another tag to keep them apart.</p>
   <div class="row">
-    <div><label>Apply to</label><select id="y_scope"><option value="selected">What is selected</option><option value="tag">Everything on a tag</option><option value="all">All in the model</option></select></div>
+    <div><label>Give the style to</label><select id="y_scope"><option value="selected">What is selected</option><option value="tag">Everything on a tag</option><option value="all">All in the model</option></select></div>
     <div data-if="y_by_tag"><label>Tag</label><select id="y_scope_tag"></select></div>
   </div>
 </section>
@@ -817,9 +829,10 @@
       p_table: p && c === 'table' && (!ctx.join || !!joining), no_curves: !hasCurves(), has_curves: hasCurves(),
       p_file: p && c === 'file', p_nofile: !val('p_file'), p_units: p && c !== 'edges' && (!ctx.join || !!joining || c === 'file'), p_dxf: c === 'file' && isDxf('p_file'),
       p_open: p && c === 'edges' && canClose(),
-      p_new: !(c === 'table' && (sides || joining)), p_edit: !!sides, p_unmet: !!unmet, p_follow: c === 'table' && !!sides && sides.closed && !removed(), p_removed: c === 'table' && !!removed(), p_joins: c === 'table' && !!sides && sides.closed, p_fit: !!unmet && unmet.last, p_spread: !!unmet && unmet.spread, p_area: $('labels').checked && !(c === 'table' && (sides || joining || ctx.join)), p_single: !!ctx.numbered && ctx.numbered.count === 1, p_far: c !== 'table' && !!ctx.sides && !!ctx.sides.rows, p_lots: hasLots(),
+      p_new: !(c === 'table' && (sides || joining)), p_edit: !!sides, p_unmet: !!unmet, p_follow: c === 'table' && !!sides && sides.closed && !removed(), p_removed: c === 'table' && !!removed(), p_joins: c === 'table' && !!sides && sides.closed, p_fit: !!unmet && unmet.last, p_spread: !!unmet && unmet.spread, p_area: $('labels').checked && !(c === 'table' && (sides || joining || ctx.join)), p_tools: !joining, p_far: c !== 'table' && !!ctx.sides && !!ctx.sides.rows, p_lots: hasLots(),
       g_label: !!ctx.label && !joining && ((p && !ctx.label.lots) || (s && c === 'slice' && ctx.label.lots && tool !== 'remove_lot')), g_named: !!ctx.label && !ctx.label.lots && ctx.label.name !== null, p_number: !!ctx.numbered && !joining, p_gap: p && !!ctx.numbered && ctx.numbered.open && !ctx.join && !joining, p_join: p && !!ctx.join && !joining, p_join_find: !!ctx.join && !ctx.join.meet && !!ctx.join.rows, p_joining: !!joining, p_answers: c === 'table' && answers.length > 1, p_unknown: c === 'table' && !joining && (!sides || !sides.closed || unknowns() > 0), p_missing: p && c === 'table' && !!missing, p_ring: !!ctx.numbered && ctx.numbered.closed, p_renumbered: !!ctx.numbered && ctx.numbered.changed,
       p_start: c === 'table' || (c === 'file' && !isDxf('p_file')), p_labels: $('labels').checked,
+      g_closed: !!ctx.label && ctx.label.face !== null && ctx.label.face !== undefined, p_faced: !(c === 'table' && (sides || joining || ctx.join)) && (c !== 'edges' || !ctx.outline || ctx.outline.closed !== false || $('p_close').checked),
       s_removing: tool === 'remove_lot', s_told: !!removing && !!removing.key,
       s_slice: s && c === 'slice' && tool !== 'remove_lot' && (hasParcel() || tool === 'slicer'), s_cutting: tool === 'slicer' && toolMode === 'slice',
       s_line: tool === 'slicer' && toolMode === 'change' && slicer.line, s_lots: s && c === 'slice' && hasLots() && tool !== 'remove_lot', s_ground: hasLots() && ctx.ground !== null && ctx.ground !== undefined,
@@ -839,7 +852,7 @@
       y_fit: [val('y_kind'), nameStyle()].some(function (k) { return k === 'paper' || k === 'flat'; }),
       y_named: !$('y_same').checked, y_sized: nameStyle() !== 'screen', y_paper2: ['paper', 'screen'].indexOf(nameStyle()) >= 0, y_font2: nameStyle() !== 'screen' || !!textFonts, y_area: nameStyle() === 'flat',
       y_metres: val('y_kind') === 'flat', y_paper: val('y_kind') === 'paper', y_scaled: val('y_kind') === 'paper' || nameStyle() === 'paper' || nameStyle() === 'screen',
-      y_screen: nameStyle() === 'screen', y_model: !textFonts, y_by_tag: val('y_scope') === 'tag', y_other: stylesUsed[stylePart()] !== val('y_name'),
+      y_screen: nameStyle() === 'screen', y_model: !textFonts, y_by_tag: val('y_scope') === 'tag', y_asking: !!asking, y_copying: asking === 'duplicate', y_picked: !!pickedLook(), y_saved: !!val('y_name') && !asking,
       c_inspect: k && c === 'inspect', c_set: k && c === 'set', c_picked: !!refPoint,
       c_north: k && c === 'north', c_scales: k && c === 'scales', s_scenes: !!ctx.scales && ctx.scales.scenes.length > 0, s_none: !ctx.scales || !ctx.scales.scenes.length, s_fixed: fixedTexts > 0, n_scenes: north.true.scene && north.project.scene,
       c_labels: k && c === 'labels', c_type: typeOpen, c_plain: !typeOpen,
@@ -937,8 +950,7 @@
       case 'topo/cut':
         return cut && cut.voids.length ? [['Update cuts', function () { cutRun('cut_update', {}); }, isOld()]] : [];
       case 'style/lines': case 'style/text': case 'style/contours':
-        return [['Save style', function () { styleRun('looks_save'); }], ['Apply', function () { styleRun('looks_apply'); }, true,
-                 val('y_scope') !== 'selected' || !ctx.styled || ctx.styled[stylePart()] ? '' : stylePart() === 'lines' ? 'Select a property line or lot first' : 'Select a toposolid first']];
+        return styleButtons();
       case 'settings/inspect':
         return tool === 'inspect' ? [done] : [['Start inspecting', function () { run('inspect_points', {}); }, true]];
       case 'settings/scales': return [['Apply', setScales, true, val('s_base').trim() ? '' : 'Type the scale of the model first']];
@@ -974,6 +986,7 @@
       case 'pick_direction': return [toolMode === 'points' ? 'Click two points in the model for the direction.' + LOCKS : 'Click a line in the model to follow its direction.', 'Cancel'];
       case 'draw_lot': return ['Click the corners of the lot in the model, or type a length and bearing, like 40; N 45 E. Click the first corner to close it. To go on from an open line or to connect two, click their orange dots. Tab: straight or curve. Enter: leave it open; Enter again: close it.', 'Done'];
       case 'divide': return ['Point at the side along the road, type how many lots, and click.', 'Done'];
+      case 'read_area': return ['Click the lot whose area you want to see in Entity Info.', 'Cancel'];
       case 'complete_lot': return ['Draw the missing side from the last corner: click the orange dot to close the lot, or anywhere for a new corner. Tab: straight or curve. For a curve, click how far it bends or type its radius. Enter: stop and leave it open.', 'Cancel'];
       case 'edit_texts': return ['Drag a text to move it. Click a bearing to put it on the other side of its line. Double-click a text to change it. Click a text and press Delete to put it back.', 'Done'];
       case 'edit_line': return ['Drag a side to move it, or click it and type how far. Drag a corner, or click it and type how far it moves, like 2.5,-1 (east, north). Drag the dot in the middle of a side to add a corner. Delete takes away what you clicked. Arrow keys lock the direction.', 'Done'];
@@ -1009,19 +1022,21 @@
   }
 
   // A button that cannot do anything yet is grey, and says why. [title, action, main?, why not]
-  function able(b, why) { b.disabled = !!why; b.title = why || ''; }
+  function able(b, why) { b.disabled = !!why; b.title = why || b.getAttribute('data-tip') || ''; }
   function number(id) { return parseFloat(val(id).replace(',', '.')); }
   function needs() {
-    var here = ctx.here, name = val('y_new').trim(), lot = 'Draw a lot first', ground = 'Draw or import ground first';
+    var here = ctx.here, lot = 'Draw a lot first', ground = 'Draw or import ground first';
     return {
       rows: courses().some(function (c) { return c.bearing || c.distance; }) ? '' : 'The table is empty',
       edits: edited() ? '' : 'Nothing is changed',
       any_lot: !here || here.line || here.lots || here.face ? '' : lot, whole_lot: !here || here.line || here.face ? '' : lot, any_ground: !here || here.ground ? '' : ground,
       with_text: ctx.styled && !ctx.styled.lines ? 'Select a property line or lots first' : '',
+      nothing: '', to_edit: !here || here.line || here.lots ? '' : lot,
+      one_line: ctx.label && !ctx.label.lots && ctx.numbered && ctx.numbered.count > 1 ? 'Select one line at a time' : '',
       spacing: ctx.spacing ? '' : 'Select the ground or its contours first',
       labels: !here || here.label ? '' : 'There are no labels yet',
-      y_name: name ? '' : 'Type a new name first', y_rename: val('y_name') === 'Standard' ? 'The Standard style keeps its name' : name ? '' : 'Type a new name first',
-      y_delete: val('y_name') === 'Standard' ? 'The Standard style stays' : '',
+      y_named: !val('y_name') ? 'These settings are not a style yet. Duplicate makes one of them' : val('y_name') === 'Standard' ? 'The Standard style always stays. Duplicate it to make your own' : '',
+      y_new: val('y_new').trim() ? '' : 'Type a name first',
       l_name: val('l_new').trim() ? '' : 'Type a new name first',
       origin: val('o_e').trim() && val('o_n').trim() ? '' : 'Type both the easting and the northing', has_origin: hasOrigin ? '' : 'No coordinates are set',
       reshaped: ctx.reshaped === false ? 'The ground still has its original shape' : '',
@@ -1081,6 +1096,7 @@
     $('l_edit').classList.toggle('hide', typeOpen);
     if (ctx.numbered) $('p_corners').textContent = ctx.numbered.count > 1 ? 'Corners of the ' + ctx.numbered.count + ' selected property lines' : 'Corners of the selected property line';
     showLots();
+    showStyles();
     if (on.g_label) showLabel();
     if (on.t_cut) showCut();
 
@@ -1106,7 +1122,7 @@
     tab = name;
     if (tab === 'settings') run('get_coordinates', {});
     if (tab === 'settings' && cmds.settings === 'scales') run('scales_page', {});
-    if (tab === 'style') run('looks_get', {});
+    if (tab === 'style') { asking = null; byHand = {}; run('looks_get', {}); }
     follow();
     refresh();
   }
@@ -1119,7 +1135,7 @@
     var before = tool;
     cmds[tab] = name;
     closePicker();
-    if (tab === 'style') fillStyles();
+    if (tab === 'style') { asking = null; fillStyles(); }
     clearMessage();
     if (tab === 'subdivide' && name === 'slice' && hasParcel()) startSlicer('slice');
     else if (tab === 'topo' && name === 'edit' && ctx.kind === 'toposolid') startWork('move');
@@ -1200,6 +1216,7 @@
     if (cut && c.pid && cut.voids.some(function (v) { return v.pid === c.pid; })) openVoid = c.pid;
     if (!c.clip) $('clip').checked = false;
     if (c.detail) showDetail(c.detail);
+    if (tab === 'style' && !tool) run('looks_get', {}); // the style of what is selected now
     follow();
     refresh();
   }
@@ -1521,7 +1538,13 @@
   });
   var SLICERS = [
     ['slice', 'Slice', '<path d="M4 5h16v14H4z"/><path d="M14 2L9 22" stroke-dasharray="3 2"/>'],
-    ['change', 'Edit lines', '<path d="M4 5h16v14H4z"/><path d="M12 5v14M7 12h10M7 12l2-2M7 12l2 2M17 12l-2-2M17 12l-2 2"/>']
+    ['change', 'Edit lines', '<path d="M9 18H5M3 16L5 6M7 4h10M19 6v1M3 16h2v2H3zM5 4h2v2H5zM17 3h2v2h-2z"/><path d="M12 21l1-4 7-7 3 3-7 7z"/>']
+  ];
+  // The same tools as on the toolbar.
+  var LINERS = [
+    ['draw', 'Draw lot', '<path d="M3.5 18.500L6 6M8 4.500l8-1M18.500 6l.5 3"/><path d="M2 18h3v3H2zM4.500 3.500h3v3h-3zM16.500 2h3v3h-3z"/><path d="M9 21l1-4 8-8 3 3-8 8z"/>', 'Click the corners of a new lot in the model'],
+    ['lines', 'Edit lines', SLICERS[1][2], 'Drag a side or a corner in the model'],
+    ['text', 'Edit texts', '<path d="M3 7V4h12v3M9 4v14M6 18h5"/><path d="M12 21l1-4 7-7 3 3-7 7z"/>', 'Drag a bearing or name in the model, or double-click it to change it']
   ];
   function startSlicer(how) { run('slice_start', { mode: how, all: $('s_all').checked }); }
   // Called by SketchUp when something is chosen with the slicing tool.
@@ -1549,7 +1572,6 @@
     if (!hasLots()) return;
     $('s_labels').checked = ctx.labels;
     $('s_hide').checked = ctx.hide_original;
-    $('s_face').checked = ctx.face;
     $('s_ground').checked = !!ctx.ground;
     // Rebuilt only when something changed, so that typing is not disturbed.
     var key = JSON.stringify([ctx.id, ctx.lots, ctx.rest, ctx.outs]);
@@ -1615,12 +1637,11 @@
   }
   $('s_ground').onchange = function () { run('set_ground', { on: $('s_ground').checked }); };
   $('s_all').onchange = function () { if (tool === 'slicer') startSlicer(toolMode); };
-  ['s_labels', 's_hide', 's_face'].forEach(function (id) {
+  ['s_labels', 's_hide'].forEach(function (id) {
     $(id).onchange = function () {
       ctx.labels = $('s_labels').checked;
       ctx.hide_original = $('s_hide').checked;
-      ctx.face = $('s_face').checked;
-      run('slice_options', { labels: ctx.labels, hide_original: ctx.hide_original, face: ctx.face });
+      run('slice_options', { labels: ctx.labels, hide_original: ctx.hide_original });
     };
   });
 
@@ -1657,6 +1678,8 @@
   icons('shapes', PENS, function (name) { pen = name; clearMessage(); startPen(); refresh(); });
   icons('edit_modes', WORKS, startWork);
   icons('slice_modes', SLICERS, startSlicer);
+  icons('line_tools', LINERS, start);
+  all('#line_tools button').forEach(function (b, i) { b.setAttribute('data-tip', LINERS[i][3]); b.setAttribute('data-need', i ? 'to_edit' : 'nothing'); });
 
   function startWork(name) {
     work = name;
@@ -1718,7 +1741,13 @@
   function lookField(key) { return document.querySelector('[data-look=' + key + ']'); }
   var styles = { lines: {}, contours: {} };  // name -> settings
   var stylesUsed = { lines: 'Standard', contours: 'Standard' };
-  var styleShown = { lines: null, contours: null };
+  var styleShown = { lines: null, contours: null }; // '' for settings that are no style
+  var styleCounts = { lines: {}, contours: {} };
+  var pickedLooks = { lines: null, contours: null }; // what is selected, see picked_style
+  var baseLook = { lines: {}, contours: {} };        // the fields as they were before a change
+  var drafts = { lines: {}, contours: {} };          // changes that are not saved, by style
+  var byHand = {};                                   // parts whose style was chosen from the list
+  var asking = null;                                 // 'duplicate' or 'rename' while a name is typed
   var LINE_KEYS = ['line_color', 'line_type', 'line_tag', 'marks', 'face', 'text', 'font', 'bold', 'text_color', 'text_height', 'corner_height', 'area_height', 'fit', 'text_style', 'paper_height', 'bearing_turn', 'bearing_side', 'name_turn', 'name_style', 'name_paper', 'name_font', 'name_bold', 'name_color', 'text_tag', 'bearings', 'corners', 'area', 'area_as', 'length_units', 'area_units'];
   // How the name is written: the box to tick, its size and its direction are one setting.
   function nameStyle() { return val('y_turn2') === 'screen' ? 'screen' : $('y_same').checked ? 'same' : val('y_kind2'); }
@@ -1739,15 +1768,16 @@
     $('y_mm2').value = val('y_mm');
     $('y_area_h').value = val('y_height');
   };
-  function lookValues() {
+  function lookValues(part) {
     var look = {};
+    part = part || stylePart();
     all('[data-look]').forEach(function (el) {
       var key = el.getAttribute('data-look');
-      if ((LINE_KEYS.indexOf(key) >= 0) !== (stylePart() === 'lines')) return;
+      if ((LINE_KEYS.indexOf(key) >= 0) !== (part === 'lines')) return;
       look[key] = el.type === 'checkbox' ? el.checked : el.classList.contains('colour') ? colorOf(el) : el.value;
     });
     // Heights that are not in use do not count.
-    if (stylePart() === 'lines') {
+    if (part === 'lines') {
       look.name_style = nameStyle();
       look.name_turn = val('y_turn2') === 'side' ? 'side' : 'level';
       if (look.name_style === 'screen' && $('y_same').checked) {
@@ -1759,8 +1789,84 @@
     }
     return look;
   }
-  function styleRun(action) {
-    run(action, { part: stylePart(), name: val('y_name'), new_name: val('y_new'), look: lookValues(), scale: val('y_scale'), scope: val('y_scope'), scope_tag: val('y_scope_tag') });
+  function styleRun(action, more) {
+    var p = { part: stylePart(), name: val('y_name'), new_name: val('y_new'), look: lookValues(), scale: val('y_scale'), scope: val('y_scope'), scope_tag: val('y_scope_tag') };
+    Object.keys(more || {}).forEach(function (k) { p[k] = more[k]; });
+    styleAction = action;
+    run(action, p);
+  }
+  var styleAction = null; // the one that is answered next
+  function pickedLook() { return pickedLooks[stylePart()]; }
+  function things(n) { return stylePart() === 'lines' ? (n === 1 ? 'line or lot' : 'lines or lots') : (n === 1 ? 'ground' : 'grounds'); }
+  function differs(a, b) { return Object.keys(a).some(function (k) { return String(a[k]) !== String(b[k]); }); }
+  function changedLook() { return !!styles[stylePart()].Standard && differs(lookValues(), baseLook[stylePart()]); }
+
+  // Shows a style, with the changes to it that were not saved yet.
+  function openStyle(part, name) {
+    var picked = pickedLooks[part];
+    if (name !== '' && !styles[part][name]) name = stylesUsed[part];
+    if (name === '' && !(picked && picked.name === null)) name = stylesUsed[part];
+    styleShown[part] = name;
+    showLook(name === '' ? picked.look : styles[part][name]);
+    baseLook[part] = lookValues(part);
+    if (drafts[part][name]) showLook(drafts[part][name]);
+  }
+  function undoStyle() {
+    delete drafts[stylePart()][styleShown[stylePart()]];
+    openStyle(stylePart(), styleShown[stylePart()]);
+    refresh();
+  }
+
+  // A name is asked for only when it is needed, and there is one already.
+  function askName(what) {
+    asking = what;
+    if (what) {
+      var name = val('y_name') || 'My style';
+      $('y_new').value = what === 'rename' ? name : freeName(name);
+      $('y_give').checked = $('y_too').checked = true;
+      clearMessage();
+    }
+    refresh();
+    if (what) { $('y_new').focus(); $('y_new').select(); }
+  }
+  function freeName(name) {
+    var taken = Object.keys(styles[stylePart()]).map(function (n) { return n.toLowerCase(); });
+    if (taken.indexOf(name.toLowerCase()) < 0) return name;
+    var stem = name.replace(/ \d+$/, ''), n = 2;
+    while (taken.indexOf((stem + ' ' + n).toLowerCase()) >= 0) n += 1;
+    return stem + ' ' + n;
+  }
+  function nameDone() {
+    if (!val('y_new').trim()) return;
+    $('y_new').blur(); // or its change comes later, and takes the answer away
+    if (asking === 'rename' && val('y_new').trim() === val('y_name')) return askName(null);
+    if (asking === 'rename') styleRun('looks_rename');
+    else styleRun('looks_duplicate', { give: !!pickedLook() && $('y_give').checked, use: $('y_too').checked });
+  }
+  $('y_new').addEventListener('keydown', function (ev) {
+    if (ev.keyCode === 13) { ev.preventDefault(); nameDone(); }
+    if (ev.keyCode === 27) { ev.preventDefault(); askName(null); }
+  });
+  $('y_use').onchange = function () {
+    var name = val('y_name');
+    stylesUsed[stylePart()] = name;
+    styleRun('looks_use', { look: styles[stylePart()][name] });
+  };
+
+  // The buttons below: what can be done with the style now.
+  function styleButtons() {
+    if (asking) return [];
+    var name = val('y_name'), changed = changedLook(), picked = pickedLook(), scope = val('y_scope');
+    var gives = { selected: 'Give to selected', tag: 'Give to that tag', all: 'Give to all' }[scope];
+    var changes = { selected: 'Change selected only', tag: 'Change that tag only', all: 'Change all, keep style' }[scope];
+    var none = scope !== 'selected' || picked ? '' : stylePart() === 'lines' ? 'Select a property line or lot first' : 'Select a toposolid first';
+    var give = function () { styleRun('looks_apply'); };
+    if (changed) {
+      var only = [changes, give, !name, none], undo = ['Undo changes', undoStyle];
+      return name ? [undo, only, ['Save style', function () { styleRun('looks_save'); }, true]] : [undo, only];
+    }
+    var has = scope === 'selected' && picked && picked.names.length === 1 && picked.names[0] === (name || null) && !picked.own.length;
+    return [[gives, give, true, none || (has ? 'What is selected has this already' : '')]];
   }
   function showLook(look) {
     if (look.name_style) showName(look);
@@ -1785,21 +1891,48 @@
     ['line_type', 'contour_type', 'major_type'].forEach(function (k) { fillList(lookField(k), r.look_types, lookField(k).value); });
     lists.tags = r.look_tags;
     fillList($('y_scope_tag'), r.look_tags, val('y_scope_tag') || 'Survey - Property Line');
-    if (r.style_shown) styleShown[stylePart()] = r.style_shown;
     ['lines', 'contours'].forEach(function (part) {
-      var picked = r.quiet && r.picked[part];
-      if (picked && picked[part + '_style']) styleShown[part] = picked[part + '_style'];
-      if (!styles[part][styleShown[part]]) styleShown[part] = stylesUsed[part];
-      // After an action the values shown are still those that were used.
-      if (r.quiet || r.style_fresh) showLook(picked || styles[part][styleShown[part]]);
+      if (JSON.stringify(r.picked[part]) !== JSON.stringify(pickedLooks[part])) delete drafts[part]['']; // of something else
     });
-    if (r.message) $('y_new').value = '';
+    styleCounts = r.styles_count;
+    pickedLooks = r.picked;
+    // A change that is done is no longer waiting. A new style took it along, so the old one is as it was.
+    var done = styleAction && r.ok !== false && !r.quiet;
+    if (done && ['looks_save', 'looks_apply', 'looks_duplicate', 'looks_delete'].indexOf(styleAction) >= 0) delete drafts[stylePart()][styleShown[stylePart()]];
+    if (done && styleAction === 'looks_rename') { drafts[stylePart()][r.style_shown] = drafts[stylePart()][styleShown[stylePart()]]; delete drafts[stylePart()][styleShown[stylePart()]]; }
+    if (done) asking = null;
+    ['lines', 'contours'].forEach(function (part) {
+      var name = styleShown[part], picked = r.picked[part];
+      if (part === stylePart() && done) {
+        name = r.style_shown;
+        // Changed without saving: these are settings of their own now.
+        if (styleAction === 'looks_apply' && picked && picked.name === null) name = '';
+        if (styleAction === 'looks_apply') byHand[part] = false;
+        if (styleAction === 'looks_duplicate') byHand[part] = !picked || picked.name !== name;
+      } else if (picked && !byHand[part] && !(name !== null && drafts[part][name])) name = picked.name === null ? '' : picked.name;
+      // What is being changed is left alone.
+      if (!done && name === styleShown[part] && drafts[part][name]) return;
+      openStyle(part, name);
+    });
+    if (done) styleAction = null;
     fillStyles();
+    refresh();
   }
-  function fillStyles() { fillList($('y_name'), Object.keys(styles[stylePart()]), styleShown[stylePart()]); }
+  function fillStyles() {
+    var part = stylePart(), box = $('y_name');
+    fillList(box, Object.keys(styles[part]), styleShown[part]);
+    if (pickedLooks[part] && pickedLooks[part].name === null) {
+      var o = document.createElement('option');
+      o.value = '';
+      o.textContent = 'Own settings (no style)';
+      box.insertBefore(o, box.firstChild);
+      box.value = styleShown[part];
+    }
+  }
   $('y_name').onchange = function () {
-    styleShown[stylePart()] = val('y_name');
-    showLook(styles[stylePart()][val('y_name')]);
+    byHand[stylePart()] = true;
+    asking = null;
+    openStyle(stylePart(), val('y_name'));
     refresh();
   };
   function showStyle() {
@@ -1809,12 +1942,28 @@
     if (nameStyle() === 'screen') rows.push(null);
     $('y_note').textContent = rows.map(function (x) { return !x ? 'SketchUp text is centred for this scale, and a little to the side at others.' : x[2] + ': ' + inModel(mmOf(x[1]), val('y_scale')); }).join(' ') +
       ' The scale counts for every text of the model in mm, and changes them as soon as you type it.';
-    var name = val('y_name'), saved = styles[stylePart()][name];
-    if (!saved) return;
-    var now = lookValues();
-    var changed = Object.keys(now).some(function (k) { return String(now[k]) !== String(saved[k]); });
-    $('y_state').textContent = changed ? 'Changed: Save style updates everything that uses "' + name + '". Duplicate keeps the old one.' :
-      stylesUsed[stylePart()] === name ? 'New ones get this style.' : 'New ones get "' + stylesUsed[stylePart()] + '".';
+    var part = stylePart(), name = val('y_name'), picked = pickedLook(), used = styleCounts[part][name] || 0;
+    if (!styles[part].Standard) return; // not asked yet
+    var changed = changedLook();
+    if (changed) drafts[part][name] = lookValues(); else delete drafts[part][name];
+    $('y_ask').textContent = asking === 'rename' ? 'New name' : 'Name of the copy';
+    $('y_ok').textContent = asking === 'rename' ? 'Rename' : 'Make the copy';
+    var kind = part === 'lines' ? 'new lines' : 'new ground';
+    $('y_too_text').textContent = 'Use it for ' + kind;
+    $('y_give_text').textContent = picked ? 'Give it to the ' + picked.count + ' selected ' + things(picked.count) : '';
+    var now = stylesUsed[part] === name;
+    $('y_use').checked = now;
+    $('y_use').disabled = now;
+    $('y_use_text').textContent = (part === 'lines' ? 'Use this style for new lines' : 'Use this style for new ground') + (now ? '' : ' (now "' + stylesUsed[part] + '")');
+    // Which style the selection has, when that is another one than is shown.
+    var other = picked && !(picked.names.length === 1 && picked.names[0] === (name || null));
+    var say = asking ? '' : changed ? (name ? 'Not saved yet. Save style changes ' + (used ? 'the ' + used + ' ' + things(used) + ' that use' + (used === 1 ? 's' : '') + ' "' + name + '".' : '"' + name + '". Nothing in the model uses it.') : 'Not used yet. Duplicate makes a style of these settings.') :
+      !name ? 'The selected ' + things(picked ? picked.count : 1) + ' has settings of its own, so saving a style does not change it. Duplicate makes a style of them.' :
+      used ? 'Used by ' + used + ' ' + things(used) + ' in this model.' : 'Nothing in this model uses it yet.';
+    if (!asking && other && name) say += picked.names.length > 1 ? ' The ' + picked.count + ' selected have different styles.' : ' What is selected has ' + (picked.names[0] ? '"' + picked.names[0] + '".' : 'settings of its own.');
+    else if (!asking && !changed && name && picked && picked.own.length) say += ' What is selected differs from it in a few settings. Give to selected makes it the same again.';
+    $('y_state').textContent = say;
+    $('y_state').className = !asking && changed ? 'status todo' : 'hint';
   }
 
   // ---- lists beside a text box -------------------------------------------------------------
@@ -2281,16 +2430,36 @@
     return body;
   }
 
+  // ---- the style, beside the line itself ---------------------------------------------------
+  function showStyles() {
+    var st = ctx.style;
+    if (!st) return;
+    fillList($('p_style'), st.names, st.used);
+    fillList($('g_style'), st.names, st.now[0]);
+    if (st.now.length === 1 && st.now[0] !== null) return;
+    var o = document.createElement('option'); // nothing to choose, only what there is now
+    o.value = '';
+    o.disabled = true;
+    o.textContent = st.now.length > 1 ? 'Different styles' : 'Own settings (no style)';
+    $('g_style').insertBefore(o, $('g_style').firstChild);
+    $('g_style').value = '';
+  }
+  $('p_style').onchange = function () { ctx.style.used = this.value; run('give_style', { name: this.value, 'new': true }); };
+  $('g_style').onchange = function () { ctx.style.now = [this.value]; run('give_style', { name: this.value }); };
+
   // ---- labels of the selected lines or lots -----------------------------------------------
   function showLabel() {
     var l = ctx.label;
     // Above the corners on one page, below the lots on the other.
     var before = l.lots ? document.querySelector('[data-if=s_lots] details') : document.querySelector('[data-if=p_number]');
     if ($('labelbox').nextSibling !== before) before.parentNode.insertBefore($('labelbox'), before);
+    $('g_style_title').textContent = l.lots ? 'Style of the lots' : 'Style of the selected property line';
     $('g_title').textContent = l.lots ? 'Label in each lot' : 'Label of the selected property line';
     all('#g_caption button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-value') === l.caption); });
     $('g_corners').checked = l.corners;
     $('g_bearings').checked = l.bearings;
+    $('g_face').checked = l.face === true;
+    $('g_face_text').textContent = l.lots ? 'Face in each lot' : 'Face inside';
     if (document.activeElement !== $('g_name')) $('g_name').value = l.name || '';
   }
   // Bearings go along only when they are changed; otherwise the style decides.
@@ -2305,6 +2474,7 @@
   });
   $('g_corners').onchange = function () { ctx.label.corners = this.checked; setLabels(); };
   $('g_name').onchange = setLabels;
+  $('g_face').onchange = function () { ctx.label.face = this.checked; run('set_face', { on: this.checked }); };
 
   // ---- help ------------------------------------------------------------------------------
   var TOPICS = { home: 'first', property: 'property', subdivide: 'subdivide', topo: 'ground', 'topo/edit': 'shape', 'topo/cut': 'cut',
@@ -2442,6 +2612,7 @@
     // A refused area goes back to what it is.
     if (!r.ok) $('lots').removeAttribute('data-key');
     if (r.model_colors) modelColors = r.model_colors;
+    if (!r.ok) styleAction = null;
     if (r.styles) setLooks(r);
     if (r.unmet !== undefined) {
       unmet = r.unmet;
