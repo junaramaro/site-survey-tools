@@ -34,7 +34,7 @@
   @media print { aside { display: none; } main { margin: 0; max-width: none; } }
 </style></head><body>
 <aside><b>Site Survey Tools</b><small id="version">Help</small>
-<input id="find" type="text" placeholder="Search" aria-label="Search the help"><a href="#start">Start here</a><a href="#first">First steps</a><a href="#property">Property lines</a><a href="#subdivide">Subdivide into lots</a><a href="#ground">Make ground</a><a href="#shape">Shape the ground</a><a href="#cut">Cut, volumes and backfill</a><a href="#coordinates">Set your coordinates</a><a href="#labels">Coordinate labels</a><a href="#text">Text size and LayOut</a><a href="#keys">Keys while drawing</a><a href="#problems">If something goes wrong</a></aside>
+<input id="find" type="text" placeholder="Search" aria-label="Search the help"><a href="#start">Start here</a><a href="#first">First steps</a><a href="#property">Property lines</a><a href="#subdivide">Subdivide into lots</a><a href="#papers">Descriptions, tables, files</a><a href="#planning">Setbacks, roads, checking</a><a href="#ground">Make ground</a><a href="#shape">Shape the ground</a><a href="#cut">Cut, volumes and backfill</a><a href="#coordinates">Set your coordinates</a><a href="#labels">Coordinate labels</a><a href="#text">Text size and LayOut</a><a href="#keys">Keys while drawing</a><a href="#problems">If something goes wrong</a></aside>
 <main><section id="start"><h2>Start here</h2><p>Site Survey Tools draws property lines, divides lots, makes ground with cuts and volumes, and labels real coordinates.</p>
 <ol>
 <li><b>Save your model</b>, or work on a copy.</li>
@@ -44,48 +44,51 @@
 </ol>
 <table><tr><th>I want to</th><th>Go to</th></tr>
 <tr><td>Draw a lot by clicking</td><td><b>Draw Lot</b></td></tr>
-<tr><td>Draw a lot from bearings and distances</td><td><b>Property Line &gt; From table</b></td></tr>
+<tr><td>Draw a lot from bearings and distances</td><td>Panel, <b>Type the sides</b></td></tr>
 <tr><td><a href="#connect">Connect two property lines</a></td><td><b>Draw Lot</b>, then click the orange dots</td></tr>
-<tr><td><a href="#missing">Find a missing bearing or length</a></td><td><b>Property Line &gt; From table</b>, then <b>Find missing</b></td></tr>
-<tr><td>Divide a parcel into lots</td><td><b>Slice Lots</b> or <b>Divide into Equal Lots</b></td></tr>
+<tr><td><a href="#missing">Find a missing bearing or length</a></td><td>Panel, <b>Type the sides</b>, then <b>Find missing</b></td></tr>
+<tr><td>Divide a parcel into lots</td><td><b>Divide</b></td></tr>
 <tr><td>Move a line or a corner</td><td><b>Edit Lines</b></td></tr>
-<tr><td><a href="#remove">Remove one lot</a></td><td><b>Subdivide Lot</b>, then <b>Remove</b> beside the lot</td></tr>
+<tr><td><a href="#remove">Remove one lot</a></td><td>Select the lots, then <b>Remove</b> beside the lot in the panel</td></tr>
 <tr><td>Move or change a text</td><td><b>Edit Texts</b></td></tr>
-<tr><td>Make ground from survey points</td><td><b>Toposolid &gt; Import</b></td></tr>
-<tr><td>Work out digging and backfill</td><td><b>Toposolid &gt; Cut</b></td></tr>
-<tr><td>Show northing and easting</td><td><b>Coordinates &gt; Labels</b></td></tr>
-<tr><td>Change colours or text size</td><td><b>Style</b></td></tr></table>
+<tr><td>Change colours or text size</td><td>Select the lot, then <b>Edit style</b> in the panel</td></tr>
+<tr><td><a href="#papers">Write the technical description</a></td><td>Panel, <b>More</b></td></tr>
+<tr><td>Work in feet</td><td>Panel, <b>More</b>, <b>Units</b></td></tr>
+<tr><td>Make ground, and work out digging</td><td><b>Toposolid</b>, or panel, <b>More</b>, <b>Ground</b></td></tr>
+<tr><td>Show northing and easting</td><td>Panel, <b>More</b>, <b>Map coordinates</b>, <b>Labels</b></td></tr></table>
 <p class="tip">Most things are also on the <b>right-click menu</b>: select a line, a lot or ground, right-click, and choose <b>Site Survey Tools</b>.</p>
 <h3 id="toolbar">The toolbar</h3>
-<div class="tools"><img src="icons/draw.svg" alt="" width="26" height="26"><img src="icons/slice.svg" alt="" width="26" height="26"><img src="icons/divide.svg" alt="" width="26" height="26"><img src="icons/lines.svg" alt="" width="26" height="26"><img src="icons/text.svg" alt="" width="26" height="26"><i></i><img src="icons/ground.svg" alt="" width="26" height="26"><img src="icons/points.svg" alt="" width="26" height="26"><img src="icons/cut.svg" alt="" width="26" height="26"><i></i><img src="icons/label.svg" alt="" width="26" height="26"><img src="icons/inspect.svg" alt="" width="26" height="26"><i></i><img src="icons/property.svg" alt="" width="26" height="26"><img src="icons/subdivide.svg" alt="" width="26" height="26"><img src="icons/topo.svg" alt="" width="26" height="26"><img src="icons/coordinates.svg" alt="" width="26" height="26"></div>
+<div class="tools"><img src="icons/draw.svg" alt="" width="26" height="26"><img src="icons/divide.svg" alt="" width="26" height="26"><img src="icons/lines.svg" alt="" width="26" height="26"><img src="icons/text.svg" alt="" width="26" height="26"><img src="icons/ground.svg" alt="" width="26" height="26"><i></i><img src="icons/panel.svg" alt="" width="26" height="26"></div>
 <p>Can't see it? Turn on <b>Site Survey Tools</b> under <i>View &gt; Toolbars</i> (on a Mac: <i>View &gt; Tool Palettes</i>).</p>
-<p>The last four buttons <strong>open the panel</strong>, each at its own page:</p>
-<table class="buttons">
-<tr><td><img src="icons/property.svg" alt="" width="28" height="28"></td><td><b>Property Line</b></td><td>Bearings and lengths in a table, CSV and DXF files, edges</td></tr>
-<tr><td><img src="icons/subdivide.svg" alt="" width="28" height="28"></td><td><b>Subdivide Lot</b></td><td>The list of lots: names, areas, remove a lot</td></tr>
-<tr><td><img src="icons/topo.svg" alt="" width="28" height="28"></td><td><b>Toposolid</b></td><td>Make, shape and cut the ground</td></tr>
-<tr><td><img src="icons/coordinates.svg" alt="" width="28" height="28"></td><td><b>Coordinates</b></td><td>Set the coordinates, labels, scales and north</td></tr>
-</table>
-<p>The others work straight in the drawing:</p>
 <table class="buttons">
 <tr><td><img src="icons/draw.svg" alt="" width="28" height="28"></td><td><b>Draw Lot</b></td><td>Click the corners of a lot, or connect two lines</td></tr>
-<tr><td><img src="icons/slice.svg" alt="" width="28" height="28"></td><td><b>Slice Lots</b></td><td>Cut a lot in two with a line</td></tr>
-<tr><td><img src="icons/divide.svg" alt="" width="28" height="28"></td><td><b>Divide into Equal Lots</b></td><td>Point at the road side and type how many</td></tr>
+<tr><td><img src="icons/divide.svg" alt="" width="28" height="28"></td><td><b>Divide</b></td><td>Point at the road side and type how many. <kbd>Tab</kbd>: slice by hand</td></tr>
 <tr><td><img src="icons/lines.svg" alt="" width="28" height="28"></td><td><b>Edit Lines</b></td><td>Drag any line or corner</td></tr>
 <tr><td><img src="icons/text.svg" alt="" width="28" height="28"></td><td><b>Edit Texts</b></td><td>Drag a bearing, name or number. Double-click to change it</td></tr>
-<tr><td><img src="icons/ground.svg" alt="" width="28" height="28"></td><td><b>Draw Ground</b></td><td>Click the outline of the ground</td></tr>
-<tr><td><img src="icons/points.svg" alt="" width="28" height="28"></td><td><b>Edit Points</b></td><td>Raise, lower, add or delete points of the ground</td></tr>
-<tr><td><img src="icons/cut.svg" alt="" width="28" height="28"></td><td><b>Cut and Backfill</b></td><td>Cut the ground with footings, and see the volumes</td></tr>
-<tr><td><img src="icons/label.svg" alt="" width="28" height="28"></td><td><b>Place Labels</b></td><td>Click a point, then where its northing and easting go</td></tr>
-<tr><td><img src="icons/inspect.svg" alt="" width="28" height="28"></td><td><b>Inspect Coordinates</b></td><td>Read the coordinates under the mouse</td></tr>
+<tr><td><img src="icons/ground.svg" alt="" width="28" height="28"></td><td><b>Toposolid</b></td><td>Click the outline of new ground</td></tr>
+<tr><td><img src="icons/panel.svg" alt="" width="28" height="28"></td><td><b>Open Panel</b></td><td>Everything else</td></tr>
 </table>
-<p><b>Draw lot</b>, <b>Edit lines</b> and <b>Edit texts</b> are also at the top of the <b>Property Line</b> page of the panel.</p>
-<p>The panel shows only what fits what you selected. If a button is missing there, select the line, lots or ground first. A button on the toolbar is grey only when the model shows nothing it can work on, such as no ground yet. It looks pressed while its tool runs.</p></section><section id="first"><h2>First steps</h2><p>Every button on the toolbar starts a tool. A dark box in the corner of the drawing tells you the next step. You do not have to select anything first: the tool asks you to click it.</p>
+<p>The menu <b>Extensions &gt; Site Survey Tools</b> has all other tools: <b>Slice Lots</b>, <b>Edit Points</b>, <b>Cut and Backfill</b>, <b>Place Labels</b>, <b>Inspect Coordinates</b> and <b>Measure</b>. To give one a key of your own, use <i>Window &gt; Preferences &gt; Shortcuts</i>.</p>
+<p>A button is grey only when the model shows nothing it can work on. It looks pressed while its tool runs.</p>
+<h3 id="panel">The panel</h3>
+<p>The panel follows what you click in the model.</p>
+<table><tr><th>Selected</th><th>What the panel shows</th></tr>
+<tr><td>Nothing</td><td>Three ways to make a lot: <b>Draw it</b>, <b>Type the sides</b> or <b>Open a file</b></td></tr>
+<tr><td>A property line</td><td>Its area, name and style, and <b>Divide</b>, <b>Edit lines</b> and <b>Edit texts</b>. Open <b>Sides</b> for its bearings and lengths, and <b>Label</b> for what is written on it</td></tr>
+<tr><td>Lots</td><td>The list of lots with their areas</td></tr>
+<tr><td>Ground</td><td><b>Shape</b> and <b>Cut</b></td></tr></table>
+<p><b>More</b> has all the rest. The arrow at the top left goes back. <b>Sides</b> and <b>Label</b> stay open or closed as you left them.</p>
+<h3 id="units">Metres or feet</h3>
+<p>Under <b>More</b>, choose <b>Units</b>: <b>Same as SketchUp</b>, <b>Metres</b> or <b>Feet</b>. Every bearing, length and area is written again at once.</p>
+<ul><li>You can always type a unit yourself: <code>40m</code>, <code>100ft</code> or <code>500 sq.ft</code>.</li>
+<li>If SketchUp works in millimetres or centimetres, lots are shown in metres.</li>
+<li>Projects from before version 5 stay in metres until you change that.</li>
+<li>Heights and coordinates are always in metres.</li></ul></section><section id="first"><h2>First steps</h2><p>Every button on the toolbar starts a tool. A dark box in the corner of the drawing tells you the next step. You do not have to select anything first: the tool asks you to click it.</p>
 <h3>Your first lot, in five steps</h3>
 <ol><li>Press <b>Draw Lot</b> and click the first corner.</li>
 <li>Move the mouse, type <code>40</code> and press <kbd>Enter</kbd>. That side is now 40 m long. For an exact bearing type <code>40; N 45 E</code>.</li>
 <li>Go on, and click the first corner again to close it. The bearings, distances and area appear.</li>
-<li>Press <b>Divide into Equal Lots</b> and click your lot. Point at the side along the road, type <code>4</code> and click.</li>
+<li>Press <b>Divide</b> and click your lot. Point at the side along the road, type <code>4</code> and click.</li>
 <li>Not what you wanted? Type <code>5</code> straight away, or <code>500 m2</code> for lots of that size.</li></ol>
 <p class="tip">Made a mistake? <kbd>Ctrl</kbd> <kbd>Z</kbd> takes back one whole command.</p>
 <h3>If you know SketchUp</h3>
@@ -97,14 +100,14 @@
 <h3>If you know Revit</h3>
 <table><tr><th>Revit</th><th>Here</th></tr>
 <tr><td>Property Line, by sketching</td><td><b>Draw Lot</b></td></tr>
-<tr><td>Property Line, by distances and bearings</td><td><b>Property Line &gt; From table</b></td></tr>
-<tr><td>Toposolid</td><td><b>Draw Ground</b>, or <b>Toposolid &gt; Import</b></td></tr>
+<tr><td>Property Line, by distances and bearings</td><td>Panel, <b>Type the sides</b></td></tr>
+<tr><td>Toposolid</td><td><b>Toposolid</b>, or panel, <b>More</b>, <b>Ground</b>, <b>Import</b></td></tr>
 <tr><td>Modify Sub Elements, Add Point, Add Split Line</td><td><b>Edit Points</b>, <b>Split line</b></td></tr>
 <tr><td>Excavate</td><td><b>Cut and Backfill</b></td></tr>
 <tr><td>Spot Coordinate</td><td><b>Place Labels</b></td></tr>
-<tr><td>Specify Coordinates at Point</td><td><b>Coordinates &gt; Set point</b></td></tr>
-<tr><td>True North and Project North</td><td><b>Coordinates &gt; North</b></td></tr>
-<tr><td>Type Properties</td><td><b>Style</b>: Duplicate, change, Save style</td></tr>
+<tr><td>Specify Coordinates at Point</td><td><b>Map coordinates</b>, <b>Set point</b></td></tr>
+<tr><td>True North and Project North</td><td><b>Map coordinates</b>, <b>North</b></td></tr>
+<tr><td>Type Properties</td><td><b>Edit style</b>: Make a copy, change, Save style</td></tr>
 <tr><td>View scale</td><td><b>Drawing scale of this model</b>, under Style</td></tr></table>
 <p>The hints can be turned off: <b>Extensions &gt; Site Survey Tools &gt; Show Hints in the Drawing</b>.</p></section><section id="property"><h2>Property lines</h2><h3>Draw it</h3>
 <p>Press <b>Draw Lot</b> and click the corners, or type each length and bearing, like <code>40; N 45 E</code>. Click the first corner again to close it.</p>
@@ -120,14 +123,14 @@
 <li>Click the dot of the other line. The two become one, with the name and style of the first.</li>
 <li>Click the last dot to close the lot.</li></ol>
 <p>You can also click corners in between, or press <kbd>Tab</kbd> for a curve. This is for lines in their right place. If you only have numbers from a survey, use <b>Find missing</b>.</p>
-<p><i>To change a property line</i>, select it. Its sides appear in the table under <b>From table</b>: type over a bearing or a length and press <b>Update property line</b>. The side you type gets exactly that size, and the sides next to it follow, so the lot stays closed. The message tells which ones. </p>
+<p><i>To change a property line</i>, select it and open <b>Sides</b> in the panel: type over a bearing or a length and press <b>Update property line</b>. The side you type gets exactly that size, and the sides next to it follow, so the lot stays closed. The message tells which ones. </p>
 <p><i>To take a side away</i>, press × beside it and then <b>Update property line</b>. Only that side goes: the others stay where they are, and the line is open there. To put a new side in, type it with <b>Add a side</b>, or use <b>Draw Lot</b> and click the orange dots. If you want the lot to stay closed, tick <b>When I take a side away, join its neighbours</b>. The tick is remembered, and counts for the Delete key in <b>Edit Lines</b> too.</p>
 <p><i>To move its lines</i>, right-click and choose <b>Edit Lines</b>. Drag a side, drag a corner, or drag the dot in the middle of a side to make a new corner. Click one and type how far it moves. Delete takes away what you clicked. When you turn a line with Rotate, its bearings follow.</p>
 <p><i>A button is grey?</i> It cannot do anything yet. The reason is written beside it, or shows when you point at it.</p>
 <p><i>A side is missing?</i> The property line still works, with its bearings and distances, but it has no area. Close it when you need to: right-click it and choose <b>Close the Lot</b>, then a straight side, a curve (click how far it bends, or type its radius), or draw the missing sides yourself. Slice and Divide offer this too. In a table, <b>Check closure</b> gives the bearing and length of the side that is missing, and <b>Add this side</b> puts it in. A large gap can also be a typing mistake, so compare it with your survey first.</p>
 <h3 id="missing">Find a missing bearing or length</h3>
 <p>All sides of a closed lot lead back to corner 1. So when no more than two values are missing, they can be worked out.</p>
-<ol><li>Open <b>Property Line &gt; From table</b> and type the sides in their order.</li>
+<ol><li>With nothing selected, press <b>Type the sides</b> in the panel. Type them in their order.</li>
 <li>Leave a box empty, or type <code>?</code>, where the bearing or length is missing.</li>
 <li>Press <b>Find missing</b>. What was found turns green.</li>
 <li>Press <b>Create property line</b>.</li></ol>
@@ -142,7 +145,7 @@
 <li><i>The bearings of the second line run the other way?</i> Press <b>Turn the second line round</b>.</li></ul>
 <p>The lot keeps the name and style of the line that was made first. One Undo gives both lines back.</p>
 <h3>From bearings and distances</h3>
-<ol><li>Open <b>Property Line &gt; From table</b>.</li>
+<ol><li>With nothing selected, press <b>Type the sides</b> in the panel.</li>
 <li>Type one row for each side. Press <b>Add a side</b> for more rows.</li>
 <li>Press <b>Check closure</b> to see how far the end misses the start.</li>
 <li>Press <b>Create property line</b>.</li></ol>
@@ -154,15 +157,15 @@
 <li><b>Tie:</b> a line from a monument to corner 1. It is not part of the lot.</li>
 <li>A small closure error can be spread over the sides with <b>Distribute closure error (compass rule)</b>, under <b>More options</b>.</li></ul>
 <h3>From a file</h3>
-<p>Use <b>From file</b> for a CSV or DXF, or <b>Load CSV into table</b> to check and change it first. A CSV can have bearings or corners:</p>
+<p>Use <b>Open a file</b> for a CSV or DXF, or <b>Load CSV into table</b> to check and change it first. A CSV can have bearings or corners:</p>
 <pre>Type,Bearing,Distance,Radius,Side,Measure
 Line,N 8 30 00 E,42.000,,,
 Curve,S 36 30 00 E,14.142,10,R,Chord</pre>
 <pre>Point,Northing,Easting
 1,4000000.000,500000.000
 2,4000041.539,500006.208</pre>
-<h3>From edges</h3>
-<p>Select edges or a face in the model, then <b>Property Line &gt; From edges</b>. For an imported drawing, open its group first.</p>
+<h3>From lines that are drawn already</h3>
+<p>Select edges or a face in the model, then press <b>Use the selected lines</b> in the panel. It is also under <b>More</b>, as <b>Lot from drawn lines</b>. For an imported drawing, open its group first.</p>
 <h3>See the area in Entity Info</h3>
 <p>SketchUp shows an area only for a face, so the line or lot needs one inside.</p>
 <ol><li>Right-click the property line or lots and choose <b>Show Area in Entity Info</b>. With several lots, click the one you mean.</li>
@@ -171,16 +174,16 @@ Curve,S 36 30 00 E,14.142,10,R,Chord</pre>
 <p>To put faces in, or take them away, tick <b>Face inside</b> in the panel or choose it with a right-click. For new lines, tick <b>Make a face inside</b> before you create them, or <b>Face inside</b> in the style.</p>
 <p class="tip">In SketchUp 2017 to 2019 the last step is yours: double-click the lot until it opens, then click its face.</p>
 <h3>Corner 1 and direction</h3>
-<p>Select the property line. <b>Set corner 1</b> lets you click the first corner. <b>Reverse direction</b> numbers the corners the other way round. <b>Reset</b> goes back to the first numbering.</p></section><section id="subdivide"><h2>Subdivide into lots</h2><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 290" role="img" font-family="Segoe UI, Helvetica, Arial, sans-serif"><title>Three ways to divide a 40 by 30 metre parcel</title><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" fill="#55635b"/></marker></defs><rect width="100%" height="100%" fill="#fff"/><text x="30.0" y="38.0" font-size="16" fill="#1f4d36" text-anchor="start" font-weight="600">Equal lots</text><path d="M30.0 60.0L110.0 60.0L110.0 240.0L30.0 240.0Z" fill="#dcebd3" stroke="#42514a" stroke-width="1.5" stroke-linejoin="round" /><text x="70.0" y="146.0" font-size="14" fill="#24302a" text-anchor="middle" font-weight="600">Lot 1</text><text x="70.0" y="166.0" font-size="11.5" fill="#42514a" text-anchor="middle" font-weight="400">400 sq.m</text><path d="M110.0 60.0L190.0 60.0L190.0 240.0L110.0 240.0Z" fill="#f4e6c3" stroke="#42514a" stroke-width="1.5" stroke-linejoin="round" /><text x="150.0" y="146.0" font-size="14" fill="#24302a" text-anchor="middle" font-weight="600">Lot 2</text><text x="150.0" y="166.0" font-size="11.5" fill="#42514a" text-anchor="middle" font-weight="400">400 sq.m</text><path d="M190.0 60.0L270.0 60.0L270.0 240.0L190.0 240.0Z" fill="#d5e4ee" stroke="#42514a" stroke-width="1.5" stroke-linejoin="round" /><text x="230.0" y="146.0" font-size="14" fill="#24302a" text-anchor="middle" font-weight="600">Lot 3</text><text x="230.0" y="166.0" font-size="11.5" fill="#42514a" text-anchor="middle" font-weight="400">400 sq.m</text><path d="M30.0 60.0L270.0 60.0L270.0 240.0L30.0 240.0Z" fill="none" stroke="#24302a" stroke-width="2.5" stroke-linejoin="round" /><text x="30.0" y="266.0" font-size="13" fill="#55635b" text-anchor="start" font-weight="400">Choose how many</text><text x="310.0" y="38.0" font-size="16" fill="#1f4d36" text-anchor="start" font-weight="600">Set area</text><path d="M310.0 60.0L400.0 60.0L400.0 240.0L310.0 240.0Z" fill="#dcebd3" stroke="#42514a" stroke-width="1.5" stroke-linejoin="round" /><text x="355.0" y="146.0" font-size="14" fill="#24302a" text-anchor="middle" font-weight="600">Lot 1</text><text x="355.0" y="166.0" font-size="11.5" fill="#42514a" text-anchor="middle" font-weight="400">450 sq.m</text><path d="M400.0 60.0L490.0 60.0L490.0 240.0L400.0 240.0Z" fill="#f4e6c3" stroke="#42514a" stroke-width="1.5" stroke-linejoin="round" /><text x="445.0" y="146.0" font-size="14" fill="#24302a" text-anchor="middle" font-weight="600">Lot 2</text><text x="445.0" y="166.0" font-size="11.5" fill="#42514a" text-anchor="middle" font-weight="400">450 sq.m</text><path d="M490.0 60.0L550.0 60.0L550.0 240.0L490.0 240.0Z" fill="#d5e4ee" stroke="#42514a" stroke-width="1.5" stroke-linejoin="round" /><text x="520.0" y="146.0" font-size="14" fill="#24302a" text-anchor="middle" font-weight="600">Lot 3</text><text x="520.0" y="166.0" font-size="11.5" fill="#42514a" text-anchor="middle" font-weight="400">300 sq.m</text><path d="M310.0 60.0L550.0 60.0L550.0 240.0L310.0 240.0Z" fill="none" stroke="#24302a" stroke-width="2.5" stroke-linejoin="round" /><text x="310.0" y="266.0" font-size="13" fill="#55635b" text-anchor="start" font-weight="400">450 sq.m each, then what is left</text><text x="590.0" y="38.0" font-size="16" fill="#1f4d36" text-anchor="start" font-weight="600">Unequal lots</text><path d="M590.0 60.0L662.0 60.0L662.0 240.0L590.0 240.0Z" fill="#dcebd3" stroke="#42514a" stroke-width="1.5" stroke-linejoin="round" /><text x="626.0" y="146.0" font-size="14" fill="#24302a" text-anchor="middle" font-weight="600">Lot 1</text><text x="626.0" y="166.0" font-size="11.5" fill="#42514a" text-anchor="middle" font-weight="400">12 m</text><path d="M662.0 60.0L710.0 60.0L710.0 240.0L662.0 240.0Z" fill="#f4e6c3" stroke="#42514a" stroke-width="1.5" stroke-linejoin="round" /><text x="686.0" y="146.0" font-size="14" fill="#24302a" text-anchor="middle" font-weight="600">Lot 2</text><text x="686.0" y="166.0" font-size="11.5" fill="#42514a" text-anchor="middle" font-weight="400">8 m</text><path d="M710.0 60.0L830.0 60.0L830.0 240.0L710.0 240.0Z" fill="#d5e4ee" stroke="#42514a" stroke-width="1.5" stroke-linejoin="round" /><text x="770.0" y="146.0" font-size="14" fill="#24302a" text-anchor="middle" font-weight="600">Lot 3</text><text x="770.0" y="166.0" font-size="11.5" fill="#42514a" text-anchor="middle" font-weight="400">20 m</text><path d="M590.0 60.0L830.0 60.0L830.0 240.0L590.0 240.0Z" fill="none" stroke="#24302a" stroke-width="2.5" stroke-linejoin="round" /><text x="590.0" y="266.0" font-size="13" fill="#55635b" text-anchor="start" font-weight="400">Slice, then type an area</text></svg>
+<p>Select the property line and open <b>Sides</b>. <b>Set corner 1</b> lets you click the first corner. <b>Reverse direction</b> numbers the corners the other way round. <b>Reset</b> goes back to the first numbering.</p></section><section id="subdivide"><h2>Subdivide into lots</h2><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 290" role="img" font-family="Segoe UI, Helvetica, Arial, sans-serif"><title>Three ways to divide a 40 by 30 metre parcel</title><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" fill="#55635b"/></marker></defs><rect width="100%" height="100%" fill="#fff"/><text x="30.0" y="38.0" font-size="16" fill="#1f4d36" text-anchor="start" font-weight="600">Equal lots</text><path d="M30.0 60.0L110.0 60.0L110.0 240.0L30.0 240.0Z" fill="#dcebd3" stroke="#42514a" stroke-width="1.5" stroke-linejoin="round" /><text x="70.0" y="146.0" font-size="14" fill="#24302a" text-anchor="middle" font-weight="600">Lot 1</text><text x="70.0" y="166.0" font-size="11.5" fill="#42514a" text-anchor="middle" font-weight="400">400 sq.m</text><path d="M110.0 60.0L190.0 60.0L190.0 240.0L110.0 240.0Z" fill="#f4e6c3" stroke="#42514a" stroke-width="1.5" stroke-linejoin="round" /><text x="150.0" y="146.0" font-size="14" fill="#24302a" text-anchor="middle" font-weight="600">Lot 2</text><text x="150.0" y="166.0" font-size="11.5" fill="#42514a" text-anchor="middle" font-weight="400">400 sq.m</text><path d="M190.0 60.0L270.0 60.0L270.0 240.0L190.0 240.0Z" fill="#d5e4ee" stroke="#42514a" stroke-width="1.5" stroke-linejoin="round" /><text x="230.0" y="146.0" font-size="14" fill="#24302a" text-anchor="middle" font-weight="600">Lot 3</text><text x="230.0" y="166.0" font-size="11.5" fill="#42514a" text-anchor="middle" font-weight="400">400 sq.m</text><path d="M30.0 60.0L270.0 60.0L270.0 240.0L30.0 240.0Z" fill="none" stroke="#24302a" stroke-width="2.5" stroke-linejoin="round" /><text x="30.0" y="266.0" font-size="13" fill="#55635b" text-anchor="start" font-weight="400">Choose how many</text><text x="310.0" y="38.0" font-size="16" fill="#1f4d36" text-anchor="start" font-weight="600">Set area</text><path d="M310.0 60.0L400.0 60.0L400.0 240.0L310.0 240.0Z" fill="#dcebd3" stroke="#42514a" stroke-width="1.5" stroke-linejoin="round" /><text x="355.0" y="146.0" font-size="14" fill="#24302a" text-anchor="middle" font-weight="600">Lot 1</text><text x="355.0" y="166.0" font-size="11.5" fill="#42514a" text-anchor="middle" font-weight="400">450 sq.m</text><path d="M400.0 60.0L490.0 60.0L490.0 240.0L400.0 240.0Z" fill="#f4e6c3" stroke="#42514a" stroke-width="1.5" stroke-linejoin="round" /><text x="445.0" y="146.0" font-size="14" fill="#24302a" text-anchor="middle" font-weight="600">Lot 2</text><text x="445.0" y="166.0" font-size="11.5" fill="#42514a" text-anchor="middle" font-weight="400">450 sq.m</text><path d="M490.0 60.0L550.0 60.0L550.0 240.0L490.0 240.0Z" fill="#d5e4ee" stroke="#42514a" stroke-width="1.5" stroke-linejoin="round" /><text x="520.0" y="146.0" font-size="14" fill="#24302a" text-anchor="middle" font-weight="600">Lot 3</text><text x="520.0" y="166.0" font-size="11.5" fill="#42514a" text-anchor="middle" font-weight="400">300 sq.m</text><path d="M310.0 60.0L550.0 60.0L550.0 240.0L310.0 240.0Z" fill="none" stroke="#24302a" stroke-width="2.5" stroke-linejoin="round" /><text x="310.0" y="266.0" font-size="13" fill="#55635b" text-anchor="start" font-weight="400">450 sq.m each, then what is left</text><text x="590.0" y="38.0" font-size="16" fill="#1f4d36" text-anchor="start" font-weight="600">Unequal lots</text><path d="M590.0 60.0L662.0 60.0L662.0 240.0L590.0 240.0Z" fill="#dcebd3" stroke="#42514a" stroke-width="1.5" stroke-linejoin="round" /><text x="626.0" y="146.0" font-size="14" fill="#24302a" text-anchor="middle" font-weight="600">Lot 1</text><text x="626.0" y="166.0" font-size="11.5" fill="#42514a" text-anchor="middle" font-weight="400">12 m</text><path d="M662.0 60.0L710.0 60.0L710.0 240.0L662.0 240.0Z" fill="#f4e6c3" stroke="#42514a" stroke-width="1.5" stroke-linejoin="round" /><text x="686.0" y="146.0" font-size="14" fill="#24302a" text-anchor="middle" font-weight="600">Lot 2</text><text x="686.0" y="166.0" font-size="11.5" fill="#42514a" text-anchor="middle" font-weight="400">8 m</text><path d="M710.0 60.0L830.0 60.0L830.0 240.0L710.0 240.0Z" fill="#d5e4ee" stroke="#42514a" stroke-width="1.5" stroke-linejoin="round" /><text x="770.0" y="146.0" font-size="14" fill="#24302a" text-anchor="middle" font-weight="600">Lot 3</text><text x="770.0" y="166.0" font-size="11.5" fill="#42514a" text-anchor="middle" font-weight="400">20 m</text><path d="M590.0 60.0L830.0 60.0L830.0 240.0L590.0 240.0Z" fill="none" stroke="#24302a" stroke-width="2.5" stroke-linejoin="round" /><text x="590.0" y="266.0" font-size="13" fill="#55635b" text-anchor="start" font-weight="400">Slice, then type an area</text></svg>
 
 <p>Only the parcel or lots you selected are divided.</p>
 <h3>Slice, one line at a time</h3>
-<ol><li>Press <b>Slice Lots</b> and click your lot.</li>
+<ol><li>Select your lot, press <b>Divide</b> in the panel and choose <b>Slice by hand</b>.</li>
 <li>Click two points of the line. It can go in any direction.</li>
 <li>To cut only one lot, turn off <b>Cut every lot the line crosses</b>.</li></ol>
 <h3>Equal lots, or lots of one area</h3>
-<p>Press <b>Divide into Equal Lots</b>, point at the side along the road, type how many, and click. Type another number to change it. The panel has the same, with more choices:</p>
-<ol><li>Open <b>Divide automatically</b> and choose <b>Equal lots</b> or <b>Lots of a set area</b>.</li>
+<p>Press <b>Divide</b> on the toolbar, point at the side along the road, type how many, and click. Type another number to change it. For more choices:</p>
+<ol><li>Press <b>Divide</b> in the panel, then <b>By numbers</b>, and choose <b>Equal lots</b> or <b>Lots of a set area</b>.</li>
 <li>Give the direction: type it, or use <b>Follow a line</b> or <b>Click 2 points</b>.</li>
 <li>Press <b>Preview in model</b>, then <b>Divide</b>.</li></ol>
 <h3>Unequal lots and remainders</h3>
@@ -192,7 +195,7 @@ Curve,S 36 30 00 E,14.142,10,R,Chord</pre>
 <li><b>Rename a lot:</b> type in the list.</li>
 <li><b>Undo it all:</b> <b>Remove subdivision</b> brings the original property line back.</li></ul>
 <h3 id="remove">Remove one lot</h3>
-<ol><li>Open <b>Subdivide Lot</b> and press <b>Remove</b> beside the lot. Or right-click the lots, choose <b>Remove a Lot</b> and click it.</li>
+<ol><li>Select the lots and press <b>Remove</b> beside the lot in the panel. Or right-click the lots, choose <b>Remove a Lot</b> and click it.</li>
 <li>Choose who gets its land. The drawing shows the new shape and area in green.</li>
 <li>Press <b>Remove lot</b>, or Enter.</li></ol>
 <table><tr><th>Choice</th><th>What happens</th></tr>
@@ -200,13 +203,42 @@ Curve,S 36 30 00 E,14.142,10,R,Chord</pre>
 <tr><td>Two neighbours share it</td><td>Each gets half of the area. Only for a lot that lies between two others.</td></tr>
 <tr><td>No lot</td><td>For a road, a park or open space. <b>Put it back</b> in the list makes it a lot again.</td></tr></table>
 <p>The other lots keep their names, numbers and areas. If you delete a lot with the Delete key, the same question comes up, so that no hole is left.</p>
-<p class="tip">Areas are exact, with true curves. SketchUp's Entity Info measures curves as short straight pieces, so it can show a little less or more.</p></section><section id="ground"><h2>Make ground</h2><h3>From survey points</h3>
-<ol><li>Open <b>Toposolid &gt; Import</b> and choose where the points come from: a file, or what is selected.</li>
+<p class="tip">Areas are exact, with true curves. SketchUp's Entity Info measures curves as short straight pieces, so it can show a little less or more.</p></section><section id="papers"><h2>Descriptions, tables, files</h2><p>These are under <b>More</b> in the panel, and on the right-click menu under <b>Papers and Planning</b>. They work on what is selected. With nothing selected, all lots count.</p>
+<h3>Technical description</h3>
+<ol><li>Select a lot and choose <b>Technical description</b>.</li>
+<li>Tick <b>Coordinates of the corners</b> if you want them in the text.</li>
+<li>Press <b>Copy</b> and paste it into your document, or <b>Save as a text file</b>.</li></ol>
+<p class="warn">Have a licensed surveyor check the text before it goes into a deed.</p>
+<h3>Lot table</h3>
+<ol><li>Choose <b>Lot table</b>. Take the tick away at <b>Bearings and distances of each side</b> for only names and areas.</li>
+<li>Press <b>Place it in the drawing</b> and click where its top left corner goes.</li></ol>
+<p>The table changes along with the lots, wherever you move it. Its letters have the size and colour of the style for new lines. Text typed into it by hand is lost when a lot changes.</p>
+<h3>Save for Excel or CAD</h3>
+<ul><li><b>For Excel</b>: a CSV file with one row for each side: bearing, distance, curve, and the coordinates of the corner.</li>
+<li><b>For CAD</b>: a DXF file with the outlines, true curves, names and areas.</li></ul>
+<p>Sizes in these files are always in metres.</p></section><section id="planning"><h2>Setbacks, roads, checking</h2>
+<h3>Setback lines: where you can build</h3>
+<ol><li>Select one or more lots and choose <b>Setback lines</b> under <b>More</b>.</li>
+<li>Type how far a building must stay from the road side, left and right, and the back.</li>
+<li>Press <b>Click the road side</b> and click that side in the model.</li></ol>
+<p>The area you can build on is written in the lot. The lines change along with the lot. To change the distances, do it again. To take them away, delete the group.</p>
+<h3>Road or easement</h3>
+<table><tr><th>Choice</th><th>What happens</th></tr>
+<tr><td><b>Road</b></td><td>The strip is cut out. Its land belongs to no lot, and the lots become smaller</td></tr>
+<tr><td><b>Easement</b></td><td>The strip is only marked, such as for a drain. The lots keep the land</td></tr></table>
+<ol><li>Select the lot or lots, choose <b>Road or easement</b>, and type the width.</li>
+<li>Press <b>Click its middle line</b> and click its two ends. It runs straight through all lots on its way.</li></ol>
+<p>For a road with a bend, cut one straight part after the other. One Undo takes a road back.</p>
+<h3>Measure</h3>
+<p>Click two points. You get the bearing, the distance, and the bearing the other way round.</p>
+<h3>Check my plan</h3>
+<p>It looks for open lines, lots that lie over each other, lots that were deleted by hand, areas that do not add up, missing or double names, very short sides and old bearings. Press <b>Show</b> to see one in the model.</p></section><section id="ground"><h2>Make ground</h2><h3>From survey points</h3>
+<ol><li>Open <b>More &gt; Ground &gt; Import</b> and choose where the points come from: a file, or what is selected.</li>
 <li>For a CSV, check the <b>Column order</b> and <b>Units</b>.</li>
 <li>Set the <b>Sub contour every (m)</b> and the thickness, then press <b>Create toposolid</b>.</li></ol>
 <p>To fit the ground to a lot, select the property line first and tick <b>Clip to the selected property line or face</b>. The ground then follows that line when you move or change it.</p>
 <h3>Draw it</h3>
-<p>Press <b>Draw Ground</b> and click the outline. <b>Toposolid &gt; Draw</b> has lines, rectangles, circles, arcs and curves, and can pick edges, a face or a property line. Click the outline, then press <b>Create toposolid</b>.</p>
+<p>Press <b>Toposolid</b> and click the outline. <b>Toposolid &gt; Draw</b> has lines, rectangles, circles, arcs and curves, and can pick edges, a face or a property line. Click the outline, then press <b>Create toposolid</b>.</p>
 <h3>Detail, for slow computers</h3>
 <p><b>Detail</b> is kept on each computer. <b>Automatic</b> tests the speed and chooses for you.</p>
 <table><tr><th>Setting</th><th>Points used</th></tr>
@@ -232,7 +264,7 @@ Curve,S 36 30 00 E,14.142,10,R,Chord</pre>
 <p><b>Reset to original shape</b> takes back all shaping.</p></section><section id="cut"><h2>Cut, volumes and backfill</h2><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 440" role="img" font-family="Segoe UI, Helvetica, Arial, sans-serif"><title>Section through a footing showing what is dug, what stays and what is backfilled</title><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" fill="#55635b"/></marker></defs><rect width="100%" height="100%" fill="#fff"/><path d="M30.0 110.0L560.0 110.0L560.0 400.0L30.0 400.0Z" fill="#b9966c" stroke="none" stroke-width="1.5" stroke-linejoin="round" /><path d="M75.0 110.0L515.0 110.0L435.0 310.0L435.0 325.0L155.0 325.0L155.0 310.0Z" fill="#e3cfa9" stroke="#7a5a34" stroke-width="1.5" stroke-linejoin="round" stroke-dasharray="6 4"/><path d="M200.0 310.0L390.0 310.0L390.0 325.0L200.0 325.0Z" fill="#7f8a86" stroke="none" stroke-width="1.5" stroke-linejoin="round" /><path d="M200.0 260.0L390.0 260.0L390.0 310.0L200.0 310.0Z" fill="#a9b0ae" stroke="#4b5553" stroke-width="1.5" stroke-linejoin="round" /><path d="M275.0 60.0L315.0 60.0L315.0 260.0L275.0 260.0Z" fill="#a9b0ae" stroke="#4b5553" stroke-width="1.5" stroke-linejoin="round" /><path d="M30.0 110.0L75.0 110.0" fill="none" stroke="#4d7a34" stroke-width="4" stroke-linejoin="round" /><path d="M515.0 110.0L560.0 110.0" fill="none" stroke="#4d7a34" stroke-width="4" stroke-linejoin="round" /><path d="M390.0 292.0L435.0 292.0" fill="none" stroke="#55635b" stroke-width="1.2" stroke-linejoin="round" marker-start="url(#a)" marker-end="url(#a)"/><text x="412.5" y="292.0" font-size="13" fill="#42514a" text-anchor="middle" font-weight="400"></text><text x="442.0" y="296.0" font-size="13" fill="#24302a" text-anchor="start" font-weight="400">Working space</text><text x="490.0" y="215.0" font-size="13" fill="#24302a" text-anchor="start" font-weight="400">Side slope</text><text x="178.0" y="200.0" font-size="14" fill="#5c4420" text-anchor="middle" font-weight="600">Backfill</text><text x="405.0" y="200.0" font-size="14" fill="#5c4420" text-anchor="middle" font-weight="600">Backfill</text><text x="295.0" y="291.0" font-size="14" fill="#24302a" text-anchor="middle" font-weight="600">Footing</text><path d="M295.0 320.0L295.0 362.0" fill="none" stroke="#24302a" stroke-width="1.2" stroke-linejoin="round" /><text x="295.0" y="378.0" font-size="13" fill="#24302a" text-anchor="middle" font-weight="400">Overcut underneath, here lean concrete</text><text x="330.0" y="82.0" font-size="13" fill="#24302a" text-anchor="start" font-weight="400">Column</text><text x="40.0" y="100.0" font-size="13" fill="#3b6126" text-anchor="start" font-weight="400">Ground</text><text x="595.0" y="120.0" font-size="16" fill="#24302a" text-anchor="start" font-weight="600">Dug</text><text x="595.0" y="152.0" font-size="16" fill="#55635b" text-anchor="start" font-weight="400">− Stays in the ground</text><text x="595.0" y="184.0" font-size="16" fill="#55635b" text-anchor="start" font-weight="400">− Overcut fill that is not soil</text><text x="595.0" y="216.0" font-size="16" fill="#55635b" text-anchor="start" font-weight="400">− Kept empty (rooms, tanks)</text><text x="595.0" y="248.0" font-size="16" fill="#1f4d36" text-anchor="start" font-weight="600">= Backfill</text><path d="M595.0 266.0L835.0 266.0" fill="none" stroke="#c3cac4" stroke-width="1.5" stroke-linejoin="round" /><text x="595.0" y="292.0" font-size="16" fill="#24302a" text-anchor="start" font-weight="600">Dug − Backfill</text><text x="595.0" y="316.0" font-size="16" fill="#1f4d36" text-anchor="start" font-weight="600">= Soil to remove</text></svg>
 
 <ol><li>Model your footings, slabs or basement as <b>solid groups or components</b>, in their real place.</li>
-<li>Select them and open <b>Toposolid &gt; Cut</b>. Press <b>Add selected</b>, or use <b>Pick solids in the model</b>.</li>
+<li>Select them and open <b>Cut</b>. Press <b>Add selected</b>, or use <b>Pick solids in the model</b>.</li>
 <li>For each solid, set the working space, side slope and overcut.</li>
 <li>Read what is dug, what stays, and the backfill.</li></ol>
 <ul><li>No solid yet? <b>Draw a void</b> makes a simple pit.</li>
@@ -240,11 +272,11 @@ Curve,S 36 30 00 E,14.142,10,R,Chord</pre>
 <li>If you change the ground or a solid, press <b>Update cuts</b>. The panel tells you when it is needed.</li></ul>
 <p class="warn">Backfill takes off only the solids in the list. The inside of a basement counts as backfill until you draw a solid in it and choose <b>Kept empty</b>. Solids that are left out are named under the total.</p>
 <p>If a solid is refused, it is not closed. <b>Solid Doctor</b> can show where.</p></section><section id="coordinates"><h2>Set your coordinates</h2><p>Keep the model near the SketchUp origin, and tell it where one point really is.</p>
-<ol><li>Open <b>Coordinates &gt; Set point</b> and press <b>Pick a point</b>.</li>
+<ol><li>Open <b>More &gt; Map coordinates</b> and press <b>Pick a point</b>.</li>
 <li>Click a point you know, such as a monument.</li>
 <li>Type its easting, northing and elevation, and press <b>Set coordinates</b>.</li></ol>
 <p>Everything uses this: property lines, ground, labels and readings. It is saved in the model. Your drawing does not move.</p>
-<p><b>Inspect</b> reads the coordinates of any point under the mouse.</p>
+<p><b>Read points</b> reads the coordinates of any point under the mouse.</p>
 <h3>True north and project north</h3>
 <p>Under <b>North</b>, follow a line, click <b>2 points</b>, or type an angle. <b>Save as scenes</b> makes a top view for each. Bearings are always counted from the green axis.</p></section><section id="labels"><h2>Coordinate labels</h2><ol><li>Press <b>Place Labels</b>.</li>
 <li>Click a <b>corner, line, face or guide point</b>.</li>
@@ -256,7 +288,7 @@ Curve,S 36 30 00 E,14.142,10,R,Chord</pre>
 <tr><td>Click empty space</td><td>Nothing is placed. Put a guide point there first</td></tr></table>
 <ul><li><b>Bring texts near their points</b> pulls in texts that are far away, for the present view.</li>
 <li><b>Update all</b> refreshes every label, and selects those that are no longer on anything.</li>
-<li><b>Edit type</b> changes prefixes, units, decimals and size, for all labels of that type.</li></ul></section><section id="text"><h2>Text size and LayOut</h2><p>Under <b>Style &gt; Texts</b>, bearings have a font, size, colour and direction. The name and area use the same, unless you take away the tick at <b>Same font, size and colour as the bearings</b>.</p>
+<li><b>Edit type</b> changes prefixes, units, decimals and size, for all labels of that type.</li></ul></section><section id="text"><h2>Text size and LayOut</h2><p>Under <b>Edit style</b>, texts have a size and colour. Open <b>More</b> there for the font and direction. The name and area use the same, unless you take away the tick at <b>Same font, size and colour as the bearings</b>.</p>
 <table><tr><th>Size</th><th>Use it for</th></tr>
 <tr><td><b>Automatic</b></td><td>Quick work. Text fits its side or lot</td></tr>
 <tr><td><b>mm on paper</b></td><td>Printed drawings. Needs the drawing scale</td></tr>
@@ -266,12 +298,12 @@ Curve,S 36 30 00 E,14.142,10,R,Chord</pre>
 <tr><td><b>Level</b></td><td>Text is always level with the sheet</td></tr>
 <tr><td><b>Along the longest side</b></td><td>The name is turned like the longest side of its lot</td></tr>
 <tr><td><b>Always faces you (SketchUp text)</b></td><td>The name keeps one size at any zoom</td></tr></table>
-<p>Without units, take away the tick at <b>Units on lengths (m)</b> or <b>Units on areas (sq.m)</b>, under What to show.</p>
+<p>Without units, take away the tick at <b>Units on lengths</b> or <b>Units on areas</b>, under What to show.</p>
 <h3>Scenes with different scales</h3>
 <p>Texts in mm on paper fit one drawing scale. For a plan at 1:200 and a site plan at 1:500 in one model, give the scenes a scale of their own:</p>
 <ol><li>Click the scene in SketchUp.</li>
 <li>Choose <b>Extensions &gt; Site Survey Tools &gt; Scale of This Scene...</b> and type 200 for 1:200.</li>
-<li>Do the same for the other scenes. All of them are listed under Coordinates &gt; <b>Scales</b>.</li>
+<li>Do the same for the other scenes. All of them are listed under More, <b>Text size for each scene</b>.</li>
 <li>In LayOut, set the viewport of each scene to the same scale.</li></ol>
 <p>Every scale has its own texts, on a tag such as <i>Survey - Scale 1 to 200</i>. Leave those tags as they are: the scenes switch them. <b>Edit Texts</b> moves the texts of the scene you see. Lines and ground are the same in every scene.</p>
 <h3>To move or change a text</h3>
@@ -280,7 +312,7 @@ Curve,S 36 30 00 E,14.142,10,R,Chord</pre>
 <li>Click a bearing to put it on the other side of its line.</li>
 <li>Double-click a text to change it: a name, a bearing and length, or which corner is number 1.</li>
 <li>Click a text and press Delete to put it back. Right-click for more, such as its font and size.</li></ol>
-<p>Texts stay where you put them when the line changes. For all bearings at once, choose outside or inside at <b>Side of the line</b> under Style &gt; <b>Texts</b>.</p>
+<p>Texts stay where you put them when the line changes. For all bearings at once, choose outside or inside at <b>Side of the line</b> under Edit style, <b>More</b>.</p>
 <h3>To print text 2 mm high</h3>
 <ol><li>Choose <b>mm on paper</b> and type <code>2</code>.</li>
 <li>Under <b>Drawing scale of this model</b>, type the scale of your LayOut view, such as <code>200</code> for 1:200. Every text changes at once.</li>
@@ -293,12 +325,12 @@ Curve,S 36 30 00 E,14.142,10,R,Chord</pre>
 <h3>Styles</h3>
 <p>A style is a named set of colours, line type and texts. Lines and lots that use the same style look the same. Lots get the style of the line they are cut from.</p>
 <h3>To make your own style</h3>
-<ol><li>Select a property line or lots and open <b>Style</b>.</li>
-<li>Press <b>Duplicate</b>, type a name and press <b>Make the copy</b>. What is selected gets it, and so do new lines, unless you take those ticks away.</li>
+<ol><li>Select a property line or lots and press <b>Edit style</b>.</li>
+<li>Press <b>Make a copy</b>, type a name and press <b>Make the copy</b>. What is selected gets it, and so do new lines, unless you take those ticks away.</li>
 <li>Change the colours or texts, then press <b>Save style</b>. Everything with that style changes.</li></ol>
 <h3>To give a style to other lines</h3>
-<p>Select the line or lots and choose from <b>Style</b> on the <b>Property Line</b> or <b>Subdivide</b> page. It changes at once. For a new line, choose <b>Style of the new line</b> before you create it. Lines you draw next get it too.</p>
-<p>Or from the Style page:</p>
+<p>Select the line or lots and choose from <b>Style</b> in the panel. It changes at once. For a new line, choose <b>Style of the new line</b> before you create it. Lines you draw next get it too.</p>
+<p>Or from the page <b>Edit style</b>:</p>
 <ol><li>Choose it in the list at <b>Style</b>.</li><li>Select the lines or lots in the model.</li><li>Press <b>Give to selected</b>.</li></ol>
 <table><tr><th>Button</th><th>What it does</th></tr>
 <tr><td><b>Save style</b></td><td>Changes the style and everything that uses it</td></tr>
@@ -314,8 +346,10 @@ Curve,S 36 30 00 E,14.142,10,R,Chord</pre>
 <p>While drawing an outline you can type a length and bearing together, like <code>12.5; N 45 E</code>.</p></section><section id="problems"><h2>If something goes wrong</h2><dl>
 <dt>A new version changes nothing</dt><dd>Restart SketchUp. Then look at the version number at the top right of the panel.</dd>
 <dt>The plugin does not load</dt><dd>It is not signed. In Extension Manager, press the gear and choose <b>Unrestricted</b>, then restart.</dd>
+<dt>Where did the buttons of version 4 go?</dt><dd>Select a line, lots or ground, and the panel shows what fits. The rest is under <b>More</b> in the panel, and in the menu <b>Extensions &gt; Site Survey Tools</b>.</dd>
+<dt>The panel says that the drawing was written in other units</dt><dd>The units of SketchUp were changed. Press <b>Write them again</b>, or choose Metres or Feet under <b>More</b>.</dd>
 <dt>Entity Info shows no area</dt><dd>Right-click the line or lots and choose <b>Show Area in Entity Info</b>.</dd>
-<dt>Lines are all black</dt><dd>Press <b>Show line colours</b> under Style.</dd>
+<dt>Lines are all black</dt><dd>Press <b>Show line colours</b> under Edit style.</dd>
 <dt>The line type did not change</dt><dd>Other objects are on the same tag. Give the lines a tag of their own.</dd>
 <dt>Text is too big or too small</dt><dd>Check the drawing scale under Style, or choose Automatic.</dd>
 <dt>To install a newer version</dt><dd>Choose <b>Extensions &gt; Site Survey Tools &gt; Update from File...</b> and pick the <code>.rbz</code> file you downloaded. Then restart SketchUp: the new version works from then on. Your drawings, styles and settings stay.</dd>

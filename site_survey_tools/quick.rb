@@ -10,7 +10,7 @@ module SiteSurveyTools
     module_function
 
     # Whether each command can be used with this selection: see kind.
-    NEEDS = { 'slice' => %w[line face lots], 'divide' => %w[line face], 'lines' => %w[lots line], 'text' => %w[lots line], 'points' => %w[ground], 'outline' => %w[ground] }.freeze
+    NEEDS = { 'slice' => %w[line face lots], 'divide' => %w[line lots face], 'lines' => %w[lots line], 'text' => %w[lots line], 'points' => %w[ground], 'outline' => %w[ground] }.freeze
 
     # What is selected: 'line', 'lots', 'ground', 'solid', 'face' or nil. SketchUp
     # asks often, so this has to be quick.
@@ -72,8 +72,9 @@ module SiteSurveyTools
       with('text', 'whose texts you want to change') { run('edit_texts') }
     end
 
+    # Equal lots. What is divided already gets another line.
     def divide
-      with('divide', 'to divide') { run('divide_lot') if closed? }
+      with('divide', 'to divide') { kind == 'lots' ? run('slice_start', 'mode' => 'slice') : (run('divide_lot') if closed?) }
     end
 
     # An open property line is fine, until a lot is needed. Then the missing side is
@@ -83,7 +84,7 @@ module SiteSurveyTools
       return true if open.empty?
       begin
         side = Actions.closing(open[0]).last
-        what = side ? "a straight side of #{format('%.2f', side[1])} m, #{side[0]}" : 'nothing to add, as its two ends are at the same place'
+        what = side ? "a straight side of #{Units.length(side[1])}, #{side[0]}" : 'nothing to add, as its two ends are at the same place'
         answer = UI.messagebox("This property line is open: a side is missing.\n\nYes: close it with #{what}, and go on.\nNo: draw the missing side yourself, straight or curved.\nCancel: leave it open.", MB_YESNOCANCEL)
       rescue ArgumentError => e # a straight side will not do
         answer = UI.messagebox("This property line is open: a side is missing.\n\n#{e.message}\n\nDraw the missing side yourself?", MB_YESNO) == IDYES ? IDNO : IDCANCEL
@@ -206,7 +207,8 @@ module SiteSurveyTools
       menu.add_separator
       item(menu, 'Remove Subdivision') { run('remove_subdivision') }
       item(menu, 'Style...') { Dialog.show('style/lines') }
-      item(menu, 'Areas and Options...') { Dialog.show('subdivide') }
+      papers_menu(menu)
+      item(menu, 'Open Panel') { Dialog.show('start') }
     end
 
     def line_menu(menu)
@@ -229,11 +231,12 @@ module SiteSurveyTools
       item(menu, 'Pick Corner 1') { run('pick_corner') } if state['closed']
       item(menu, 'Edit Lines') { run('edit_line') }
       item(menu, 'Edit Texts') { edit_texts }
-      item(menu, 'Find Missing Bearings and Lengths...') { Dialog.show('property/table') } if state['open']
-      item(menu, 'Edit Bearings and Lengths...') { Dialog.show('property/table') }
+      item(menu, 'Find Missing Bearings and Lengths...') { Dialog.show('property/sides') } if state['open']
+      item(menu, 'Edit Bearings and Lengths...') { Dialog.show('property/sides') }
       item(menu, 'Reverse Direction') { run('reverse_corners') }
       item(menu, 'Style...') { Dialog.show('style/lines') }
-      item(menu, 'Options...') { Dialog.show('property') }
+      papers_menu(menu)
+      item(menu, 'Open Panel') { Dialog.show('start') }
     end
 
     def face_items(menu)
@@ -242,6 +245,15 @@ module SiteSurveyTools
       item(menu, 'Face Inside', now) { run('set_face', 'on' => !now) }
       item(menu, 'Show Area in Entity Info') { run('check_area') } if Actions.one_to_read?
     end
+
+    # What can be made of the lots.
+    def papers_menu(menu)
+      sub = menu.add_submenu('Papers and Planning')
+      PAPERS.each { |title, page| item(sub, title) { Dialog.show("tools/#{page}") } }
+    end
+
+    PAPERS = [['Technical Description...', 'describe'], ['Lot Table...', 'table'], ['Save for Excel or CAD...', 'export'],
+              ['Setback Lines...', 'setback'], ['Road or Easement...', 'road'], ['Check My Plan...', 'check']].freeze
 
     def label_menu(menu)
       now = Actions.label_state
@@ -329,23 +341,31 @@ module SiteSurveyTools
     def commands
       [
         ['Draw Lot', 'draw', 'Click the corners of a lot, go on from an open line, or connect two lines', 'draw', -> { run('draw_lot') }],
+        ['Divide', 'divide', 'Point at the road side, type how many lots, click. Tab: slice by hand', 'divide', -> { divide }],
         ['Slice Lots', 'slice', 'Cut a lot in two with a line', 'slice', -> { slice('slice') }],
-        ['Divide into Equal Lots', 'divide', 'Point at the road side, type how many lots, click', 'divide', -> { divide }],
         ['Edit Lines', 'lines', 'Drag any line or corner: of a property line, around lots or between them', 'lines', -> { edit_lines }],
         ['Edit Texts', 'text', 'Drag a bearing, name or corner number. Double-click one to change it', 'text', -> { edit_texts }],
         nil,
-        ['Draw Ground', 'ground', 'Click the outline of the ground', 'ground', -> { run('sketch_shape', 'purpose' => 'new', 'shape' => 'line') }],
+        ['Toposolid', 'ground', 'Click the outline of new ground', 'ground', -> { run('sketch_shape', 'purpose' => 'new', 'shape' => 'line') }],
         ['Edit Points', 'points', 'Raise, lower, add or delete points of the ground', 'points', -> { with('points', 'to shape') { run('edit_topo') } }],
         ['Cut and Backfill', 'cut', 'Cut the ground with footings and other solids, and see the volumes', 'cut', -> { cut }],
         nil,
         ['Place Labels', 'label', 'Click a point, then click where its northing and easting go', 'label', -> { run('place_labels') }],
-        ['Inspect Coordinates', 'inspect', 'Read the northing, easting and elevation under the mouse', 'inspect', -> { run('inspect_points') }]
+        ['Inspect Coordinates', 'inspect', 'Read the northing, easting and elevation under the mouse', 'inspect', -> { run('inspect_points') }],
+        ['Measure', 'measure', 'Bearing and distance between two points', 'measure', -> { run('measure') }]
       ]
     end
 
-    TOOLS = { 'draw' => 'DrawLot', 'divide' => 'DivideLot', 'points' => 'EditPoints', 'label' => 'PlaceLabel', 'inspect' => 'InspectPoints', 'cut' => 'Cut', 'text' => 'EditTexts' }.freeze
+    # The buttons of the toolbar, few enough to know them all. The rest is in the menu.
+    TOOLBAR = %w[draw divide lines text ground].freeze
 
-    USES = { 'slice' => %w[line lots face], 'divide' => %w[line face], 'lines' => %w[lots line], 'text' => %w[lots line], 'points' => %w[ground], 'cut' => %w[ground] }.freeze
+    def on_toolbar?(icon)
+      TOOLBAR.include?(icon)
+    end
+
+    TOOLS = { 'draw' => 'DrawLot', 'divide' => 'DivideLot', 'points' => 'EditPoints', 'label' => 'PlaceLabel', 'inspect' => 'InspectPoints', 'measure' => 'Measure', 'cut' => 'Cut', 'text' => 'EditTexts' }.freeze
+
+    USES = { 'slice' => %w[line lots face], 'divide' => %w[line lots face], 'lines' => %w[lots line], 'text' => %w[lots line], 'points' => %w[ground], 'cut' => %w[ground] }.freeze
     CROWD = 20_000 # with more than this in the model it is not counted
 
     # Whether the model has something that a command can work on.
@@ -395,6 +415,7 @@ module SiteSurveyTools
       sketch = Tools::SketchTool.active
       on = case need
            when 'slice' then slicer && slicer.mode == 'slice'
+           when 'divide' then Guide.tool == 'DivideLot' || (slicer && slicer.mode == 'slice' && kind == 'lots')
            when 'lines' then (slicer && slicer.mode == 'change') || Guide.tool == 'EditLine'
            when 'ground' then sketch && sketch.purpose == 'new'
            else Guide.tool && Guide.tool == TOOLS[need]

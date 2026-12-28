@@ -88,8 +88,8 @@ module SiteSurveyTools
       end
 
       def told(c)
-        return format('%.2f sq.m belongs to no lot.', @lots[@id]['area']) if c['key'] == 'out'
-        c['changes'].map { |n, (before, after)| "#{name_of(n)}: #{format('%.2f', before)} to #{format('%.2f', after)} sq.m." }.join(' ')
+        return "#{Units.area(@lots[@id]['area'])} belongs to no lot." if c['key'] == 'out'
+        c['changes'].map { |n, (before, after)| "#{name_of(n)}: #{Units.area_number(before)} to #{Units.area(after)}." }.join(' ')
       end
 
       def changed
@@ -207,7 +207,7 @@ module SiteSurveyTools
         lot = @after[id]
         outline(view, lot, 'green', 5)
         middle = Builder.roomiest(lot['points'], lot['bulges'], 6)[0]
-        view.draw_text(view.screen_coords(world(middle)), "#{name_of(id)}\n#{format('%.2f sq.m', lot['area'])}", Tools.text_style('green', 12, true))
+        view.draw_text(view.screen_coords(world(middle)), "#{name_of(id)}\n#{Units.area(lot['area'])}", Tools.text_style('green', 12, true))
       end
 
       # --- done

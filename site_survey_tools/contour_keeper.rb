@@ -81,6 +81,7 @@ module SiteSurveyTools
       check_bearings(model, groups)
       check_lots(groups)
       check_labels(model)
+      check_sheets(model)
       contours = model.entities.grep(Sketchup::Group).select { |g| read(g, 'owner_pid') } # rubocop:disable SketchupSuggestions/ModelEntities
       return if contours.empty?
       jobs = grounds.select { |g| read(g, 'contours_pid') }.map { |g| job_for(g, contours) }.compact
@@ -125,6 +126,14 @@ module SiteSurveyTools
       labels = Labels.all
       jobs = labels.map { |g| Labels.safely { Labels.job_for(g, labels) } }.compact
       apply(model, 'Coordinate Labels', jobs.map { |job| -> { Labels.safely(&job) } })
+    end
+
+    # Tables, setback lines and easements are drawn from the lots, so they follow them.
+    def check_sheets(model)
+      return if model.active_path
+      groups = model.entities.grep(Sketchup::Group) # rubocop:disable SketchupSuggestions/ModelEntities
+      jobs = groups.select { |g| Zones.zone?(g) }.map { |g| Zones.job_for(g) } + groups.select { |g| LotTable.table?(g) }.map { |g| LotTable.job_for(g) }
+      apply(model, 'Lot Table and Setbacks', jobs.compact)
     end
 
     # A copied subdivision becomes one of its own.

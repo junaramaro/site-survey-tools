@@ -71,18 +71,18 @@ module SiteSurveyTools
 
     def describe(b, units = nil)
       per = SurveyMath.perimeter(b['points'], b['bulges'], b['closed'])
-      lines = ["Corners: #{b['points'].size}", "Perimeter: #{format('%.3f', per)} m"]
+      lines = ["Corners: #{b['points'].size}", "Perimeter: #{Units.length(per, 3)}"]
       if b['closed']
         area = SurveyMath.signed_area(b['points'], b['bulges']).abs
-        lines << "Area: #{format('%.3f', area)} sq.m (#{format('%.4f', area / 10_000.0)} ha)"
+        lines << "Area: #{Units.area(area, 3)} (#{Units.feet? ? format('%.4f acres', area / Units::FOOT**2 / 43_560.0) : format('%.4f ha', area / 10_000.0)})"
         lines << "Shown as: #{Builder.area_text(area, units)}" if %w[ft2 acre m2_ft2].include?(units)
       else
         lines << 'Open line (does not close, so no area)'
         side = SurveyMath.missing_side(b['points'])
-        lines << "Missing to close it: #{side[0]}, #{format('%.3f', side[1])} m" if side
+        lines << "Missing to close it: #{side[0]}, #{Units.length(side[1], 3)}" if side
       end
       if b['misclosure']
-        lines << "Closure error: #{format('%.4f', b['misclosure'])} m"
+        lines << "Closure error: #{Units.length(b['misclosure'], 4)}"
         lines << "Precision: 1 : #{b['precision'].round}" if b['precision']
       end
       lines << b['note'] if b['note']
@@ -197,7 +197,7 @@ module SiteSurveyTools
       moved = (0...n).reject { |i| ends[i] }.select { |i| [i, (i + 1) % n].any? { |k| SurveyMath.distance(was[k], now[k]) > 0.0005 } }
       return nil if moved.empty?
       rows = SurveyMath.rows_of(now, made['bulges'], true)
-      list = moved.first(3).map { |i| "side #{i + 1} is now #{rows[i]['bearing']}, #{rows[i]['distance']} m" }
+      list = moved.first(3).map { |i| "side #{i + 1} is now #{rows[i]['bearing']}, #{Units.length(rows[i]['distance'].to_f, 3)}" }
       "To keep the lot closed, #{list.join('; ')}#{moved.size > 3 ? '; and more' : ''}."
     end
 
@@ -226,7 +226,7 @@ module SiteSurveyTools
       else
         far = gap > SurveyMath.perimeter(points, bulges, false) / 100.0
         return { 'unmet' => { 'gap' => format('%.3f', gap), 'bearing' => side ? side[0] : '', 'spread' => !far, 'last' => points.size > 3 },
-                 'warn' => true, 'message' => "Not changed yet: the last side ends #{format('%.3f', gap)} m away from corner 1. Choose how to close the lot." }
+                 'warn' => true, 'message' => "Not changed yet: the last side ends #{Units.length(gap, 3)} away from corner 1. Choose how to close the lot." }
       end
       sound(made)
     end
@@ -347,7 +347,7 @@ module SiteSurveyTools
         lines.zip(made).each { |line, (points, bulges, _)| Builder.close_line(line, points, bulges) }
       end
       sides = made.map(&:last).compact
-      told = sides.map { |bearing, long| "#{bearing}, #{format('%.3f', long)} m" }.join('; ')
+      told = sides.map { |bearing, long| "#{bearing}, #{Units.length(long, 3)}" }.join('; ')
       { 'message' => (sides.empty? ? 'Closed: its ends were at the same place.' : "Closed with a straight side: #{told}. If your survey has another side there, press Undo and add that one instead."),
         'context' => context }
     end
@@ -369,7 +369,7 @@ module SiteSurveyTools
       end
       select_only([line])
       area = line.get_attribute(Builder::DICT, 'area_m2')
-      Dialog.tell(area ? format('Lot closed: %.2f sq.m.', area) : other ? 'The two lines are one now. It is still open.' : 'Sides added. The line is still open.')
+      Dialog.tell(area ? "Lot closed: #{Units.area(area)}." : other ? 'The two lines are one now. It is still open.' : 'Sides added. The line is still open.')
     end
 
     # Corners and curves of an open line once it is closed, and the side that is added.
@@ -1532,10 +1532,11 @@ module SiteSurveyTools
       id = p['id'].to_i
       raise ArgumentError, 'That lot is no longer there' unless sub['lots'][id]
       plan = sub['plan']
-      area = SurveyMath.field(p['area'], 'Area')
+      area = Units.read_area(p['area'])
+      raise ArgumentError, "Area is not a number: #{p['area']}" if area.nil? && !p['area'].to_s.strip.empty?
       now = Slices.evaluate(plan)[0][id]['area']
       # The window shows two decimals; the same number is no change.
-      if area && format('%.2f', now) != format('%.2f', area)
+      if area && Units.area_number(now) != Units.area_number(area)
         line = Tools::Slicer.active && Tools::Slicer.active.line
         s = line && plan['slices'][line]
         line = nil unless s && [s['of'], s['new']].include?(id)
@@ -1704,7 +1705,7 @@ module SiteSurveyTools
     def auto_plan(p)
       work = slicing
       plan = work['plan']
-      options = { 'mode' => p['mode'] == 'area' ? 'area' : 'equal', 'count' => p['count'], 'area' => p['area'],
+      options = { 'mode' => p['mode'] == 'area' ? 'area' : 'equal', 'count' => p['count'], 'area' => p['metric'] || p['mode'] != 'area' ? p['area'] : Units.read_area(p['area']).to_s,
                   'method' => 'parallel', 'direction' => p['direction'] }
       pieces = Subdivide.split(plan['points'], plan['bulges'], options)
       if options['mode'] == 'equal' # to the last digit, curves included
@@ -1718,9 +1719,9 @@ module SiteSurveyTools
 
     def lot_report(plan, names = {})
       lots = Slices.evaluate(plan)[0].sort
-      lines = lots.map { |id, l| "#{names[id] || "Lot #{id}"}: #{format('%.2f', l['area'])} sq.m" }
+      lines = lots.map { |id, l| "#{names[id] || "Lot #{id}"}: #{Units.area(l['area'])}" }
       total = lots.inject(0.0) { |s, (_, l)| s + l['area'] }
-      (lines + ["Total: #{format('%.2f', total)} sq.m"]).join("\n")
+      (lines + ["Total: #{Units.area(total)}"]).join("\n")
     end
 
     # Shows the lots over the model without making anything.
@@ -1793,7 +1794,7 @@ module SiteSurveyTools
       topo = kind.call('toposolid')
       info = { 'detail' => Detail.state, 'scales' => Scales.state, 'styled' => { 'lines' => Looks.with_lots(picked).count { |e| Looks.line?(e) }, 'contours' => picked.map { |e| Looks.contours(e) }.compact.uniq.size },
                'numbered' => numbered_state, 'sides' => sides_state, 'join' => join_state, 'join_sides' => join_sides?, 'here' => Quick.here,
-               'picked' => picked.size, 'guides' => picked.count { |e| e.is_a?(Sketchup::ConstructionPoint) }, 'label' => label_state, 'style' => style_state, 'kind' => nil, 'edges' => Builder.boundary_edges.size, 'outline' => outline_state,
+               'picked' => picked.size, 'guides' => picked.count { |e| e.is_a?(Sketchup::ConstructionPoint) }, 'label' => label_state, 'style' => style_state, 'units' => Units.state, 'open' => folds, 'kind' => nil, 'edges' => Builder.boundary_edges.size, 'outline' => outline_state,
                'labels' => groups.count { |g| Labels.label?(g) }, 'clip' => !(line || face).nil?,
                'solids' => picked.count { |e| Voids.candidate?(e) }, 'pid' => picked.size == 1 && Voids.container?(picked[0]) ? picked[0].persistent_id : nil }
       box = groups.find { |g| Builder.subdivision_box(g) }

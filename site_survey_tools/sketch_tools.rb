@@ -82,7 +82,7 @@ module SiteSurveyTools
 
       def update_status
         Guide.say "#{HINTS[@shape]} Backspace: undo. Enter: finish. Esc: cancel. #{KEYS_HINT if lock_start}"
-        Sketchup.vcb_label = { 'line' => 'Length (m)', 'rectangle' => 'Size (m)', 'turned' => 'Length (m)' }[@shape] || 'Radius (m)'
+        Sketchup.vcb_label = "#{{ 'line' => 'Length', 'rectangle' => 'Size', 'turned' => 'Length' }[@shape] || 'Radius'} (#{Units.name})"
         Sketchup.vcb_value = ''
       end
 
@@ -200,7 +200,7 @@ module SiteSurveyTools
 
       def show_length
         last = @sketch.clicks.last || @sketch.points.last
-        Sketchup.vcb_value = format('%.3f', SurveyMath.distance(last, @mouse)) if last && @mouse && @shape != 'fillet'
+        Sketchup.vcb_value = Units.number(SurveyMath.distance(last, @mouse), 3) if last && @mouse && @shape != 'fillet'
       end
 
       def onLButtonDown(_flags, x, y, view)
@@ -291,11 +291,11 @@ module SiteSurveyTools
         toward = @mouse || [from[0] + 1, from[1]]
         parts = text.split(/\s*;\s*|\s*<\s*/)
         if @shape == 'rectangle'
-          w, d = text.split(/\s*[;x]\s*|,\s*/i).map { |t| SurveyMath.number(t) }
+          w, d = text.split(/\s*[;x]\s*|,\s*/i).map { |t| Units.read(t) }
           raise ArgumentError, 'Type the size like 20,15' unless w && d && w > 0 && d > 0
           return [from[0] + (toward[0] < from[0] ? -w : w), from[1] + (toward[1] < from[1] ? -d : d)]
         end
-        size = SurveyMath.number(parts[0])
+        size = Units.read(parts[0])
         raise ArgumentError, "Not a length: #{text}" unless size && size > 0
         return SurveyMath.offset(from, SurveyMath.parse_bearing(parts[1]), size) if parts[1]
         return arc_point(size, toward) if @shape == 'arc' && @sketch.needed - @sketch.clicks.size == 1
@@ -309,7 +309,7 @@ module SiteSurveyTools
       def arc_point(radius, toward)
         a, b = [@sketch.points.last, *@sketch.clicks].compact.last(2)
         half = SurveyMath.distance(a, b) / 2.0
-        raise ArgumentError, format('The radius must be at least %.3f m', half) if radius < half
+        raise ArgumentError, "The radius must be at least #{Units.length(half, 3)}" if radius < half
         rise = radius - Math.sqrt(radius * radius - half * half)
         n = [-(b[1] - a[1]) / (2 * half), (b[0] - a[0]) / (2 * half)]
         side = (toward[0] - a[0]) * n[0] + (toward[1] - a[1]) * n[1] < 0 ? -1 : 1
@@ -517,7 +517,7 @@ module SiteSurveyTools
 
       def resume(view)
         Guide.say "Drag a side to move it, or a corner. The dot in the middle of a side makes a new corner. Delete takes away what you clicked.#{more_help} Esc to finish."
-        Sketchup.vcb_label = @edge ? 'Move by (m)' : 'Move by E,N (m)'
+        Sketchup.vcb_label = "#{@edge ? 'Move by' : 'Move by E,N'} (#{Units.name})"
         view.invalidate
       end
 
@@ -651,7 +651,7 @@ module SiteSurveyTools
 
       def onUserText(text, view)
         return type_side(text, view) if @edge
-        e, n = text.to_s.split(/\s*;\s*|,\s*/).map { |t| SurveyMath.number(t) }
+        e, n = text.to_s.split(/\s*;\s*|,\s*/).map { |t| Units.read(t) }
         return Dialog.tell('Click a side or a corner first') unless @chosen
         e, n = locked_move(e) if e && n.nil? && lock.way
         return Dialog.tell('Type the move like 2.5,-1, or lock a direction with an arrow key and type a distance') unless e && n
@@ -662,7 +662,7 @@ module SiteSurveyTools
 
       # A typed distance for the chosen side, towards the mouse.
       def type_side(text, view)
-        size = SurveyMath.number(text.to_s.strip.sub(/\s*m\z/i, ''))
+        size = Units.read(text)
         return Dialog.tell("Not a number: #{text}") unless size
         back = @cursor && Outline.aside(@corners, @edge, @cursor) < 0
         @corners = Outline.slide(@corners, @bulges, @edge, back ? -size : size, closed?)
@@ -819,7 +819,7 @@ module SiteSurveyTools
         around = (@edge ? [@edge - 1, @edge, @edge + 1] : [@chosen - 1, @chosen]).map { |i| closed? ? i % n : i }.uniq & sides
         around.each do |i|
           a, b = [i, (i + 1) % @corners.size].map { |k| world(@corners[k]) }
-          text = format('%.2f m', a.distance(b).to_f / Builder::M)
+          text = Units.length(a.distance(b).to_f / Builder::M)
           view.draw_text(view.screen_coords(world(middle(i))), text, Tools.text_style('red', 12, true))
         end
       end

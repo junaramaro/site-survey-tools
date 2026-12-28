@@ -1279,7 +1279,7 @@ module SiteSurveyTools
         @cuts = slices.select { |s| Slices.line?(s) }.map { |s| [s['a'], s['b']].map(&to_world) }
         @notes = lots.map do |id, lot|
           outline = SurveyMath.outline(lot['points'], lot['bulges'], true)
-          [to_world.call(Builder.centroid(outline)), "Lot #{id}\n#{format('%.2f', lot['area'])} sq.m"]
+          [to_world.call(Builder.centroid(outline)), "Lot #{id}\n#{Units.area(lot['area'])}"]
         end
       end
 

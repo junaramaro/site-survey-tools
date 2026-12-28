@@ -109,6 +109,7 @@ module SiteSurveyTools
     def operation(name)
       Looks.look_again
       model.start_operation(name, true)
+      Units.settle
       result = yield
       model.commit_operation
       result
@@ -358,11 +359,11 @@ module SiteSurveyTools
         curved = bulge.abs >= 1e-9
         from, to = [real['points'][i], real['points'][(i + 1) % points.size]]
         way = SurveyMath.azimuth(from, to)
-        lines = ["#{SurveyMath.format_bearing(way)}   #{format('%.2f', SurveyMath.distance(from, to))}#{' m' unless look['length_units'] == false}"]
+        lines = ["#{SurveyMath.format_bearing(way)}   #{Units.number(SurveyMath.distance(from, to))}#{" #{Units.name}" unless look['length_units'] == false}"]
         mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0]
         if curved
           radius = SurveyMath.arc_radius(a, b, bulge)
-          lines = [format('R=%.2f  L=%.2f', SurveyMath.arc_radius(from, to, real['bulges'][i]), SurveyMath.segment_length(from, to, real['bulges'][i])), "CH #{lines[0]}"]
+          lines = ["R=#{Units.number(SurveyMath.arc_radius(from, to, real['bulges'][i]))}  L=#{Units.number(SurveyMath.segment_length(from, to, real['bulges'][i]))}", "CH #{lines[0]}"]
           seg = SurveyMath.segment_points(a, b, bulge, SurveyMath.sweep(bulge).abs * 45.0 / Math::PI)
           mid = seg[seg.size / 2]
         end
@@ -583,7 +584,8 @@ module SiteSurveyTools
       when 'acre' then format('%.4f acres', feet / 43_560.0)
       when 'm2_ft2' then format('%.2f sq.m  (%.2f sq.ft)', sq_m, feet)
       else
-        text = format('%.2f sq.m', sq_m)
+        text = Units.area(sq_m)
+        return feet >= 43_560 ? text + format('  (%.4f acres)', feet / 43_560.0) : text if Units.feet?
         sq_m >= 10_000 ? text + format('  (%.4f ha)', sq_m / 10_000.0) : text
       end
     end

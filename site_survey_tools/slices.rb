@@ -304,7 +304,7 @@ module SiteSurveyTools
       left = rest.inject(0.0) { |sum, id| sum + wanted[id] }
       room = wanted[number] + left
       if area > room - SMALL * rest.size
-        raise ArgumentError, "Too big: this lot and the remainder have #{format('%.2f', room)} sq.m together, and the other lots keep their area"
+        raise ArgumentError, "Too big: this lot and the remainder have #{Units.area(room)} together, and the other lots keep their area"
       end
       wanted[number] = area
       rest.each { |id| wanted[id] *= (room - area) / left }

@@ -7,7 +7,7 @@ require 'json'
 module SiteSurveyTools
   module Dialog
     ALLOWED = %w[check_boundary create_boundary load_courses pick_corner reverse_corners reset_corners close_line draw_missing set_join_sides find_missing join_lines join_drawn join_table update_line edit_line edit_texts set_contours set_scales scales_page set_scene_scale deselect create_topo set_detail
-                 slice_start set_lot set_rest set_ground remove_slice ask_remove remove_choice remove_lot put_lot_back slice_options set_labels set_face check_area give_style
+                 slice_start set_lot set_rest set_ground remove_slice ask_remove remove_choice remove_lot put_lot_back slice_options set_labels set_face check_area give_style set_units describe_lots save_description export_lots place_table start_setbacks start_strip measure check_plan show_finding remember
                  check_auto create_auto pick_direction remove_subdivision finish_tool edit_topo reset_topo
                  tool_options apply_point add_point set_placing
                  get_coordinates pick_reference set_north pick_north north_scenes show_north set_reference save_origin reset_origin
@@ -236,6 +236,11 @@ module SiteSurveyTools
       @dialog.execute_script("setReference(#{JSON.generate(info)})")
     end
 
+    # The last reading of Measure.
+    def measured(text)
+      @dialog.execute_script("setMeasured(#{text.to_json})") if open?
+    end
+
     def point_inspected(text)
       return unless @dialog && @dialog.visible?
       @dialog.execute_script("setInspected(#{text.to_json})")
@@ -252,21 +257,13 @@ module SiteSurveyTools
       path = File.join(PATH, 'icons', "#{icon}.#{pdf ? 'pdf' : 'svg'}")
       cmd.small_icon = path
       cmd.large_icon = path
-      cmd.tooltip = tab ? "Open the Panel: #{title}" : title
+      cmd.tooltip = title
       cmd.status_bar_text = tip
       cmd
     end
 
     unless file_loaded?(__FILE__)
-      property = command('Property Line', 'property', 'property',
-                         'Create property lines from bearings, CSV, DXF or edges')
-      topo = command('Toposolid', 'topo', 'topo', 'Create a topo solid from XYZ points')
-
-      subdivide = command('Subdivide Lot', 'subdivide', 'subdivide',
-                          'Split a property line into lots by area')
-
-      coordinates = command('Coordinates', 'settings', 'coordinates',
-                            'Set, inspect and label the northing and easting of points')
+      panel = command('Open Panel', 'start', 'panel', 'Everything about what is selected, and all other settings')
 
       menu = UI.menu('Extensions').add_submenu('Site Survey Tools')
       # What is drawn in the model first, and the window with everything else after it.
@@ -275,19 +272,16 @@ module SiteSurveyTools
         cmd = command(title, nil, icon, tip) { block.call }
         cmd.set_validation_proc { Quick.state_of(need, icon) }
         menu.add_item(cmd)
-        cmd
+        cmd if Quick.on_toolbar?(icon)
       end
       menu.add_item('Edit Ground Outline') { Quick.with('outline', 'to change the outline of') { Quick.run('edit_outline') } }
       menu.add_separator
-      menu.add_item(property)
-      menu.add_item(subdivide)
-      menu.add_item(topo)
-      menu.add_item(coordinates)
-
+      Quick::PAPERS.each { |title, page| menu.add_item(title) { Dialog.show("tools/#{page}") } }
       menu.add_separator
-      menu.add_item('Style Settings') { Dialog.show('style') }
+      menu.add_item(panel)
+      menu.add_item('Map Coordinates...') { Dialog.show('settings/set') }
+      menu.add_item('Styles...') { Dialog.show('style/lines') }
       menu.add_item('Scale of This Scene...') { Quick.scene_scale }
-      menu.add_item('Start Here') { Dialog.show('home') }
       hints = menu.add_item('Show Hints in the Drawing') { Guide.on = !Guide.on? }
       menu.set_validation_proc(hints) { Guide.on? ? MF_CHECKED : MF_ENABLED }
       menu.add_item('Help') { Dialog.help }
@@ -295,12 +289,9 @@ module SiteSurveyTools
       menu.add_item('About Site Survey Tools') { UI.messagebox(Actions.about_text) }
 
       toolbar = UI::Toolbar.new('Site Survey Tools')
-      quick.each { |cmd| cmd ? toolbar.add_item(cmd) : toolbar.add_separator }
+      quick.compact.each { |cmd| toolbar.add_item(cmd) }
       toolbar.add_separator
-      toolbar.add_item(property)
-      toolbar.add_item(subdivide)
-      toolbar.add_item(topo)
-      toolbar.add_item(coordinates)
+      toolbar.add_item(panel)
       toolbar.restore
       # The very first time, somebody may not know where to begin.
       unless Sketchup.read_default('SiteSurveyTools', 'welcomed', false)

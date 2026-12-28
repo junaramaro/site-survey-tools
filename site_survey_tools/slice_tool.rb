@@ -129,12 +129,12 @@ module SiteSurveyTools
       def status
         if @mode == 'slice'
           Guide.say @first ? "Click where the slice ends. Esc to start again. #{KEYS_HINT}" : 'Click where the slice starts. Type a distance to measure along a side from its corner.'
-          Sketchup.vcb_label = 'From corner (m)'
+          Sketchup.vcb_label = "From corner (#{Units.name})"
         else
           Guide.say @rim ? 'Drag any line: between lots, or a side or corner around them. Drag an end to turn a line. Delete removes it. Click a lot to type its area.' : 'Drag a line to move it, or its end to turn it. Delete removes it. Click a lot to type its area.'
           corner = @outer && @outer[0] == :corner
-          Sketchup.vcb_label = corner ? 'Move by E,N (m)' : (@line || @outer ? 'Move by (m)' : 'Area (sq.m)')
-          Sketchup.vcb_value = (@lot && @line.nil? && @outer.nil?) ? format('%.2f', @lots[@lot]['area']) : ''
+          Sketchup.vcb_label = corner ? "Move by E,N (#{Units.name})" : (@line || @outer ? "Move by (#{Units.name})" : "Area (#{Units.area_name})")
+          Sketchup.vcb_value = (@lot && @line.nil? && @outer.nil?) ? Units.area_number(@lots[@lot]['area']) : ''
         end
       end
 
@@ -265,7 +265,7 @@ module SiteSurveyTools
             @hover[:at] = straighten(@hover[:at])
           end
         end
-        Sketchup.vcb_value = @hover[:side] ? format('%.3f', from_corner(@hover)[0]) : ''
+        Sketchup.vcb_value = @hover[:side] ? Units.number(from_corner(@hover)[0], 3) : ''
       end
 
       # Distance to the nearer corner of the side, and that corner first.
@@ -445,7 +445,7 @@ module SiteSurveyTools
       def onUserText(text, view)
         attempt(view) do
           next move_corner(text) if @mode == 'change' && @outer && @outer[0] == :corner
-          value = SurveyMath.number(text.to_s.strip.sub(/\s*(sq\.?\s*m|m2|m)\z/i, ''))
+          value = @mode == 'change' && @line.nil? && @outer.nil? ? Units.read_area(text) : Units.read(text)
           raise ArgumentError, "Not a number: #{text}" unless value
           @mode == 'slice' ? measure(value) : change_by(value)
         end
@@ -453,7 +453,7 @@ module SiteSurveyTools
 
       # A typed move of a corner: east, north.
       def move_corner(text)
-        e, n = text.to_s.split(/\s*;\s*|,\s*/).map { |t| SurveyMath.number(t) }
+        e, n = text.to_s.split(/\s*;\s*|,\s*/).map { |t| Units.read(t) }
         raise ArgumentError, 'Type the move like 2.5,-1 (east, north)' unless e && n
         points = @plan['points'].dup
         i = @outer[1]
@@ -550,7 +550,7 @@ module SiteSurveyTools
         i = @outer[1]
         (@outer[0] == :side ? [i - 1, i, i + 1] : [i - 1, i]).map { |k| k % n }.uniq.each do |k|
           long = SurveyMath.distance(points[k], points[(k + 1) % n])
-          view.draw_text(view.screen_coords(world(Outline.middle(points, bulges, k))), format('%.2f m', long), Tools.text_style('red', 12, true))
+          view.draw_text(view.screen_coords(world(Outline.middle(points, bulges, k))), Units.length(long), Tools.text_style('red', 12, true))
         end
       end
 
@@ -567,7 +567,7 @@ module SiteSurveyTools
         numbers.each do |id|
           next unless lots[id]
           middle = Builder.roomiest(lots[id]['points'], lots[id]['bulges'], 6)[0]
-          view.draw_text(view.screen_coords(world(middle)), format('%.2f sq.m', lots[id]['area']), Tools.text_style('red', 12, true))
+          view.draw_text(view.screen_coords(world(middle)), Units.area(lots[id]['area']), Tools.text_style('red', 12, true))
         end
       end
 
@@ -575,7 +575,7 @@ module SiteSurveyTools
         return unless @hover
         view.draw_points([world(@hover[:at])], 10, @hover[:corner] ? 2 : 4, lock_color('orange'))
         if @hover[:side] && @first.nil?
-          view.draw_text(view.screen_coords(world(@hover[:at])), format('   %.2f m from the corner', from_corner(@hover)[0]), Tools.text_style('red', 11, true))
+          view.draw_text(view.screen_coords(world(@hover[:at])), "   #{Units.length(from_corner(@hover)[0])} from the corner", Tools.text_style('red', 11, true))
         end
         return unless @first && SurveyMath.distance(@first[:at], @hover[:at]) > Slices::SMALL
         draw_lock(view)

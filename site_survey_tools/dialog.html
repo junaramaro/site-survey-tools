@@ -8,11 +8,12 @@
   html, body { height: 100%; }
   body { font: 13px/1.4 "Segoe UI", -apple-system, sans-serif; margin: 0; color: #24302a; background: #f7f8f6; display: flex; flex-direction: column; }
   /* Margins instead of flex gap: SketchUp 2020 and older do not support it. */
-  nav { display: flex; flex: none; background: #26403a; padding: 0 6px; }
-  nav button { flex: 1; border: 0; border-bottom: 3px solid transparent; background: none; color: #b9cdc3; padding: 9px 4px 7px; cursor: pointer; font: inherit; }
-  nav button:hover { color: #fff; }
-  nav button.on { color: #fff; font-weight: 600; border-bottom-color: #8fce9f; }
-  nav svg { display: block; width: 20px; height: 20px; margin: 0 auto 2px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+  nav { display: flex; align-items: center; flex: none; height: 46px; padding: 0 12px 0 14px; background: #26403a; color: #fff; }
+  nav h1 { flex: 1; min-width: 0; margin: 0; overflow: hidden; font-size: 15px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+  nav button { border: 0; background: none; color: #fff; cursor: pointer; font: inherit; }
+  nav #back { width: 32px; height: 36px; margin: 0 4px 0 -8px; padding: 0; border-radius: 5px; }
+  nav button:hover { background: #35564d; }
+  nav svg { display: block; width: 20px; height: 20px; margin: 0 auto; fill: none; stroke: currentColor; stroke-width: 2.2; }
   main { flex: 1; overflow-y: auto; padding: 14px 14px 18px; }
   footer { flex: none; display: flex; justify-content: flex-end; padding: 10px 14px; border-top: 1px solid #dde1dc; background: #fff; }
   footer.hide { display: none; } #foot { flex: none; }
@@ -122,7 +123,6 @@
   .icons button.on { border-color: #2f6b4c; background: #e1efe6; color: #1f4d36; font-weight: 600; }
   .icons svg { display: block; width: 24px; height: 24px; margin: 0 auto 2px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
   .icons .dot { fill: currentColor; stroke: none; }
-  nav #gear { flex: none; width: 52px; }
   .colour { display: flex; }
   .colour button { flex: none; width: 34px; height: 30px; margin-right: 5px; border: 1px solid #c3cac4; border-radius: 5px; cursor: pointer; }
   .combo { position: relative; display: flex; }
@@ -145,19 +145,48 @@
   .mix input.n { flex: none; width: 52px; height: 26px; margin-left: 8px; padding: 2px 6px; border: 1px solid #c3cac4; }
   #version { align-self: center; padding: 0 6px; color: #93ab9f; font-size: 11px; cursor: pointer; white-space: nowrap; }
   #version:hover { color: #fff; }
-  nav #help { flex: none; align-self: center; width: 26px; height: 26px; margin: 0 2px; padding: 0; border: 1px solid #6f8f81; border-radius: 50%; font-size: 14px; line-height: 1; }
+  nav #help { flex: none; width: 26px; height: 26px; margin: 0 2px; padding: 0; border: 1px solid #6f8f81; border-radius: 50%; font-size: 14px; line-height: 1; }
+  /* One big thing to do, and lists of things to do. */
+  .big { display: flex; align-items: center; width: 100%; margin: 8px 0; padding: 13px 14px; border: 1px solid #c3cac4; border-radius: 7px; background: #fff; color: #24302a; font: inherit; text-align: left; cursor: pointer; }
+  .big:hover { border-color: #2f6b4c; background: #f1f7f2; }
+  .big svg { flex: none; width: 34px; height: 34px; margin-right: 14px; fill: none; stroke: #2f4b3c; stroke-width: 1.5; }
+  .big b { display: block; font-size: 15px; font-weight: 600; }
+  .big span span { color: #55635b; }
+  .big.first { border-color: #2f6b4c; background: #2f6b4c; color: #fff; }
+  .big.first:hover { background: #38805b; }
+  .big.first span span { color: #e3f0e7; }
+  .big.first svg { stroke: #fff; }
+  .big:disabled, .big:disabled:hover { border-color: #dfe4df; background: #f3f4f1; color: #8b958e; cursor: default; }
+  .big:disabled span span { color: #8b958e; }
+  .big:disabled svg { opacity: .4; }
+  h2 { margin: 6px 0 8px; font-size: 19px; font-weight: 600; }
+  #forms h3 { margin: 16px 0 4px; font-size: 12px; font-weight: 600; color: #42514a; }
+  #headline { display: flex; align-items: baseline; justify-content: space-between; margin: 2px 0 10px; }
+  #headline b { font-size: 23px; font-weight: 600; }
+  #headline span { color: #55635b; }
+  .fold { display: flex; align-items: center; width: 100%; height: 36px; margin-top: 12px; padding: 0 12px; border: 1px solid #d0d7d1; border-radius: 6px; background: #fff; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .fold:hover { border-color: #93a298; }
+  .fold span { flex: 1; margin-left: 7px; color: #55635b; }
+  .fold svg { flex: none; width: 14px; height: 14px; fill: none; stroke: #55635b; stroke-width: 2; }
+  .fold.open svg { transform: rotate(180deg); }
+  .inside { padding: 2px 0 4px; }
+  .links { display: flex; flex-wrap: wrap; margin: 0 -4px; }
+  .links button { width: calc(50% - 8px); min-height: 50px; margin: 4px; padding: 7px 11px; border: 1px solid #d0d7d1; border-radius: 6px; background: #fff; color: #55635b; font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+  .links button b { display: block; color: #24302a; font-size: 13px; font-weight: 600; }
+  .links button:hover { border-color: #2f6b4c; background: #f1f7f2; }
+  textarea { width: 100%; height: 300px; margin-top: 8px; padding: 9px 11px; border: 1px solid #c3cac4; border-radius: 6px; background: #fff; color: inherit; font: 12.5px/1.5 "Segoe UI", -apple-system, sans-serif; resize: vertical; }
+  #findings div { display: flex; align-items: center; margin-top: 6px; padding: 8px 10px; border: 1px solid #e6cf9b; border-radius: 6px; background: #fffaf0; }
+  #findings span { flex: 1; margin-right: 10px; }
+  #preview { display: block; width: 100%; height: 92px; margin-top: 10px; border: 1px solid #e0e4e0; border-radius: 6px; background: #fff; }
   .hide { display: none !important; }
 </style>
 </head>
 <body>
 <nav>
-  <button data-tab="property"><svg viewBox="0 0 24 24"><path d="M4 19L6 6l12-2 3 13z" stroke-dasharray="4 2.500"/></svg>Property Line</button>
-  <button data-tab="subdivide"><svg viewBox="0 0 24 24"><path d="M3 20L5 5l14-2 2 15zM10 4.300L9.500 19"/></svg>Subdivide</button>
-  <button data-tab="topo"><svg viewBox="0 0 24 24"><path d="M2 14l6-7 5 4 5-5 4 4v10H2z"/></svg>Toposolid</button>
-  <button data-tab="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v20M2 12h20"/></svg>Coordinates</button>
-  <button id="gear" data-tab="style" title="Style: colours, line types, tags and text"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.200"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2.200 2.200M16.200 16.200l2.200 2.200M5.600 18.400l2.200-2.200M16.200 7.800l2.200-2.200"/><circle cx="12" cy="12" r="6.500"/></svg>Style</button>
-  <button id="help" title="Help on this page (F1)" onclick="openHelp()">?</button>
+  <button id="back" title="Back" aria-label="Back" onclick="goBack()"><svg viewBox="0 0 20 20"><path d="M12.500 3.500L6 10l6.500 6.500"/></svg></button>
+  <h1 id="title"></h1>
   <span id="version" title="About Site Survey Tools" onclick="run('about', {})"></span>
+  <button id="help" title="Help on this page (F1)" onclick="openHelp()">?</button>
 </nav>
 
 <main>
@@ -166,11 +195,16 @@
 
 <div id="forms">
 <!-- data-if names a condition in shown(), below. Parts whose condition is false are hidden. -->
+<div id="stale" class="status old hide"><span id="stale_text"></span> <button class="act small" onclick="run('set_units', { units: ctx.units.choice })">Write them again</button></div>
 <div class="seg" id="commands"></div>
+<div id="headline" class="head hide"><b id="head_big"></b><span id="head_small"></span></div>
 <div id="status" class="status hide"></div>
+<div class="icons" id="line_tools" data-if="p_tools"></div>
 
 <section id="property">
-  <div class="icons" id="line_tools" data-if="p_tools"></div>
+  <div id="slot_style"></div>
+  <button class="fold" data-if="p_line" data-fold="sides"><b>Sides</b><span>bearings and lengths</span><svg viewBox="0 0 16 16"><path d="M3 6l5 5 5-5"/></svg></button>
+  <p class="hint" data-if="p_many">This line has too many sides for a table. Use Edit lines.</p>
   <div data-if="p_table">
     <table id="courses_table">
       <thead><tr><th style="width:17%">Type</th><th>Bearing</th><th class="cv" style="width:16%">Curve by</th><th style="width:16%">Length</th><th class="cv" style="width:14%">Radius</th><th class="cv" style="width:11%">Turn</th><th style="width:32px"></th></tr></thead>
@@ -218,7 +252,6 @@
     <div><label>Units</label><select id="p_units"><option value="m">Metres</option><option value="ft">Feet</option><option value="usft">US survey feet</option><option value="mm">Millimetres</option></select></div>
     <div data-if="p_dxf"><label>Layer name contains</label><input id="p_layer" placeholder="all layers"></div>
   </div>
-  <p class="status" data-if="p_lots">This is a subdivision. Names, labels and lines are under Subdivide.<button class="act small" onclick="showTab('subdivide')">Open</button></p>
   <div data-if="p_join">
     <p class="status todo" id="join_text"></p>
     <div class="bar"><button class="act" id="join_drawn" onclick="run('join_drawn', {})"></button>
@@ -235,15 +268,16 @@
   <div data-if="p_number">
     <label id="p_corners"></label>
     <div class="bar">
-      <button class="act" data-if="p_far" onclick="choose('table')">Edit bearings and lengths</button>
       <button class="act" data-if="p_ring" onclick="run('pick_corner', {})">Set corner 1</button>
       <button class="act" onclick="run('reverse_corners', {})">Reverse direction</button>
       <button class="act" data-if="p_renumbered" onclick="run('reset_corners', {})">Reset</button>
     </div>
   </div>
+  <div id="slot_label"></div>
   <label class="check" data-if="p_open"><input type="checkbox" id="p_close" checked>Close the shape with a straight side, so that it has an area</label>
   <div data-if="p_faced"><label>Style of the new line</label>
     <div class="file"><select id="p_style"></select><button class="act" title="Colours, line type and texts" onclick="go('style', 'lines')">Edit style</button></div></div>
+  <details data-if="p_new"><summary>More options</summary>
   <div data-if="p_area"><label>Show the area in</label>
     <select id="p_area">
       <option value="">As set in its style</option><option value="auto">Square metres (and hectares from 1 ha)</option><option value="m2">Square metres</option>
@@ -251,7 +285,6 @@
       <option value="m2_ft2">Square metres and square feet</option><option value="none">Do not show the area</option>
     </select></div>
   <label class="check" data-if="p_faced"><input type="checkbox" id="p_face">Make a face inside, to see the area in Entity Info</label>
-  <details data-if="p_new"><summary>More options</summary>
     <div class="row" data-if="p_start">
       <div><label>Start Easting</label><input id="start_e" placeholder="your set point"></div>
       <div><label>Start Northing</label><input id="start_n" placeholder="your set point"></div>
@@ -267,24 +300,32 @@
 </section>
 
 <section id="subdivide">
+  <div data-if="s_ways">
+    <h2>How do you want to divide it?</h2>
+    <button class="big first" data-if="s_whole" onclick="start('divide')"><svg viewBox="0 0 24 24"><path d="M2 5h20v14H2zM7 5v14M12 5v14M17 5v14"/></svg><span><b>Equal lots</b><span>Point at the road side, type how many, click</span></span></button>
+    <button class="big" onclick="startSlicer('slice')"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4z"/><path d="M14 2L9 22" stroke-dasharray="3 2"/></svg><span><b>Slice by hand</b><span>Cut it with a line, wherever you want</span></span></button>
+    <button class="big" onclick="choose('auto')"><svg viewBox="0 0 24 24"><path d="M3 5h18v14H3zM3 10h18M9 5v14"/></svg><span><b>By numbers</b><span>Lots of a set area, or lines in a set direction</span></span></button>
+    <button class="big" onclick="go('tools', 'road')"><svg viewBox="0 0 24 24"><path d="M3 5h18v14H3zM10 5v14M14 5v14M12 6v2M12 11v2M12 16v2"/></svg><span><b>Cut out a road</b><span>Its land goes out of the lots</span></span></button>
+  </div>
   <div data-if="s_removing">
     <h3 class="ask" id="removing_text"></h3>
     <div id="removing"></div>
     <p class="status" id="removing_told" data-if="s_told"></p>
   </div>
   <div data-if="s_slice">
-    <div class="icons" id="slice_modes"></div>
+    <div class="icons" id="slice_modes" data-if="s_cuts"></div>
     <p class="hint" id="slice_hint"></p>
     <label class="check" data-if="s_cutting"><input type="checkbox" id="s_all">Cut every lot the line crosses</label>
     <div data-if="s_line"><p class="hint" id="line_joins"></p><div class="bar"><button class="act" onclick="run('remove_slice', {})">Remove this line</button></div></div>
   </div>
   <div data-if="s_lots">
     <table>
-      <thead><tr><th>Lot name (click to change)</th><th style="width:26%">Area (sq.m)</th><th style="width:17%">Remainder</th><th style="width:18%"></th></tr></thead>
+      <thead><tr><th>Lot name (click to change)</th><th style="width:26%">Area (<span class="ua"></span>)</th><th style="width:17%">Remainder</th><th style="width:18%"></th></tr></thead>
       <tbody id="lots"></tbody>
     </table>
     <div id="outs"></div>
     <p class="hint" id="rest_hint"></p>
+    <div id="slot_lots"></div>
     <div data-if="s_ground">
       <label class="check"><input type="checkbox" id="s_ground">Slice the ground with the lots</label>
       <p class="hint">On: each lot gets its own piece of the toposolid. Off: the toposolid stays in one piece.</p>
@@ -298,7 +339,7 @@
     <label>Divide into</label>
     <div class="seg" id="modes"><button data-value="equal">Equal lots</button><button data-value="area">Lots of a set area</button></div>
     <div class="row">
-      <div data-if="s_area"><label>Area per lot (sq.m)</label><input id="s_area"></div>
+      <div data-if="s_area"><label>Area per lot (<span class="ua"></span>)</label><input id="s_area"></div>
       <div><label id="s_count_label">Number of lots</label><input id="s_count" value="2"></div>
     </div>
     <label>Direction of the lines</label>
@@ -307,7 +348,7 @@
       <button class="act" onclick="pickDirection('line')">Follow a line</button>
       <button class="act" onclick="pickDirection('points')">Click 2 points</button>
     </div>
-    <p class="hint">These become ordinary lines: you can move or remove each one under Slice.</p>
+    <p class="hint">You can move or remove each line afterwards with Edit lines.</p>
     <p class="status old" data-if="s_replaces">This replaces the lines that are there now.</p>
   </div>
 </section>
@@ -460,16 +501,20 @@
 </section>
 
 <div id="combo" class="hide"></div>
-<div id="labelbox" data-if="g_label">
-  <label id="g_style_title"></label>
+<div id="stylebox" data-if="g_style">
+  <div data-if="g_named"><label>Name</label><input id="g_name"></div>
+  <label>Style</label>
   <div class="file"><select id="g_style"></select><button class="act" title="Colours, line type and texts" onclick="go('style', 'lines')">Edit style</button></div>
-  <label id="g_title"></label>
+</div>
+<div id="labelbox" data-if="g_style">
+  <button class="fold" data-fold="label"><b>Label</b><span>name, area, bearings, corner numbers</span><svg viewBox="0 0 16 16"><path d="M3 6l5 5 5-5"/></svg></button>
+  <div data-if="g_label" class="inside">
   <div class="seg" id="g_caption"><button data-value="both">Name and area</button><button data-value="name">Name</button><button data-value="area">Area</button><button data-value="none">None</button></div>
   <label class="check"><input type="checkbox" id="g_bearings">Bearings and distances</label>
   <label class="check"><input type="checkbox" id="g_corners">Corner numbers</label>
   <div data-if="g_closed" class="pair"><label class="check"><input type="checkbox" id="g_face"><span id="g_face_text"></span></label>
     <button class="act small" data-need="one_line" onclick="run('check_area', {})">Show area in Entity Info</button></div>
-  <div data-if="g_named"><label>Name of the line</label><input id="g_name"></div>
+  </div>
 </div>
 <div id="picker" class="hide">
   <div class="top"><span>Picker</span>
@@ -485,37 +530,83 @@
 </div>
 
 <section id="home">
-  <h2>What do you want to do?</h2>
-  <p class="hint">Pick one. It starts in the drawing and tells you each step.</p>
-  <h4>Lots</h4>
-  <div class="cards">
-    <button onclick="start('draw')"><b>Draw a lot</b>Click its corners, or type sizes</button>
-    <button onclick="go('property', 'table')"><b>Type bearings from a survey</b>Fill in a table. Missing values can be found</button>
-    <button data-need="any_lot" onclick="start('slice')"><b>Slice a lot</b>Cut it in two with a line</button>
-    <button data-need="whole_lot" onclick="start('divide')"><b>Divide into equal lots</b>Point at the road side, type how many</button>
-  </div>
-  <h4>Ground</h4>
-  <div class="cards">
-    <button onclick="start('ground')"><b>Draw ground</b>Click its outline</button>
-    <button onclick="go('topo', 'create')"><b>Import survey points</b>From a CSV or DXF file</button>
-    <button data-need="any_ground" onclick="start('points')"><b>Shape ground</b>Raise, lower or add points</button>
-    <button data-need="any_ground" onclick="start('cut')"><b>Dig for footings</b>Volumes of digging and backfill</button>
-  </div>
-  <h4>Coordinates</h4>
-  <div class="cards">
-    <button onclick="go('settings', 'set')"><b>Set real coordinates</b>Tell the model where one point is</button>
-    <button onclick="start('label')"><b>Label a point</b>Northing and easting that follow it</button>
-  </div>
+  <h2>Make a lot</h2>
+  <button class="big first" onclick="start('draw')"><svg viewBox="0 0 24 24"><path d="M3.500 18.500L6 6M8 4.500l8-1M18.500 6l.5 3"/><path d="M2 18h3v3H2zM4.500 3.500h3v3h-3zM16.500 2h3v3h-3z"/><path d="M9 21l1-4 8-8 3 3-8 8z"/></svg><span><b>Draw it</b><span>Click the corners in the model</span></span></button>
+  <button class="big" onclick="newLot('table')"><svg viewBox="0 0 24 24"><path d="M3 5h18v14H3zM3 9.700h18M3 14.300h18M9 5v14"/></svg><span><b>Type the sides</b><span>Bearings and lengths from a survey. Missing ones can be found</span></span></button>
+  <button class="big" onclick="newLot('file')"><svg viewBox="0 0 24 24"><path d="M3 19V5h6l2 3h10v11z"/></svg><span><b>Open a file</b><span>DXF from CAD, or a CSV table</span></span></button>
+  <button class="big" data-if="h_edges" onclick="newLot('edges')"><svg viewBox="0 0 24 24"><path d="M4 18L17 5"/><path d="M12 13l8 3-4 1-1 4z"/></svg><span><b>Use the selected lines</b><span>Make a lot of what is drawn already</span></span></button>
+  <p class="hint">Made one already? Click it in the model to change it.</p>
   <p class="hint">New to this, or used to Revit? <a href="#" onclick="run('help', { topic: 'first' }); return false;">Read the first steps</a>.</p>
+</section>
+
+<section id="more">
+  <h3>Papers</h3>
+  <div class="links">
+    <button onclick="go('tools', 'describe')"><b>Technical description</b>The lot in words, to copy</button>
+    <button onclick="go('tools', 'table')"><b>Lot table</b>Bearings and areas in the drawing</button>
+    <button onclick="go('tools', 'export')"><b>Save for Excel or CAD</b>CSV or DXF file</button>
+    <button onclick="go('tools', 'check')"><b>Check my plan</b>Finds gaps, overlaps and missing names</button>
+  </div>
+  <h3>Planning</h3>
+  <div class="links">
+    <button onclick="go('tools', 'setback')"><b>Setback lines</b>Where you can build</button>
+    <button onclick="go('tools', 'road')"><b>Road or easement</b>A strip through the lots</button>
+    <button onclick="go('topo', ctx.kind === 'toposolid' ? 'edit' : 'draw')"><b>Ground</b>Toposolid, contours, cuts and backfill</button>
+    <button onclick="run('measure', {})"><b>Measure</b>Bearing and distance of two points</button>
+  </div>
+  <h3>Settings</h3>
+  <div class="links">
+    <button onclick="go('settings', 'set')"><b>Map coordinates</b>Real coordinates, labels, true north</button>
+    <button onclick="go('settings', 'scales')"><b>Text size for each scene</b>So that prints come out right</button>
+    <button onclick="go('style', 'lines')"><b>Styles</b>Colours, line types and texts</button>
+    <button onclick="go('property', 'edges')"><b>Lot from drawn lines</b>Edges or a face of the model</button>
+  </div>
+  <label>Units</label>
+  <select id="u_units"><option value="model">Same as SketchUp</option><option value="m">Metres</option><option value="ft">Feet</option></select>
+  <p class="hint" id="u_note"></p>
+</section>
+
+<section id="tools">
+  <p class="status" id="d_what" data-if="d_lots"></p>
+  <div data-if="d_describe">
+    <label class="check"><input type="checkbox" id="d_corners">Coordinates of the corners</label>
+    <textarea id="d_text" readonly></textarea>
+  </div>
+  <div data-if="d_table">
+    <label class="check"><input type="checkbox" id="d_sides" checked>Bearings and distances of each side</label>
+    <p class="hint">Off: only the names and areas. The table changes along with the lots.</p>
+  </div>
+  <div data-if="d_export">
+    <button class="big" onclick="run('export_lots', { as: 'csv' })"><svg viewBox="0 0 24 24"><path d="M3 5h18v14H3zM3 9.700h18M3 14.300h18M9 5v14"/></svg><span><b>For Excel</b><span>CSV file with every side, corner and area</span></span></button>
+    <button class="big" onclick="run('export_lots', { as: 'dxf' })"><svg viewBox="0 0 24 24"><path d="M5 18L7 6l12 2-2 11z"/><path d="M5.500 4.500h3v3h-3zM17.500 6.500h3v3h-3z"/></svg><span><b>For CAD</b><span>DXF file with the outlines, true curves and names</span></span></button>
+    <p class="hint">Sizes in the file are always in metres.</p>
+  </div>
+  <div data-if="d_setback">
+    <p class="hint">How far must a building stay from each side?</p>
+    <div class="row">
+      <div><label>Road side (<span class="ul"></span>)</label><input id="k_front"></div>
+      <div><label>Left and right (<span class="ul"></span>)</label><input id="k_side"></div>
+      <div><label>Back (<span class="ul"></span>)</label><input id="k_rear"></div>
+    </div>
+    <p class="hint">Then click the road side in the model. The lines change along with the lot. To change the distances, do this again.</p>
+  </div>
+  <div data-if="d_road">
+    <div class="seg" id="r_kind"><button data-value="road">Road</button><button data-value="easement">Easement</button></div>
+    <p class="hint" id="r_hint"></p>
+    <div class="row">
+      <div><label>Width (<span class="ul"></span>)</label><input id="r_width"></div>
+      <div data-if="d_easement"><label>Name</label><input id="r_name" placeholder="EASEMENT"></div>
+    </div>
+  </div>
+  <div data-if="d_check">
+    <p class="status" id="c_told"></p>
+    <div id="findings"></div>
+  </div>
 </section>
 
 <section id="style">
   <label>Style</label>
-  <div class="file"><select id="y_name"></select>
-    <button class="act" id="y_dup" onclick="askName('duplicate')">Duplicate</button>
-    <button class="act" data-need="y_named" onclick="askName('rename')">Rename</button>
-    <button class="act" data-need="y_named" onclick="styleRun('looks_delete')">Delete</button>
-  </div>
+  <div class="file"><select id="y_name"></select><button class="act" id="y_dup" onclick="askName('duplicate')">Make a copy</button></div>
   <div data-if="y_asking" class="asking">
     <label id="y_ask"></label>
     <div class="file"><input id="y_new"><button class="act" onclick="askName(null)">Cancel</button><button class="act primary" id="y_ok" data-need="y_new" onclick="nameDone()"></button></div>
@@ -526,35 +617,37 @@
   </div>
   <label class="check" data-if="y_saved"><input type="checkbox" id="y_use"><span id="y_use_text"></span></label>
   <p class="hint" id="y_state"></p>
+  <div data-if="y_lines">
+    <svg id="preview" viewBox="0 0 400 92" preserveAspectRatio="xMidYMid meet"><path id="v_line" d="M70 66L82 14H322L334 66zM202 14V66" fill="#f4f6f3" stroke-width="2.5"/><g id="v_texts" text-anchor="middle"><text x="142" y="45" class="nm">LOT 1</text><text x="266" y="45" class="nm">LOT 2</text><text x="202" y="83" class="br"></text></g></svg>
+    <div class="row">
+      <div><label>Line colour</label><div class="colour" data-look="line_color"></div></div>
+      <div><label>Line type</label><select data-look="line_type"></select></div>
+    </div>
+    <div class="row" data-if="y_texts">
+      <div style="flex: 1.3"><label>Text colour</label><div class="colour" data-look="text_color"></div></div>
+      <div style="flex: 1.1"><label>Text size</label><select data-look="text_style" id="y_kind">
+        <option value="auto">Automatic</option>
+        <option value="paper">mm on paper</option>
+        <option value="flat">m in the model</option></select></div>
+      <div style="flex: .5" data-if="y_paper"><label>mm</label><input data-look="paper_height" id="y_mm"></div>
+      <div style="flex: .5" data-if="y_metres"><label>m</label><input data-look="text_height" id="y_height"></div>
+    </div>
   <div data-if="y_plain" class="status old">This model draws all edges in one colour, so line colours do not show.
     <button class="act small" onclick="run('looks_colors', {})">Show line colours</button></div>
   <div data-if="y_colored" class="hint">Line colours show, for all painted edges in the model.
     <button class="act small" onclick="run('looks_colors', { on: false })">Back to one colour</button></div>
-  <div data-if="y_lines">
-    <div data-if="y_only_lines">
-    <div class="row">
-      <div><label>Line colour</label><div class="colour" data-look="line_color"></div></div>
-      <div><label>Line type</label><select data-look="line_type"></select></div>
-      <div><label>Line tag (layer)</label><input data-look="line_tag" data-list="tags"></div>
-    </div>
-    <label class="check"><input type="checkbox" data-look="face">Face inside, to check the area in Entity Info</label>
-    <label class="check"><input type="checkbox" data-look="marks">Guide points on the corners</label>
-    </div>
-    <div data-if="y_only_text">
-    <label class="check"><input type="checkbox" data-look="text" id="y_text">Show text</label>
-    <div data-if="y_texts">
+    <button class="fold" data-fold="style"><b>More</b><span>font, tags, direction, what to show</span><svg viewBox="0 0 16 16"><path d="M3 6l5 5 5-5"/></svg></button>
+    <div data-if="y_more" class="inside">
+      <div class="bar"><button class="act" data-need="y_named" onclick="askName('rename')">Rename this style</button>
+        <button class="act" data-need="y_named" onclick="styleRun('looks_delete')">Delete this style</button></div>
+      <div class="row"><div><label>Line tag (layer)</label><input data-look="line_tag" data-list="tags"></div><div></div></div>
+      <label class="check"><input type="checkbox" data-look="face">Face inside, to check the area in Entity Info</label>
+      <label class="check"><input type="checkbox" data-look="marks">Guide points on the corners</label>
+      <label class="check"><input type="checkbox" data-look="text" id="y_text">Show text</label>
+      <div data-if="y_texts">
       <h4>Bearings and distances</h4>
       <div class="row">
-        <div style="flex: 1.3"><label>Font</label><input data-look="font" data-list="fonts"></div>
-        <div style="flex: 1.3"><label>Size</label><select data-look="text_style" id="y_kind">
-          <option value="auto">Automatic</option>
-          <option value="paper">mm on paper</option>
-          <option value="flat">m in the model</option></select></div>
-        <div style="flex: .6" data-if="y_paper"><label>mm</label><input data-look="paper_height" id="y_mm"></div>
-        <div style="flex: .6" data-if="y_metres"><label>m</label><input data-look="text_height" id="y_height"></div>
-      </div>
-      <div class="row">
-        <div><label>Colour</label><div class="colour" data-look="text_color"></div></div>
+        <div><label>Font</label><input data-look="font" data-list="fonts"></div>
         <div><label>Direction</label><select data-look="bearing_turn" id="y_turn">
           <option value="along">Along the line</option><option value="level">Level</option></select></div>
         <div><label>Side of the line</label><select data-look="bearing_side" id="y_side" title="Automatic: outside a property line, inside a lot">
@@ -604,10 +697,10 @@
         <label class="check"><input type="checkbox" data-look="bearings">Bearings and distances</label>
         <label class="check"><input type="checkbox" data-look="corners">Corner numbers</label>
         <label class="check"><input type="checkbox" data-look="area">Area</label>
-        <label class="check"><input type="checkbox" data-look="length_units">Units on lengths (m)</label>
-        <label class="check"><input type="checkbox" data-look="area_units">Units on areas (sq.m)</label>
+        <label class="check"><input type="checkbox" data-look="length_units">Units on lengths</label>
+        <label class="check"><input type="checkbox" data-look="area_units">Units on areas</label>
       </div>
-    </div>
+      </div>
     </div>
   </div>
   <div data-if="y_contours">
@@ -641,8 +734,8 @@
     </div>
     <p class="hint">0 for none. Main contours fall on sub contours, so 2.5 goes with 0.5.</p>
   </div>
-  <p class="hint">A line type belongs to its tag, so it changes for everything on that tag. Use another tag to keep them apart.</p>
-  <div class="row">
+  <p class="hint" data-if="y_wide">A line type belongs to its tag, so it changes for everything on that tag. Use another tag to keep them apart.</p>
+  <div class="row" data-if="y_wide">
     <div><label>Give the style to</label><select id="y_scope"><option value="selected">What is selected</option><option value="tag">Everything on a tag</option><option value="all">All in the model</option></select></div>
     <div data-if="y_by_tag"><label>Tag</label><select id="y_scope_tag"></select></div>
   </div>
@@ -752,16 +845,17 @@
 
   // ---- state -----------------------------------------------------------------
   var COMMANDS = {
-    home: [],
-    property: [['table', 'From table'], ['file', 'From file'], ['edges', 'From edges']],
-    subdivide: [['slice', 'Slice'], ['auto', 'Divide automatically']],
+    home: [], more: [], tools: [], property: [], subdivide: [],
     topo: [['draw', 'Draw'], ['create', 'Import'], ['edit', 'Shape'], ['cut', 'Cut']],
-    settings: [['inspect', 'Inspect'], ['set', 'Set point'], ['labels', 'Labels'], ['north', 'North'], ['scales', 'Scales']],
-    style: [['lines', 'Lines'], ['text', 'Texts'], ['contours', 'Contours']]
+    settings: [['set', 'Set point'], ['inspect', 'Read points'], ['labels', 'Labels'], ['north', 'North']],
+    style: [['lines', 'Lots'], ['contours', 'Contours']]
   };
   var tab = 'property';
   var answers = [], joining = null; // see Find missing and Join Lines
-  var cmds = { property: 'table', subdivide: 'slice', topo: 'create', settings: 'inspect', style: 'lines' };
+  var cmds = { property: 'table', subdivide: 'slice', topo: 'create', settings: 'set', style: 'lines', tools: 'describe' };
+  var folds = { sides: false, label: false, style: false }; // how they were left
+  var cameFrom = null;   // the page to go back to, where that is not the page of the selection
+  var ringKind = 'road';
   var picks = 0;         // survey points selected with the tool
   var dirty = {};       // tabs with values typed since the last result
   var ctx = { kind: null, edges: 0, labels: 0, clip: false }; // the selection in the model
@@ -821,20 +915,26 @@
   function hasParcel() { return ctx.kind === 'parcel' || hasLots(); }
   function hasCurves() { return all('.c_type').some(function (s) { return s.value === 'curve'; }); }
 
+  // A property line that is there, instead of a new one.
+  function onLine() { return tab === 'property' && cmds.property === 'table' && !!ctx.numbered && !joining && !ctx.join; }
+
   function shown() {
-    var c = cmds[tab], p = tab === 'property', s = tab === 'subdivide', t = tab === 'topo', k = tab === 'settings';
+    var line = onLine(), sidesOpen = !line || (!!sides && (folds.sides || edited() || !!unmet));
+    var c = cmds[tab], p = tab === 'property', d = tab === 'tools', s = tab === 'subdivide', t = tab === 'topo', k = tab === 'settings';
     var source = val('t_source');
     var draw = t && c === 'draw', edit = t && c === 'edit' && (ctx.kind === 'toposolid' || shaping()), crease = edit && creasing();
     return {
-      p_table: p && c === 'table' && (!ctx.join || !!joining), no_curves: !hasCurves(), has_curves: hasCurves(),
-      p_file: p && c === 'file', p_nofile: !val('p_file'), p_units: p && c !== 'edges' && (!ctx.join || !!joining || c === 'file'), p_dxf: c === 'file' && isDxf('p_file'),
+      p_line: line, p_many: line && folds.sides && !!ctx.sides && !ctx.sides.rows, h_edges: ctx.edges > 0 && !ctx.numbered,
+      d_lots: d && c !== 'road' && c !== 'check', d_describe: d && c === 'describe', d_table: d && c === 'table', d_export: d && c === 'export', d_setback: d && c === 'setback', d_road: d && c === 'road', d_easement: ringKind === 'easement', d_check: d && c === 'check',
+      p_table: p && c === 'table' && sidesOpen && (!ctx.join || !!joining), no_curves: !hasCurves(), has_curves: hasCurves(),
+      p_file: p && c === 'file', p_nofile: !val('p_file'), p_units: p && c !== 'edges' && sidesOpen && (!ctx.join || !!joining || c === 'file'), p_dxf: c === 'file' && isDxf('p_file'),
       p_open: p && c === 'edges' && canClose(),
-      p_new: !(c === 'table' && (sides || joining)), p_edit: !!sides, p_unmet: !!unmet, p_follow: c === 'table' && !!sides && sides.closed && !removed(), p_removed: c === 'table' && !!removed(), p_joins: c === 'table' && !!sides && sides.closed, p_fit: !!unmet && unmet.last, p_spread: !!unmet && unmet.spread, p_area: $('labels').checked && !(c === 'table' && (sides || joining || ctx.join)), p_tools: !joining, p_far: c !== 'table' && !!ctx.sides && !!ctx.sides.rows, p_lots: hasLots(),
-      g_label: !!ctx.label && !joining && ((p && !ctx.label.lots) || (s && c === 'slice' && ctx.label.lots && tool !== 'remove_lot')), g_named: !!ctx.label && !ctx.label.lots && ctx.label.name !== null, p_number: !!ctx.numbered && !joining, p_gap: p && !!ctx.numbered && ctx.numbered.open && !ctx.join && !joining, p_join: p && !!ctx.join && !joining, p_join_find: !!ctx.join && !ctx.join.meet && !!ctx.join.rows, p_joining: !!joining, p_answers: c === 'table' && answers.length > 1, p_unknown: c === 'table' && !joining && (!sides || !sides.closed || unknowns() > 0), p_missing: p && c === 'table' && !!missing, p_ring: !!ctx.numbered && ctx.numbered.closed, p_renumbered: !!ctx.numbered && ctx.numbered.changed,
+      p_new: !line && !(c === 'table' && joining), p_edit: !!sides, p_unmet: !!unmet, p_follow: c === 'table' && !!sides && sides.closed && !removed(), p_removed: c === 'table' && !!removed(), p_joins: c === 'table' && !!sides && sides.closed, p_fit: !!unmet && unmet.last, p_spread: !!unmet && unmet.spread, p_area: $('labels').checked && !line && !(c === 'table' && (joining || ctx.join)), p_tools: line || (s && c === 'slice' && hasLots() && !tool),
+      g_style: !!ctx.label && ((line && !ctx.label.lots) || (s && c === 'slice' && ctx.label.lots && tool !== 'remove_lot')), g_label: folds.label, g_named: !!ctx.label && !ctx.label.lots && ctx.label.name !== null, p_number: line && folds.sides, p_gap: line && !!ctx.numbered && ctx.numbered.open && !ctx.join && !joining, p_join: p && !!ctx.join && !joining, p_join_find: !!ctx.join && !ctx.join.meet && !!ctx.join.rows, p_joining: !!joining, p_answers: c === 'table' && answers.length > 1, p_unknown: c === 'table' && !joining && (!sides || !sides.closed || unknowns() > 0), p_missing: p && c === 'table' && !!missing, p_ring: !!ctx.numbered && ctx.numbered.closed, p_renumbered: !!ctx.numbered && ctx.numbered.changed,
       p_start: c === 'table' || (c === 'file' && !isDxf('p_file')), p_labels: $('labels').checked,
-      g_closed: !!ctx.label && ctx.label.face !== null && ctx.label.face !== undefined, p_faced: !(c === 'table' && (sides || joining || ctx.join)) && (c !== 'edges' || !ctx.outline || ctx.outline.closed !== false || $('p_close').checked),
+      g_closed: !!ctx.label && ctx.label.face !== null && ctx.label.face !== undefined, p_faced: !line && !(c === 'table' && (joining || ctx.join)) && (c !== 'edges' || !ctx.outline || ctx.outline.closed !== false || $('p_close').checked),
       s_removing: tool === 'remove_lot', s_told: !!removing && !!removing.key,
-      s_slice: s && c === 'slice' && tool !== 'remove_lot' && (hasParcel() || tool === 'slicer'), s_cutting: tool === 'slicer' && toolMode === 'slice',
+      s_ways: s && c === 'ways' && hasParcel(), s_whole: !hasLots(), s_cuts: tool === 'slicer', s_slice: s && c === 'slice' && tool === 'slicer', s_cutting: tool === 'slicer' && toolMode === 'slice',
       s_line: tool === 'slicer' && toolMode === 'change' && slicer.line, s_lots: s && c === 'slice' && hasLots() && tool !== 'remove_lot', s_ground: hasLots() && ctx.ground !== null && ctx.ground !== undefined,
       s_auto: s && c === 'auto' && hasParcel(), s_area: mode === 'area', s_replaces: hasLots(),
       t_create: t && c === 'create', t_file: source === 'file', t_dxf: isDxf('t_file'), t_csv: !!val('t_file') && !isDxf('t_file'),
@@ -848,7 +948,7 @@
       t_cut: t && c === 'cut' && !!cut, v_draw: drawing, v_polygon: shape === 'polygon',
       v_none: cut && !cut.voids.length, v_some: cut && cut.voids.length > 0,
       t_editing: tool === 'edit_points', t_values: toolMode !== 'delete', t_placing: toolMode === 'add', np_ground: placing.by === 'ground', np_level: placing.by === 'level', np_own: placing.base === 'own',
-      y_plain: !colorsShown, y_colored: colorsShown, y_lines: c === 'lines' || c === 'text', y_only_lines: c === 'lines', y_only_text: c === 'text', y_contours: c === 'contours', c_scaled: c === 'contours' && (number('c_width1') > 0 || number('c_width2') > 0), y_texts: $('y_text').checked,
+      y_plain: !colorsShown, y_colored: colorsShown, y_lines: c === 'lines' || c === 'text', y_more: folds.style, y_wide: folds.style || c === 'contours', y_contours: c === 'contours', c_scaled: c === 'contours' && (number('c_width1') > 0 || number('c_width2') > 0), y_texts: $('y_text').checked,
       y_fit: [val('y_kind'), nameStyle()].some(function (k) { return k === 'paper' || k === 'flat'; }),
       y_named: !$('y_same').checked, y_sized: nameStyle() !== 'screen', y_paper2: ['paper', 'screen'].indexOf(nameStyle()) >= 0, y_font2: nameStyle() !== 'screen' || !!textFonts, y_area: nameStyle() === 'flat',
       y_metres: val('y_kind') === 'flat', y_paper: val('y_kind') === 'paper', y_scaled: val('y_kind') === 'paper' || nameStyle() === 'paper' || nameStyle() === 'screen',
@@ -860,7 +960,10 @@
     };
   }
 
-  function area(n) { return Number(n).toFixed(2) + ' sq.m'; }
+  function units() { return ctx.units || { length: 'm', area: 'sq.m', factor: 1, choice: 'model', now: 'm' }; }
+  function areaNumber(n) { return (Number(n) / units().factor / units().factor).toFixed(2); }
+  function area(n) { return areaNumber(n) + ' ' + units().area; }
+  function count(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
 
   function canClose() { return !!ctx.outline && ctx.outline.closed === false && ctx.outline.sides > 1; }
   function outlineLine() {
@@ -871,7 +974,7 @@
     if (o.closed) return ['Closed shape with ' + o.sides + ' sides selected', true];
     if (o.sides < 2) return ['Only one side is selected, so there is no area. Click the face to get all the sides.', false];
     return [o.sides + ' sides selected, but they do not close. ' + ($('p_close').checked ?
-      'A side of ' + o.gap.toFixed(2) + ' m will be added between the ends.' : 'It will be an open line without an area.'), !!$('p_close').checked];
+      'A side of ' + (o.gap / units().factor).toFixed(2) + ' ' + units().length + ' will be added between the ends.' : 'It will be an open line without an area.'), !!$('p_close').checked];
   }
 
   // [text, ready?, button] for the line that says what is or must be selected.
@@ -884,19 +987,16 @@
         [n ? 'Contours of ' + n + ' toposolid' + (n > 1 ? 's' : '') + ' selected' : 'Select a toposolid or its contours to change them', n > 0];
     }
     if (c === 'property/table') {
-      if (sides) return ['Editing ' + sides.name + ': ' + sides.count + (sides.count === 1 ? ' side' : ' sides') + (sides.closed ? ', ' + area(sides.area) : ', open'), true, ['Type a new one', function () { run('deselect', {}); }]];
-      if (ctx.sides) return [ctx.sides.name + ' has ' + ctx.sides.count + ' sides, too many for this table. Edit its lines in the model.', false];
       if (joining) return ['Joining ' + (joining.names[0] === joining.names[1] ? 'the two selected lines' : joining.names.join(' and ')), true];
       if (ctx.join) return ['Two incomplete property lines are selected', true];
-      if (ctx.numbered && ctx.numbered.count > 1) return [ctx.numbered.count + ' property lines are selected. Select one to edit its sides here.', false];
-      return hasLots() ? null : ['Type the sides of a new lot. To edit one that is made, select it in the model.', false];
+      if (ctx.numbered && ctx.numbered.count > 1) return ['Select one of them to change its sides or its name.', false];
+      return null;
     }
     if (c === 'property/edges') {
       return outlineLine();
     }
     if (tab === 'subdivide') {
-      if (hasLots()) return [ctx.lots.length + (ctx.lots.length === 1 ? ' lot, ' : ' lots, ') + area(ctx.total) + ' in all', true];
-      if (ctx.kind === 'parcel') return [about, true];
+      if (hasLots() || ctx.kind === 'parcel') return cmds.subdivide === 'slice' && hasLots() ? null : [hasLots() ? count(ctx.lots.length, 'lot', 'lots') + ', ' + area(ctx.total) + ' in all' : about, true];
       if (ctx.kind === 'open_line') return ['That property line does not close, so it cannot be divided. Right-click it and choose Close the Lot.', false];
       return ['Select a closed property line, a face or a subdivision in the model', false];
     }
@@ -914,20 +1014,31 @@
   function actions() {
     var done = ['Done', finish];
     var picking = pickingText();
-    if (picking) return (tool === 'edit_texts' ? [['Font, size and colour', function () { finish(); go('style', 'text'); }]] : []).concat([[picking[1], finish]]);
-    if (tab === 'home') return [];
+    if (picking) return (tool === 'edit_texts' ? [['Font, size and colour', function () { finish(); go('style', 'text'); }]] : tool === 'divide' ? [['Slice by hand instead', function () { startSlicer('slice'); }]] : []).concat([[picking[1], finish]]);
+    var more = ['More', function () { showTab('more'); }];
+    if (tab === 'home') return [more];
+    if (tab === 'more') return [];
     var on = shown();
     switch (tab + '/' + cmds[tab]) {
-      case 'property/table': case 'property/file': return boundaryButtons();
+      case 'tools/describe': return [['Save as a text file', function () { run('save_description', { text: val('d_text') }); }, false, val('d_text') ? '' : 'There are no lots yet'], ['Copy', copyText, true, val('d_text') ? '' : 'There are no lots yet']];
+      case 'tools/table': return [['Place it in the drawing', function () { run('place_table', { sides: $('d_sides').checked }); }, true]];
+      case 'tools/export': return [];
+      case 'tools/setback': return [['Click the road side', function () { run('start_setbacks', { front: val('k_front'), side: val('k_side'), rear: val('k_rear') }); }, true, [val('k_front'), val('k_side'), val('k_rear')].join('').trim() ? '' : 'Type at least one distance first']];
+      case 'tools/road': return [['Click its middle line', function () { run('start_strip', { kind: ringKind, width: val('r_width'), name: val('r_name') }); }, true, val('r_width').trim() ? ringKind === 'road' && !hasParcel() ? 'Select the lot or the lots first' : '' : 'Type the width first']];
+      case 'tools/check': return [['Check again', function () { run('check_plan', {}); }, true]];
+      case 'subdivide/ways': return [];
+      case 'property/table':
+        if (onLine() && !on.p_table) return [more].concat(ctx.numbered.closed && ctx.numbered.count === 1 ? [['Show area in Entity Info', function () { run('check_area', {}); }, true]] : []);
+        return boundaryButtons();
+      case 'property/file': return boundaryButtons();
       case 'property/edges': return ctx.edges && !(ctx.outline && ctx.outline.problem) ? boundaryButtons() : [];
       case 'subdivide/slice':
         if (tool === 'remove_lot') {
           var ready = removing && removing.key ? '' : removing && removing.lot ? 'Choose who gets the land first' : 'Click the lot in the model first';
           return [removing && removing.deleted ? ['Put the lot back', function () { run('put_lot_back', {}); }] : ['Cancel', finish], ['Remove lot', function () { run('remove_lot', {}); }, true, ready]];
         }
-        var end = hasLots() ? [['Remove subdivision', function () { run('remove_subdivision', {}); }]] : [];
-        if (tool === 'slicer') return end.concat([['Done', finish, true]]);
-        return hasParcel() ? end.concat([['Start slicing', function () { startSlicer('slice'); }, true]]) : [];
+        if (tool === 'slicer') return [['Done', finish, true]];
+        return hasLots() ? [more, ['Remove subdivision', function () { run('remove_subdivision', {}); }]] : [];
       case 'subdivide/auto':
         return on.s_auto ? [tool === 'preview' ? ['Close preview', finish] : ['Preview in model', function () { run('check_auto', autoValues()); }, false, autoGap()],
                             ['Divide', function () { run('create_auto', autoValues()); }, true, autoGap()]] : [];
@@ -986,6 +1097,10 @@
       case 'pick_direction': return [toolMode === 'points' ? 'Click two points in the model for the direction.' + LOCKS : 'Click a line in the model to follow its direction.', 'Cancel'];
       case 'draw_lot': return ['Click the corners of the lot in the model, or type a length and bearing, like 40; N 45 E. Click the first corner to close it. To go on from an open line or to connect two, click their orange dots. Tab: straight or curve. Enter: leave it open; Enter again: close it.', 'Done'];
       case 'divide': return ['Point at the side along the road, type how many lots, and click.', 'Done'];
+      case 'measure': return [(measured ? measured + '\n\n' : '') + 'Click two points in the model, such as two corners.', 'Done'];
+      case 'place_table': return ['Click in the model where the top left corner of the table goes.', 'Cancel'];
+      case 'road_side': return ['Click the side of the lot that lies along the road.', 'Cancel'];
+      case 'draw_strip': return ['Click the two ends of its middle line. It runs straight through all lots on its way. Type a number to change the width.', 'Cancel'];
       case 'read_area': return ['Click the lot whose area you want to see in Entity Info.', 'Cancel'];
       case 'complete_lot': return ['Draw the missing side from the last corner: click the orange dot to close the lot, or anywhere for a new corner. Tab: straight or curve. For a curve, click how far it bends or type its radius. Enter: stop and leave it open.', 'Cancel'];
       case 'edit_texts': return ['Drag a text to move it. Click a bearing to put it on the other side of its line. Double-click a text to change it. Click a text and press Delete to put it back.', 'Done'];
@@ -1014,7 +1129,7 @@
   // and a button replaced between mouse down and up would miss its click.
   function rebuild(box, specs) {
     var key = tab + cmds[tab] + JSON.stringify(specs.map(function (s) { return [s[0], !!s[2]]; }));
-    if (box.id === 'commands') key = tab;
+    if (box.id === 'commands') key = tab + specs.length + (specs[0] ? specs[0][0] : '');
     if (box.getAttribute('data-key') === key) return;
     box.setAttribute('data-key', key);
     box.innerHTML = '';
@@ -1031,11 +1146,11 @@
       edits: edited() ? '' : 'Nothing is changed',
       any_lot: !here || here.line || here.lots || here.face ? '' : lot, whole_lot: !here || here.line || here.face ? '' : lot, any_ground: !here || here.ground ? '' : ground,
       with_text: ctx.styled && !ctx.styled.lines ? 'Select a property line or lots first' : '',
-      nothing: '', to_edit: !here || here.line || here.lots ? '' : lot,
+      to_divide: ctx.numbered && !ctx.numbered.closed ? 'Close the line first: a side is missing' : ctx.numbered && ctx.numbered.count > 1 ? 'Select one line at a time' : '', to_edit: !here || here.line || here.lots ? '' : lot,
       one_line: ctx.label && !ctx.label.lots && ctx.numbered && ctx.numbered.count > 1 ? 'Select one line at a time' : '',
       spacing: ctx.spacing ? '' : 'Select the ground or its contours first',
       labels: !here || here.label ? '' : 'There are no labels yet',
-      y_named: !val('y_name') ? 'These settings are not a style yet. Duplicate makes one of them' : val('y_name') === 'Standard' ? 'The Standard style always stays. Duplicate it to make your own' : '',
+      y_named: !val('y_name') ? 'These settings are not a style yet. Make a copy to keep them as one' : val('y_name') === 'Standard' ? 'The Standard style always stays. Make a copy to get your own' : '',
       y_new: val('y_new').trim() ? '' : 'Type a name first',
       l_name: val('l_new').trim() ? '' : 'Type a new name first',
       origin: val('o_e').trim() && val('o_n').trim() ? '' : 'Type both the easting and the northing', has_origin: hasOrigin ? '' : 'No coordinates are set',
@@ -1059,13 +1174,14 @@
 
   function refresh() {
     all('section').forEach(function (s) { s.classList.toggle('hide', s.id !== tab); });
-    $('commands').classList.toggle('hide', tab === 'home');
-    all('nav button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-tab') === tab); });
+    var list = commandList();
+    $('commands').classList.toggle('hide', !list.length);
+    showHead();
     var on = shown();
     all('[data-if]').forEach(function (el) { el.classList.toggle('hide', !on[el.getAttribute('data-if')]); });
 
-    rebuild($('commands'), COMMANDS[tab].map(function (c) { return [c[1], function () { choose(c[0]); }, false]; }));
-    COMMANDS[tab].forEach(function (c, i) { $('commands').children[i].className = c[0] === cmds[tab] ? 'on' : ''; });
+    rebuild($('commands'), list.map(function (c) { return [c[1], function () { choose(c[0]); }, false]; }));
+    list.forEach(function (c, i) { $('commands').children[i].className = c[0] === cmds[tab] ? 'on' : ''; });
 
     var line = statusLine();
     $('status').classList.toggle('hide', !line);
@@ -1084,7 +1200,7 @@
       b.classList.toggle('on', b.getAttribute('data-value') === work);
     });
     showSketch();
-    if (tab === 'style') showStyle();
+    if (tab === 'style') { showStyle(); if (styles.lines.Standard) showPreview(); }
     $('edit_hint').textContent = {
       move: 'Click a point (Ctrl+click for several), then drag it or type exact values. Up and Down arrows nudge it.',
       add: 'Click on the surface to add a point, or type its coordinates.',
@@ -1097,7 +1213,7 @@
     if (ctx.numbered) $('p_corners').textContent = ctx.numbered.count > 1 ? 'Corners of the ' + ctx.numbered.count + ' selected property lines' : 'Corners of the selected property line';
     showLots();
     showStyles();
-    if (on.g_label) showLabel();
+    if (on.g_style) showLabel();
     if (on.t_cut) showCut();
 
     var picking = pickingText();
@@ -1109,24 +1225,118 @@
     showNeeds();
   }
 
+  // ---- pages ------------------------------------------------------------------
+  // The page of what is selected in the model: [page, command].
+  function pageOfSelection() {
+    if (hasLots()) return ['subdivide', 'slice'];
+    if (ctx.numbered || ctx.join) return ['property', 'table'];
+    if (ctx.kind === 'toposolid') return ['topo', 'edit'];
+    if (ctx.kind === 'parcel') return ['subdivide', 'ways'];
+    return ['home', null];
+  }
+  function isNew() { return tab === 'property' && !ctx.numbered && !ctx.join && !joining; }
+  // Ground has its own two pairs of pages: to make it, and to change it.
+  function commandList() {
+    if (tab === 'topo') return cmds.topo === 'edit' || cmds.topo === 'cut' || ctx.kind === 'toposolid' ? COMMANDS.topo.slice(2) : COMMANDS.topo.slice(0, 2);
+    if (tab === 'settings' && cmds.settings === 'scales') return [];
+    return COMMANDS[tab];
+  }
+  var TITLES = { home: 'Site Survey Tools', more: 'More', style: 'Edit style', settings: 'Map coordinates', 'settings/scales': 'Text size for each scene',
+                 'property/file': 'Open a file', 'property/edges': 'Lot from drawn lines', 'subdivide/slice': 'Lots', 'subdivide/ways': 'Divide', 'subdivide/auto': 'Divide by numbers', topo: 'Ground',
+                 'tools/describe': 'Technical description', 'tools/table': 'Lot table', 'tools/export': 'Save for Excel or CAD', 'tools/setback': 'Setback lines', 'tools/road': 'Road or easement', 'tools/check': 'Check my plan' };
+  function showHead() {
+    var title = TITLES[tab + '/' + cmds[tab]] || TITLES[tab], line = onLine(), n = ctx.numbered;
+    if (tab === 'property' && cmds.property === 'table') title = joining || ctx.join ? 'Join two lines' : !n ? 'Type the sides' : n.count > 1 ? 'Property lines' : 'Property line';
+    if (tab === 'topo' && ctx.kind === 'toposolid') title = 'Ground: ' + ctx.name;
+    $('title').textContent = title;
+    $('back').classList.toggle('hide', tab === 'home');
+    var lots = tab === 'subdivide' && cmds.subdivide === 'slice' && hasLots() && tool !== 'remove_lot', big = '', small = '';
+    if (lots) { big = count(ctx.lots.length, 'lot', 'lots'); small = area(ctx.total) + ' in all'; }
+    else if (line && n.count > 1) { big = n.count + ' property lines'; small = 'selected'; }
+    else if (line) {
+      var s = ctx.sides || {};
+      big = s.closed ? area(s.area) : 'Open line';
+      small = count(s.count || 0, 'side', 'sides') + (s.closed ? ', closed' : '');
+    }
+    $('headline').classList.toggle('hide', !big);
+    $('head_big').textContent = big;
+    $('head_small').textContent = small;
+    all('.ua').forEach(function (e) { e.textContent = units().area; });
+    all('.ul').forEach(function (e) { e.textContent = units().length; });
+    all('.fold').forEach(function (b) { b.classList.toggle('open', b.getAttribute('data-fold') === 'sides' ? shown().p_table || folds.sides : folds[b.getAttribute('data-fold')]); });
+    var old = !!ctx.units && ctx.units.stale;
+    $('stale').classList.toggle('hide', !old);
+    if (old) $('stale_text').textContent = 'SketchUp is set to ' + (units().now === 'ft' ? 'feet' : 'metres') + ' now, but the drawing was written in ' + (units().now === 'ft' ? 'metres' : 'feet') + '.';
+    $('u_units').value = units().choice;
+    $('u_note').textContent = (units().choice === 'model' ? 'Now ' + (units().now === 'ft' ? 'feet' : 'metres') + '. ' : '') + 'For lengths, areas and what you type. You can always type a unit too, like 40m or 100ft. Heights and coordinates stay in metres.';
+  }
+  all('.fold').forEach(function (b) {
+    b.onclick = function () {
+      var name = b.getAttribute('data-fold');
+      if (name === 'sides' && folds.sides && edited()) return show('Press Update property line to keep your changes, or Put back.', false);
+      folds[name] = !folds[name];
+      run('remember', { name: name, on: folds[name] });
+      refresh();
+    };
+  });
+  $('u_units').onchange = function () { run('set_units', { units: this.value }); };
+
+  // Back: from a page of its own to where it was opened, and from what is selected to
+  // the start.
+  function goBack() {
+    if (tool) finish();
+    if (joining) return endJoin();
+    var page = pageOfSelection(), from = cameFrom;
+    cameFrom = null;
+    if (tab === 'subdivide' && cmds.subdivide === 'auto') return go('subdivide', 'ways', true);
+    if (tab === 'subdivide' && cmds.subdivide !== 'slice' && page[0] !== 'home' && !(page[1] === 'ways')) return go(page[0], page[1], true);
+    if (from && from[0] !== tab) return go(from[0], from[1], true);
+    if (['style', 'settings', 'tools', 'more'].indexOf(tab) >= 0 || (tab === 'topo' && ctx.kind !== 'toposolid')) return go(page[0], page[1], true);
+    letGo();
+    go('home', null, true);
+  }
+  // Something else than a lot that is selected: that is let go first.
+  function newLot(how) {
+    letGo();
+    go('property', how);
+  }
+  // Nothing is selected any more; the window does not wait to hear it.
+  function letGo() {
+    if (pageOfSelection()[0] === 'home') return;
+    run('deselect', {});
+    ctx.kind = ctx.numbered = ctx.join = ctx.label = ctx.sides = null;
+    setSides(null);
+  }
+
   // ---- moving between commands ----------------------------------------------
+  // name: a page, with a command if there is one: 'property/table'. SketchUp calls this
+  // too. Without a command, a page of lots shows what is selected.
   function showTab(name) {
-    var at = name.split('/'); // with a command: 'property/table'
+    var at = name.split('/');
     name = at[0];
+    if (at[1] === 'sides') { at[1] = 'table'; folds.sides = true; }
+    if (name === 'style' && at[1] === 'text') { at[1] = 'lines'; folds.style = true; }
     if (at[1]) cmds[name] = at[1];
+    else if (name === 'property' || name === 'subdivide' || name === 'start') {
+      var page = pageOfSelection();
+      if (name === 'start' || page[0] !== 'home') { name = page[0]; if (page[1]) cmds[name] = page[1]; }
+      else if (name === 'subdivide') name = 'home';
+    }
     if (tab !== name) {
       if (tool) finish();
       clearMessage();
       closePicker();
+      if (['style', 'settings', 'tools', 'topo'].indexOf(name) >= 0 && tab !== 'home') cameFrom = [tab, cmds[tab]];
+      else if (name !== 'property' || cmds.property !== 'edges') cameFrom = null;
     }
     tab = name;
     if (tab === 'settings') run('get_coordinates', {});
     if (tab === 'settings' && cmds.settings === 'scales') run('scales_page', {});
     if (tab === 'style') { asking = null; byHand = {}; run('looks_get', {}); }
-    follow();
+    if (tab === 'tools') openTool();
+    if (at[1] !== 'edges' && tab !== 'more') follow();
     refresh();
   }
-  all('nav [data-tab]').forEach(function (b) { b.onclick = function () { showTab(b.getAttribute('data-tab')); }; });
 
   // The person chose a command: start its tool if the selection fits.
   // Lines and their texts are one style, on two pages.
@@ -1137,8 +1347,7 @@
     closePicker();
     if (tab === 'style') { asking = null; fillStyles(); }
     clearMessage();
-    if (tab === 'subdivide' && name === 'slice' && hasParcel()) startSlicer('slice');
-    else if (tab === 'topo' && name === 'edit' && ctx.kind === 'toposolid') startWork('move');
+    if (tab === 'topo' && name === 'edit' && ctx.kind === 'toposolid') startWork('move');
     else if (tab === 'topo' && name === 'cut') cutRun('cut_info', {});
     else if (tab === 'settings' && name === 'inspect') run('inspect_points', {});
     else if (tab === 'settings' && name === 'scales') run('scales_page', {});
@@ -1150,10 +1359,25 @@
   // Offers the command that fits the selection, unless that would interrupt.
   function follow() {
     if (tool === 'preview') finish(); // it showed what was selected before
-    if (tool || dirty[tab] || Date.now() < holdUntil) return;
+    if (tool || (tab === 'topo' && (dirty[tab] || Date.now() < holdUntil))) return;
     if (tab === 'topo' && cmds.topo === 'cut') return cutRun('cut_info', {});
     if (tab === 'topo' && ctx.kind === 'toposolid') cmds.topo = 'edit';
+    if (['home', 'more', 'property', 'subdivide'].indexOf(tab) < 0 && !(tab === 'topo' && cmds.topo === 'edit' && ctx.kind !== 'toposolid')) return;
+    var page = pageOfSelection();
+    if (page[0] === 'home' && (tab === 'more' || (tab === 'property' && (cmds.property !== 'table' || !wasLine || hasDraft())))) return;
+    if (tab === 'property' && cmds.property === 'edges' && !ctx.numbered) return; // faces and edges are chosen there
+    if (tab === 'subdivide' && cmds.subdivide !== 'slice' && hasParcel()) return; // choosing how to divide it
+    if (page[0] !== tab || (page[1] && page[1] !== cmds[page[0]])) {
+      if (tab !== page[0]) clearMessageSoon();
+      tab = page[0];
+      if (page[1]) cmds[tab] = page[1];
+      closePicker();
+    }
   }
+  // What was typed for a new lot waits while something else is selected.
+  function hasDraft() { return courses().some(function (c) { return c.bearing || c.distance; }); }
+  // A message about what was just done stays when its page changes with it.
+  function clearMessageSoon() { if (Date.now() > holdUntil) clearMessage(); }
 
   // Called by SketchUp when the selection changes.
   function showDetail(d) {
@@ -1206,8 +1430,12 @@
     $('c_note').textContent = told.length ? 'In the model at 1:' + val('y_scale') + ', ' + told.join(', ') + '. One drawing scale counts for the whole model, texts too.' :
       'SketchUp draws all its lines equally thick. Type a thickness, such as 0.35 for main and 0.18 for sub contours, and the line becomes a flat strip on the ground.';
   }
+  var chosenBefore = '';
+  var wasLine = false; // whether a line was shown before
   function setContext(c) {
+    wasLine = !!ctx.numbered;
     ctx = c;
+    takeContext();
     $('join_sides').checked = !!c.join_sides;
     checkJoin();
     setSides(c.sides);
@@ -1217,7 +1445,12 @@
     if (!c.clip) $('clip').checked = false;
     if (c.detail) showDetail(c.detail);
     if (tab === 'style' && !tool) run('looks_get', {}); // the style of what is selected now
-    follow();
+    if (tab === 'tools' && !tool && cmds.tools !== 'check') openTool();
+    // More stays until something else is selected.
+    var now = JSON.stringify([c.kind, c.picked, c.sides && c.sides.pid, c.numbered && c.numbered.count, c.id, c.name]);
+    if (tab !== 'more' || now !== chosenBefore) follow();
+    chosenBefore = now;
+    wasLine = false;
     refresh();
   }
   // Called by SketchUp when one of our tools starts or ends.
@@ -1369,7 +1602,7 @@
     if (before) $('p_units').value = unitsWas = before.units;
     fillRows(before ? before.rows : s.rows.map(inUnits));
   }
-  function putBack() { forgetMissing(); fillRows(sides.rows.map(inUnits)); refresh(); }
+  function putBack() { clearMessage(); forgetMissing(); fillRows(sides.rows.map(inUnits)); refresh(); }
   function updateLine(check, how) {
     forgetMissing();
     if (!how && !rowsLeft() && !joinsSides()) how = 'open';
@@ -1542,7 +1775,7 @@
   ];
   // The same tools as on the toolbar.
   var LINERS = [
-    ['draw', 'Draw lot', '<path d="M3.5 18.500L6 6M8 4.500l8-1M18.500 6l.5 3"/><path d="M2 18h3v3H2zM4.500 3.500h3v3h-3zM16.500 2h3v3h-3z"/><path d="M9 21l1-4 8-8 3 3-8 8z"/>', 'Click the corners of a new lot in the model'],
+    ['ways', 'Divide', '<path d="M2 5h20v14H2zM7 5v14M12 5v14M17 5v14"/>', 'Into lots, or cut out a road'],
     ['lines', 'Edit lines', SLICERS[1][2], 'Drag a side or a corner in the model'],
     ['text', 'Edit texts', '<path d="M3 7V4h12v3M9 4v14M6 18h5"/><path d="M12 21l1-4 7-7 3 3-7 7z"/>', 'Drag a bearing or name in the model, or double-click it to change it']
   ];
@@ -1623,7 +1856,7 @@
     tr.innerHTML = '<td><input class="n"></td><td><input class="z"></td><td style="text-align:center"><input type="checkbox" class="r" title="Takes what is left"></td><td><button class="act small x" title="Take this lot out, and choose who gets its land">Remove</button></td>';
     var name = tr.querySelector('.n'), size = tr.querySelector('.z'), rest = tr.querySelector('.r');
     name.value = l.name;
-    size.value = l.area.toFixed(2);
+    size.value = areaNumber(l.area);
     rest.checked = ctx.rest.indexOf(l.id) >= 0;
     rest.disabled = ctx.lots.length < 2;
     size.disabled = ctx.lots.length < 2 || rest.checked;
@@ -1678,8 +1911,8 @@
   icons('shapes', PENS, function (name) { pen = name; clearMessage(); startPen(); refresh(); });
   icons('edit_modes', WORKS, startWork);
   icons('slice_modes', SLICERS, startSlicer);
-  icons('line_tools', LINERS, start);
-  all('#line_tools button').forEach(function (b, i) { b.setAttribute('data-tip', LINERS[i][3]); b.setAttribute('data-need', i ? 'to_edit' : 'nothing'); });
+  icons('line_tools', LINERS, function (what) { what === 'ways' ? go('subdivide', 'ways') : start(what); });
+  all('#line_tools button').forEach(function (b, i) { b.setAttribute('data-tip', LINERS[i][3]); b.setAttribute('data-need', i ? 'to_edit' : 'to_divide'); });
 
   function startWork(name) {
     work = name;
@@ -1732,7 +1965,7 @@
     box.classList.toggle('old', sketch.crosses);
     box.classList.toggle('todo', !sketch.closed && !sketch.crosses);
     box.textContent = sketch.crosses ? 'The line crosses itself where it is marked red' :
-      sketch.sides + (sketch.sides === 1 ? ' side, ' : ' sides, ') + sketch.length.toFixed(2) + ' m long' +
+      sketch.sides + (sketch.sides === 1 ? ' side, ' : ' sides, ') + (sketch.length / units().factor).toFixed(2) + ' ' + units().length + ' long' +
       (sketch.closed ? ', closed, ' + area(sketch.area) :
        toolMode === 'new' && sketch.sides > 1 ? '. The last side is closed for you.' : '');
   }
@@ -1957,8 +2190,8 @@
     $('y_use_text').textContent = (part === 'lines' ? 'Use this style for new lines' : 'Use this style for new ground') + (now ? '' : ' (now "' + stylesUsed[part] + '")');
     // Which style the selection has, when that is another one than is shown.
     var other = picked && !(picked.names.length === 1 && picked.names[0] === (name || null));
-    var say = asking ? '' : changed ? (name ? 'Not saved yet. Save style changes ' + (used ? 'the ' + used + ' ' + things(used) + ' that use' + (used === 1 ? 's' : '') + ' "' + name + '".' : '"' + name + '". Nothing in the model uses it.') : 'Not used yet. Duplicate makes a style of these settings.') :
-      !name ? 'The selected ' + things(picked ? picked.count : 1) + ' has settings of its own, so saving a style does not change it. Duplicate makes a style of them.' :
+    var say = asking ? '' : changed ? (name ? 'Not saved yet. Save style changes ' + (used ? 'the ' + used + ' ' + things(used) + ' that use' + (used === 1 ? 's' : '') + ' "' + name + '".' : '"' + name + '". Nothing in the model uses it.') : 'Not used yet. Make a copy to keep these settings as a style.') :
+      !name ? 'The selected ' + things(picked ? picked.count : 1) + ' has settings of its own, so saving a style does not change it. Make a copy to keep them as a style.' :
       used ? 'Used by ' + used + ' ' + things(used) + ' in this model.' : 'Nothing in this model uses it yet.';
     if (!asking && other && name) say += picked.names.length > 1 ? ' The ' + picked.count + ' selected have different styles.' : ' What is selected has ' + (picked.names[0] ? '"' + picked.names[0] + '".' : 'settings of its own.');
     else if (!asking && !changed && name && picked && picked.own.length) say += ' What is selected differs from it in a few settings. Give to selected makes it the same again.';
@@ -2450,11 +2683,10 @@
   // ---- labels of the selected lines or lots -----------------------------------------------
   function showLabel() {
     var l = ctx.label;
-    // Above the corners on one page, below the lots on the other.
-    var before = l.lots ? document.querySelector('[data-if=s_lots] details') : document.querySelector('[data-if=p_number]');
-    if ($('labelbox').nextSibling !== before) before.parentNode.insertBefore($('labelbox'), before);
-    $('g_style_title').textContent = l.lots ? 'Style of the lots' : 'Style of the selected property line';
-    $('g_title').textContent = l.lots ? 'Label in each lot' : 'Label of the selected property line';
+    // Each on the page of what is selected.
+    [['stylebox', l.lots ? 'slot_lots' : 'slot_style'], ['labelbox', l.lots ? 'slot_lots' : 'slot_label']].forEach(function (x) {
+      if ($(x[0]).parentNode !== $(x[1])) $(x[1]).appendChild($(x[0]));
+    });
     all('#g_caption button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-value') === l.caption); });
     $('g_corners').checked = l.corners;
     $('g_bearings').checked = l.bearings;
@@ -2477,10 +2709,82 @@
   $('g_face').onchange = function () { ctx.label.face = this.checked; run('set_face', { on: this.checked }); };
 
   // ---- help ------------------------------------------------------------------------------
-  var TOPICS = { home: 'first', property: 'property', subdivide: 'subdivide', topo: 'ground', 'topo/edit': 'shape', 'topo/cut': 'cut',
-                 'style/lines': 'property', settings: 'coordinates', 'settings/labels': 'labels', 'settings/scales': 'text', style: 'text' };
+  var TOPICS = { home: 'first', more: 'start', tools: 'papers', 'tools/setback': 'planning', 'tools/road': 'planning', 'tools/check': 'planning', property: 'property', subdivide: 'subdivide', topo: 'ground', 'topo/edit': 'shape', 'topo/cut': 'cut',
+                 settings: 'coordinates', 'settings/labels': 'labels', 'settings/scales': 'text', style: 'text' };
   function start(what) { run('start', { what: what }); }
-  function go(name, command) { showTab(name); choose(command); }
+
+  // ---- papers and planning ----------------------------------------------------
+  var measured = '';
+  function setMeasured(text) { measured = text; refresh(); }
+  // What comes with every change of the selection.
+  var unitsNow = 'm', opened = false;
+  function takeContext() {
+    if (ctx.open && !opened) { opened = true; ['sides', 'label', 'style'].forEach(function (k) { folds[k] = folds[k] || ctx.open[k]; }); }
+    if (ctx.units && ctx.units.now !== unitsNow) {
+      unitsNow = ctx.units.now;
+      $('p_units').value = unitsNow;
+      $('p_units').onchange();
+      $('lots').removeAttribute('data-key');
+    }
+  }
+  function openTool() {
+    var n = ctx.styled ? ctx.styled.lines : 0;
+    $('d_what').textContent = n ? count(n, 'lot is', 'lots are') + ' selected' : 'Nothing is selected, so all lots count';
+    if (cmds.tools === 'describe') run('describe_lots', { corners: $('d_corners').checked });
+    if (cmds.tools === 'check') { $('c_told').textContent = ''; $('findings').innerHTML = ''; run('check_plan', {}); }
+    if (cmds.tools === 'road') showStrip();
+  }
+  $('d_corners').onchange = function () { openTool(); };
+  function copyText() {
+    $('d_text').select();
+    var done = false;
+    try { done = document.execCommand('copy'); } catch (e) { done = false; }
+    show(done ? 'Copied. Paste it into your document.' : 'Press Ctrl+C now: the text is selected.', true);
+  }
+  function showStrip() {
+    all('#r_kind button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-value') === ringKind); });
+    $('r_hint').textContent = ringKind === 'road' ? 'The road is cut out: its land belongs to no lot any more, and the areas of the lots become smaller.' :
+      'An easement is only marked, such as for a drain or a power line. The lots keep the land, and their areas stay.';
+  }
+  all('#r_kind button').forEach(function (b) { b.onclick = function () { ringKind = b.getAttribute('data-value'); showStrip(); refresh(); }; });
+  function showFindings(r) {
+    $('c_told').textContent = r.findings.length ? count(r.findings.length, 'thing', 'things') + ' to look at in ' + count(r.checked, 'lot', 'lots') + '.' : 'All good: nothing wrong in ' + count(r.checked, 'lot', 'lots') + '.';
+    $('c_told').className = 'status' + (r.findings.length ? ' old' : '');
+    $('findings').innerHTML = '';
+    r.findings.forEach(function (f) {
+      var row = document.createElement('div'), text = document.createElement('span'), b = button(['Show', function () { run('show_finding', { pids: f.pids }); }]);
+      text.textContent = f.text;
+      b.className += ' small';
+      row.appendChild(text);
+      row.appendChild(b);
+      $('findings').appendChild(row);
+    });
+  }
+  // The style as it would look.
+  function showPreview() {
+    function v(key) { var box = document.querySelector('[data-look=' + key + ']'); return box.tagName === 'DIV' ? box.querySelector('input').value : box.value; }
+    function safe(colour) { return /^#[0-9a-f]{6}$/i.test(colour) ? colour : '#888888'; }
+    var type = v('line_type');
+    $('v_line').setAttribute('stroke', safe(v('line_color')));
+    $('v_line').setAttribute('stroke-dasharray', !type || /solid/i.test(type) ? 'none' : /dot/i.test(type) ? (/dash/i.test(type) ? '12 5 2 5' : '2 5') : '10 6');
+    all('#v_texts text').forEach(function (t) {
+      var name = t.getAttribute('class') === 'nm', own = !$('y_same').checked;
+      t.setAttribute('fill', safe(name && own ? v('name_color') : v('text_color')));
+      t.setAttribute('font-family', (name && own ? v('name_font') : v('font')) + ', sans-serif');
+      t.setAttribute('font-weight', (name && own ? document.querySelector('[data-look=name_bold]') : document.querySelector('[data-look=bold]')).checked ? '700' : '400');
+      t.setAttribute('font-size', name ? '15' : '12');
+      if (!name) t.textContent = 'N 75\u00B000\'00" E   ' + (40 / units().factor).toFixed(2) + ' ' + units().length;
+    });
+    $('v_texts').style.display = $('y_text').checked ? '' : 'none';
+  }
+  // back: without starting a tool.
+  function go(name, command, back) {
+    if (!command) return showTab(name);
+    var from = cameFrom;
+    showTab(name + '/' + command);
+    if (back) { cameFrom = from; return refresh(); }
+    if (name !== 'subdivide' && name !== 'tools' && name !== 'property') choose(command === 'text' ? 'lines' : command);
+  }
   function openHelp() { run('help', { topic: TOPICS[tab + '/' + cmds[tab]] || TOPICS[tab] }); }
   document.addEventListener('keydown', function (ev) {
     if (ev.keyCode === 112) { ev.preventDefault(); openHelp(); }
@@ -2609,6 +2913,8 @@
     if (r.placing) setPlacing(r.placing);
     if (r.cut !== undefined) cut = r.cut;
     if (r.divided) cmds.subdivide = 'slice';
+    if (r.described !== undefined) $('d_text').value = r.described;
+    if (r.findings) showFindings(r);
     // A refused area goes back to what it is.
     if (!r.ok) $('lots').removeAttribute('data-key');
     if (r.model_colors) modelColors = r.model_colors;
@@ -2619,7 +2925,7 @@
       if (unmet) $('unmet_text').textContent = 'You typed all sides, and they do not meet: the last one ends ' + unmet.gap + ' m from corner 1 (' + unmet.bearing + '). Check them, or choose how to close the lot:';
     }
     if (!r.ok) creating = false;
-    if (r.context) { ctx = r.context; checkJoin(); setSides(ctx.sides); showSpacing(); showScales(); }
+    if (r.context) { ctx = r.context; takeContext(); checkJoin(); setSides(ctx.sides); showSpacing(); showScales(); }
     if (r.fixed_texts !== undefined) {
       fixedTexts = r.fixed_texts;
       $('s_fixed_text').textContent = 'Write the texts of ' + fixedTexts + (fixedTexts === 1 ? ' line or lot' : ' lines or lots') + ' in mm on paper. Now they are the same at every scale.';

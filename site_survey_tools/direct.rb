@@ -142,7 +142,7 @@ module SiteSurveyTools
       def update_status
         return unless @sketch # while it is being made
         Guide.say("#{step(@sketch.points.size + @sketch.clicks.size)} #{keys}")
-        Sketchup.vcb_label = @shape == 'rectangle' ? 'Size (m)' : bending? ? 'Radius (m)' : 'Length; bearing'
+        Sketchup.vcb_label = @shape == 'rectangle' ? "Size (#{Units.name})" : bending? ? "Radius (#{Units.name})" : 'Length; bearing'
         Sketchup.vcb_value = ''
       end
 
@@ -409,7 +409,7 @@ module SiteSurveyTools
 
       def done(line)
         area = line.get_attribute(Builder::DICT, 'area_m2')
-        area ? format('Lot made: %.2f sq.m.', area) : 'Line made.'
+        area ? "Lot made: #{Units.area(area)}." : 'Line made.'
       end
 
       # Corner 1 and the direction of the line that stays, stay.
@@ -588,23 +588,24 @@ module SiteSurveyTools
       end
 
       def status
-        what = @area ? "lots of #{SurveyMath.plain(@area)} sq.m" : "#{@count} equal lots"
+        what = @area ? "lots of #{Units.area(@area)}" : "#{@count} equal lots"
         if @made
           Guide.say("Divided into #{what}. Type another number to change it, or press Space to go on.")
         elsif @problem
           Guide.say("#{@problem}. Type fewer lots, or point at another side.")
         else
           Guide.say("Point at the side along the road, then click to make #{what}. Type a number for more lots, like 5, " \
-                    'or an area for each, like 500 m2. Up and Down change the number. Right turns the lines.')
+                    "or an area for each, like #{Units.feet? ? '5000 sqft' : '500 m2'}. " \
+                    ' Up and Down change the number. Right turns the lines. Tab: slice by hand instead.')
         end
-        Sketchup.vcb_label = 'Lots, or m2 each'
-        Sketchup.vcb_value = @area ? "#{SurveyMath.plain(@area)} m2" : @count.to_s
+        Sketchup.vcb_label = "Lots, or #{Units.area_name} each"
+        Sketchup.vcb_value = @area ? Units.area(@area) : @count.to_s
       end
 
       def values
         a, b = side(@side)
         way = SurveyMath.azimuth(a, b) + (@square ? 90.0 : 0.0)
-        { 'mode' => @area ? 'area' : 'equal', 'count' => @area ? '' : @count.to_s, 'area' => @area.to_s, 'direction' => (way % 360.0).to_s }
+        { 'mode' => @area ? 'area' : 'equal', 'count' => @area ? '' : @count.to_s, 'area' => @area.to_s, 'metric' => true, 'direction' => (way % 360.0).to_s }
       end
 
       def side(i)
@@ -689,11 +690,11 @@ module SiteSurveyTools
 
       # 5, 5x and /5 are lots; 500 m2, 500 sqm and 500a are areas.
       def read_number(text)
-        found = text.match(%r{\A/?\s*([\d.,\s]+?)\s*(x|/|lots?|m2|sq\.?\s*m|sqm|m\u00B2|a)?\z}i)
+        found = text.match(%r{\A/?\s*([\d.,\s]+?)\s*(x|/|lots?|m2|sq\.?\s*m|sqm|m\u00B2|sq\.?\s*ft|sqft|ft2|a)?\z}i)
         number = found && SurveyMath.number(found[1])
         raise ArgumentError, 'Type how many lots, like 5, or the area of each, like 500 m2' unless number && number > 0
-        if found[2] =~ /\A(m|s|a)/i
-          @area = number.to_f
+        if found[2] =~ /\A(m|s|a|f)/i
+          @area = found[2] =~ /\Aa/i ? number * Units.factor**2 : Units.read_area(text)
         else
           raise ArgumentError, 'Type a whole number of lots, from 2 to 500' unless number == number.to_i && number.between?(2, 500)
           @count = number.to_i
@@ -717,9 +718,16 @@ module SiteSurveyTools
         when VK_UP then more(1)
         when VK_DOWN then more(-1)
         when VK_RIGHT, VK_LEFT then @square = !@square
+        when 9 then return slice_instead # Tab
         else return false
         end
         resume(view)
+        true
+      end
+
+      # Lines wherever the user wants them, instead of equal lots.
+      def slice_instead
+        UI.start_timer(0, false) { Quick.run('slice_start', 'mode' => 'slice') }
         true
       end
 
@@ -735,6 +743,7 @@ module SiteSurveyTools
       def getMenu(menu)
         [2, 3, 4, 5, 6, 8, 10].each { |n| menu.add_item("#{n} Lots") { onUserText(n.to_s, Sketchup.active_model.active_view) } }
         menu.add_separator
+        menu.add_item('Slice by Hand Instead') { slice_instead } unless @made
         menu.add_item('Turn the Lines') { onKeyDown(VK_RIGHT, 1, 0, Sketchup.active_model.active_view) } unless @made
         menu.add_item('Done') { Sketchup.active_model.select_tool(nil) }
       end

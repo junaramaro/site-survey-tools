@@ -60,8 +60,8 @@ module SiteSurveyTools
     def told_missing(fits)
       return "#{fits.size} shapes fit what you typed. Choose the one that looks like your survey." if fits.size > 1
       a = fits[0]
-      told = ["Found what was missing, marked green in the table.\nArea: #{format('%.2f', SurveyMath.signed_area(a['shape']['points'][0...-1], a['shape']['bulges']).abs)} sq.m"]
-      told << "Closure error: #{format('%.3f', a['gap'])} m" if a['gap'] > 0.002
+      told = ["Found what was missing, marked green in the table.\nArea: #{Units.area(SurveyMath.signed_area(a['shape']['points'][0...-1], a['shape']['bulges']).abs)}"]
+      told << "Closure error: #{Units.length(a['gap'], 3)}" if a['gap'] > 0.002
       told << 'Careful: these two sides run almost the same way, so a small error in a bearing makes a large one in their lengths.' if a['weak']
       told << 'Worked out, not measured: a mistake in another side does not show, so compare it with your survey.'
       told.join("\n")
@@ -171,7 +171,7 @@ module SiteSurveyTools
       long = SurveyMath.perimeter(typed['points'], typed['bulges'], false)
       gap = SurveyMath.distance(typed['points'].first, typed['points'].last)
       if gap > [long / 1000.0, MEET].max
-        raise ArgumentError, "The lot does not close: the last side ends #{format('%.2f', gap)} m from corner 1. Put ? for what you are not sure of, and press Find missing."
+        raise ArgumentError, "The lot does not close: the last side ends #{Units.length(gap)} from corner 1. Put ? for what you are not sure of, and press Find missing."
       end
       made = SurveyMath.close_traverse(typed['points'], typed['bulges'], true)
       raise ArgumentError, 'These sides enclose nothing. The missing sides between the two lines are not in the table.' unless made['closed']

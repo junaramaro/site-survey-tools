@@ -69,8 +69,7 @@ module SiteSurveyTools
              end
       left = total - list.inject(0.0, :+)
       if left < 0.01
-        raise ArgumentError, format('Nothing is left for the last lot: the others are %.2f sq.m and the parcel is %.2f sq.m',
-                                    total - left, total)
+        raise ArgumentError, "Nothing is left for the last lot: the others are #{Units.area(total - left)} and the parcel is #{Units.area(total)}"
       end
       options.merge('areas' => list)
     end
@@ -82,7 +81,7 @@ module SiteSurveyTools
       a, b, length = frontage_side(points, bulges, options)
       sum = widths.inject(0.0, :+)
       if sum > length - 0.01
-        raise ArgumentError, format('The widths add up to %.2f m, but the road side is %.2f m long', sum, length)
+        raise ArgumentError, "The widths add up to #{Units.length(sum)}, but the road side is #{Units.length(length)} long"
       end
       shape, _, height = parallel_frame(points, bulges, options)
       low, high = [height.call(a), height.call(b)].minmax
@@ -215,11 +214,11 @@ module SiteSurveyTools
       count = options['count'].to_i
       if options['mode'] == 'area'
         each = SurveyMath.number(options['area'])
-        raise ArgumentError, 'Enter the lot area in sq.m' unless each && each > 0
+        raise ArgumentError, 'Type the area of each lot' unless each && each > 0
         count = [((total - 0.01) / each).floor, 1].max if count < 1 # as many as fit
         raise ArgumentError, 'Too many lots (limit 200)' if count > 200
         if each * count >= total - 0.001
-          raise ArgumentError, format('%d lot(s) of %.2f sq.m do not fit in %.2f sq.m', count, each, total)
+          raise ArgumentError, "#{count} lot(s) of #{Units.area(each)} do not fit in #{Units.area(total)}"
         end
         Array.new(count, each)
       else

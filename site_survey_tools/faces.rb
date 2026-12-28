@@ -77,7 +77,7 @@ module SiteSurveyTools
       face = face_in(group)
       raise ArgumentError, no_face([group]) unless face
       Sketchup.active_model.select_tool(nil)
-      told = "#{group.name}: #{format('%.2f', group.get_attribute(Builder::DICT, 'area_m2').to_f)} sq.m. "
+      told = "#{group.name}: #{Units.area(group.get_attribute(Builder::DICT, 'area_m2').to_f)}. "
       return { 'message' => "#{told}\nTo see it in Entity Info, double-click #{group.name} until it opens, then click its face." } unless enter(group)
       Builder.select([face])
 { 'message' => "#{told}\nIts face is selected: read its area in Entity Info, in the units of your model. No Entity Info in sight? Right-click the face and choose it. " \
@@ -126,7 +126,7 @@ module SiteSurveyTools
 
       def onMouseMove(_flags, x, y, view)
         over = lot_under(view, x, y)
-        view.tooltip = over ? "#{name_of(over)}: #{format('%.2f sq.m', @lots[over]['area'])}" : ''
+        view.tooltip = over ? "#{name_of(over)}: #{Units.area(@lots[over]['area'])}" : ''
         return if over == @over
         @over = over
         view.invalidate

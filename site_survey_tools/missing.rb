@@ -177,7 +177,7 @@ module SiteSurveyTools
       along = rest[0] * way[0] + rest[1] * way[1]
       off = (rest[0] * way[1] - rest[1] * way[0]).abs
       if off > long + LOOSE
-        raise ArgumentError, "This cannot close: the side of #{format('%.2f', long)} m without a bearing is #{format('%.2f', off - long)} m too short. Check the other sides."
+        raise ArgumentError, "This cannot close: the side of #{Units.length(long)} without a bearing is #{Units.length(off - long)} too short. Check the other sides."
       end
       half = Math.sqrt([long * long - off * off, 0.0].max)
       sizes = half < SMALL ? [along] : [along - half, along + half]
