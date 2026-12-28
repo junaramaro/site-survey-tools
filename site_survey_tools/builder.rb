@@ -910,7 +910,7 @@ module SiteSurveyTools
     end
 
     def selected_toposolid
-      model.selection.find do |e|
+      selected.find do |e|
         e.is_a?(Sketchup::Group) && e.get_attribute(DICT, 'kind') == 'toposolid'
       end
     end
@@ -923,7 +923,7 @@ module SiteSurveyTools
     def points_from_selection(skip_flat = false, guides_only = false)
       found = []
       # A property line selected for clipping is not ground.
-      ground = model.selection.reject { |e| e.get_attribute(DICT, 'kind') == 'property_line' }
+      ground = selected.reject { |e| e.get_attribute(DICT, 'kind') == 'property_line' }
       walk(ground) do |entity, tr|
         next if guides_only && !entity.is_a?(Sketchup::ConstructionPoint)
         case entity
@@ -968,7 +968,7 @@ module SiteSurveyTools
 
     # Boundary polygon [[e, n]] from a selected property line or face.
     def boundary_from_selection
-      model.selection.each do |e|
+      selected.each do |e|
         if (box = subdivision_box(e))
           sub = subdivision_in(box)
           plan = sub['plan']
@@ -1047,8 +1047,33 @@ module SiteSurveyTools
 
     # What is selected. Inside a property line or lot that is open, such as its face,
     # it is that line or lot.
+    # What is selected, or what a tool of ours is editing: see Held.
+    def selected
+      list = model.selection.to_a # chosen meanwhile, such as in the Outliner
+      list.empty? && @held && @held_in == model ? @held.select(&:valid?) : list
+    end
+
+    def hold
+      return if @held && @held_in == model # one tool after the other
+      @held = model.selection.to_a
+      @held_in = model
+      model.selection.clear
+    end
+
+    def let_go
+      list = @held_in == model ? selected : []
+      @held = @held_in = nil
+      model.selection.add(list) if model.selection.empty? && !list.empty?
+    end
+
+    def select(list)
+      return @held = list if @held && @held_in == model
+      model.selection.clear
+      model.selection.add(list)
+    end
+
     def chosen
-      list = model.selection.to_a
+      list = selected.to_a
       path = model.active_path
       last = path && path.last
       last && last.get_attribute(DICT, 'kind') == 'property_line' && !list.empty? ? [last] : list
@@ -1061,8 +1086,7 @@ module SiteSurveyTools
       return if path.nil? || path.empty? || path.last.get_attribute(DICT, 'kind') != 'property_line'
       whole = path.find { |g| subdivision_box(g) } || path.last
       leave_groups
-      model.selection.clear
-      model.selection.add(whole)
+      select([whole])
     end
 
     # Closes groups that are open for editing, so that positions are plain again.

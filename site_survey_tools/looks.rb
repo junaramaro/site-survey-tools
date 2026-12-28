@@ -384,7 +384,7 @@ module SiteSurveyTools
     # What a scope covers: 'selected', 'tag' (with its name) or 'all'.
     # part: 'lines' or 'contours'.
     def targets(part, scope, tag_name = nil)
-      list = with_lots(scope == 'selected' ? model.selection.to_a : model.active_entities.to_a)
+      list = with_lots(scope == 'selected' ? Builder.selected.to_a : model.active_entities.to_a)
       found = part == 'contours' ? list.map { |e| contours(e) }.compact.uniq : list.select { |e| line?(e) }
       found = found.select { |e| ([e] + (part == 'contours' ? e.entities.grep(Sketchup::Group) : [])).any? { |g| tag_title(g.layer) == tag_name } } if scope == 'tag'
       found

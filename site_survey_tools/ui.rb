@@ -6,7 +6,7 @@ require 'json'
 
 module SiteSurveyTools
   module Dialog
-    ALLOWED = %w[check_boundary create_boundary load_courses pick_corner reverse_corners reset_corners close_line draw_missing find_missing join_lines join_drawn join_table update_line edit_line edit_texts set_contours set_scales scales_page set_scene_scale deselect create_topo set_detail
+    ALLOWED = %w[check_boundary create_boundary load_courses pick_corner reverse_corners reset_corners close_line draw_missing set_join_sides find_missing join_lines join_drawn join_table update_line edit_line edit_texts set_contours set_scales scales_page set_scene_scale deselect create_topo set_detail
                  slice_start set_lot set_rest set_ground remove_slice ask_remove remove_choice remove_lot put_lot_back slice_options set_labels
                  check_auto create_auto pick_direction remove_subdivision finish_tool edit_topo reset_topo
                  tool_options apply_point add_point set_placing

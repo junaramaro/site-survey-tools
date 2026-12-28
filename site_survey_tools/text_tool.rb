@@ -7,6 +7,7 @@ module SiteSurveyTools
     # puts a bearing on the other side of its line, a double-click changes what a text
     # tells, Delete puts it back.
     class EditTexts
+      prepend Held
       GRIP = 12 # pixels
       DOUBLE = 0.35 # seconds in which a second click makes it a double-click
 
@@ -201,7 +202,7 @@ module SiteSurveyTools
 
       # Asks again with what was typed until it is right.
       def change_side(line, i)
-        before = Sketchup.active_model.selection.to_a
+        before = Builder.selected
         Actions.select_only([line])
         state = Actions.sides_state
         raise ArgumentError, 'This line has too many sides for that. Use Edit Lines.' unless state && state['rows']

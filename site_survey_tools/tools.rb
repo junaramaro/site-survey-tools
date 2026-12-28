@@ -17,6 +17,37 @@ module SiteSurveyTools
       end
     end
 
+    # For tools that change what is selected. On Windows SketchUp does not pass on the
+    # Delete key: it erases the selection, so all of the line or the lots, and the tool
+    # only hears that the key comes up. So nothing is selected while the tool runs, and
+    # the plugin itself remembers what it is about.
+    module Held
+      DELETE = 46
+
+      def activate
+        Builder.hold
+        super
+      end
+
+      def deactivate(view)
+        super
+        Builder.let_go
+      end
+
+      def onKeyDown(key, repeat, flags, view)
+        @delete_came = true if key == DELETE
+        defined?(super) ? super : false
+      end
+
+      # Does what the key would have done, unless it did come through.
+      def onKeyUp(key, repeat, flags, view)
+        came = @delete_came
+        @delete_came = false if key == DELETE
+        return onKeyDown(key, repeat, flags, view).tap { @delete_came = false } if key == DELETE && !came
+        defined?(super) ? super : false
+      end
+    end
+
     PICK_PIXELS = 12
 
     # Text size options. SketchUp 2025 replaced the platform-dependent :size.
@@ -169,6 +200,7 @@ module SiteSurveyTools
     # Revit-style point editing of a toposolid. A click only selects; heights
     # change by typing, by dragging (snapped to a step) or with the arrow keys.
     class EditPoints
+      prepend Held
       MODES = { 'move' => 'Select and move points', 'add' => 'Add points', 'delete' => 'Delete points' }.freeze
       LABEL_ALL = 150      # with more points than this, only label those near the cursor
       LABEL_PIXELS = 110

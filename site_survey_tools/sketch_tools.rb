@@ -474,6 +474,7 @@ module SiteSurveyTools
     # Moves, adds and removes corners of the outline of a toposolid.
     class EditOutline
       include Locking
+      prepend Held
 
       attr_reader :corners, :bulges, :chosen
 
@@ -684,6 +685,7 @@ module SiteSurveyTools
       def onKeyDown(key, repeat, _flags, view)
         return lock_key(key, repeat, view) unless [46, 8].include?(key) && (@chosen || @edge) # Delete, Backspace
         begin
+          return true if @edge && take_side(view)
           @corners, @bulges = @edge ? Outline.without_side(@corners, @bulges, @edge, closed?) : Outline.without_corner(@corners, @bulges, @chosen, closed?)
           side = @edge
           @chosen = @edge = nil
@@ -692,6 +694,11 @@ module SiteSurveyTools
           Dialog.tell(e.message)
         end
         true
+      end
+
+      # Ground has no open outline: there the neighbours join.
+      def take_side(_view)
+        false
       end
 
       def apply(view, _title = nil)
@@ -781,6 +788,23 @@ module SiteSurveyTools
 
       def more_help
         ' Click another lot to edit that one.'
+      end
+
+      # Only that side goes, unless the person wants the lot to stay closed.
+      def take_side(view)
+        return false if closed? && Actions.join_sides?
+        parts = Actions.take_side(@group, @edge)
+        read
+        Dialog.tell(parts.size > 1 ? Actions.told_apart(parts) : 'Side taken away. The other sides stayed where they were. To close the line again, use Draw Lot and click its orange dots.')
+        view.invalidate
+        true
+      end
+
+      def getMenu(menu)
+        item = menu.add_item('Join Neighbours When a Side Is Deleted') { Actions.set_join_sides('on' => !Actions.join_sides?) }
+        menu.set_validation_proc(item) { Actions.join_sides? ? MF_CHECKED : MF_UNCHECKED }
+        menu.add_separator
+        menu.add_item('Done') { Sketchup.active_model.select_tool(nil) }
       end
 
       def other(view, x, y)

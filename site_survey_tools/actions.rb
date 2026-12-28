@@ -131,6 +131,12 @@ module SiteSurveyTools
       points, bulges = shape_of(line)
       was = line.get_attribute(Builder::DICT, 'closed') == true
       rows = typed_rows(p)
+      if rows.map { |c| c['row'] }.compact.size < (was ? points.size : points.size - 1) && (!was || p['how'] == 'open')
+        parts = apart(rows, points, bulges, was, SurveyMath.unit_factor(p['units']))
+        return { 'message' => told_apart(parts), 'unmet' => nil } if p['check']
+        place_parts(line, parts, 'Edit Property Line')
+        return { 'message' => "Changed. The other sides stayed where they were.\n\n#{told_apart(parts)}", 'unmet' => nil, 'context' => context }
+      end
       made, told = was && p['how'].nil? ? followed(rows, points, bulges, p['units']) : nil
       made ||= chained(p, rows, points, bulges, was)
       return made if made['unmet']
@@ -199,13 +205,8 @@ module SiteSurveyTools
     def chained(p, rows, points, bulges, was)
       factor = SurveyMath.unit_factor(p['units'])
       exact = SurveyMath.rows_of(points, bulges, was, factor, true)
-      gone = (0...exact.size).to_a - rows.map { |c| c['row'] }
-      if was && p['how'] == 'open' && gone.size == 1 # start after the side that is missing
-        start = (gone[0] + 1) % points.size
-        rows = rows.partition { |c| c['row'] && c['row'] > gone[0] }.flatten(1)
-      end
       rows = rows.map { |c| c['keep'].is_a?(Integer) && exact[c['keep']] || c }
-      typed = SurveyMath.traverse(rows, points[start || 0], factor)
+      typed = SurveyMath.traverse(rows, points[0], factor)
       met(typed['points'], typed['bulges'], was, p['how'])
     end
 
@@ -242,6 +243,16 @@ module SiteSurveyTools
     # made: in survey metres, where the line is in the model.
     # A block is part of the same undo step.
     def place_line(line, made, title)
+      points, bulges = shape_in(line, made)
+      Builder.operation(title) do
+        yield if block_given?
+        Builder.close_line(line, points, bulges, made['closed'])
+      end
+      select_only([line])
+    end
+
+    # A shape in survey metres, in the inches and directions inside of a line.
+    def shape_in(line, made)
       place = Builder.world_of(line)
       back = place.inverse
       height = JSON.parse(line.get_attribute(Builder::DICT, 'boundary'))['points'][0]
@@ -251,11 +262,7 @@ module SiteSurveyTools
         Geom::Point3d.new(at.x, at.y, z).transform(back).to_a.map(&:to_f)
       end
       flipped = (place.xaxis * place.yaxis) % place.zaxis < 0
-      Builder.operation(title) do
-        yield if block_given?
-        Builder.close_line(line, points, flipped ? made['bulges'].map { |b| -b } : made['bulges'], made['closed'])
-      end
-      select_only([line])
+      [points, flipped ? made['bulges'].map { |b| -b } : made['bulges']]
     end
 
     # For dragging sides and corners in the model.
@@ -933,7 +940,7 @@ module SiteSurveyTools
 
     # Grounds whose contours are selected. Drawing them again makes new ones.
     def selected_contours
-      Sketchup.active_model.selection.grep(Sketchup::Group).select { |g| g.get_attribute(Builder::DICT, 'owner_pid') }.map { |g| ground_of(g) }.compact
+      Builder.selected.grep(Sketchup::Group).select { |g| g.get_attribute(Builder::DICT, 'owner_pid') }.map { |g| ground_of(g) }.compact
     end
 
     def select_again(grounds)
@@ -942,7 +949,7 @@ module SiteSurveyTools
 
     # The selected grounds, or those of selected contours.
     def grounds_picked
-      own = Sketchup.active_model.selection.grep(Sketchup::Group).select { |g| g.get_attribute(Builder::DICT, 'topo') }
+      own = Builder.selected.grep(Sketchup::Group).select { |g| g.get_attribute(Builder::DICT, 'topo') }
       (own + selected_contours).uniq
     end
 
@@ -976,7 +983,7 @@ module SiteSurveyTools
     # [sub, main] of what is selected, or nil.
     def spacing_state(topo, data)
       return Contours.spacing_of(data) if topo
-      found = Sketchup.active_model.selection.grep(Sketchup::Group).find { |g| g.get_attribute(Builder::DICT, 'owner_pid') }
+      found = Builder.selected.grep(Sketchup::Group).find { |g| g.get_attribute(Builder::DICT, 'owner_pid') }
       return nil unless found && ground_of(found)
       text = found.get_attribute(Builder::DICT, 'spacing')
       text ? JSON.parse(text) : Contours.spacing_of(Builder.topo_data(ground_of(found)))
@@ -1439,7 +1446,6 @@ module SiteSurveyTools
 
     # Draws a changed plan in one step. Returns the subdivision as it is then.
     def save_plan(work, plan, title, names = {})
-      model = Sketchup.active_model
       Builder.leave_groups
       sub = work['sub']
       box = Builder.operation(title) do
@@ -1453,7 +1459,7 @@ module SiteSurveyTools
         made
       end
       select_box(box)
-      Dialog.context_changed if model.selection.size == 1
+      Dialog.context_changed if Builder.selected.size == 1
       Builder.subdivision
     end
 
@@ -1466,9 +1472,7 @@ module SiteSurveyTools
     end
 
     def select_only(entities)
-      selection = Sketchup.active_model.selection
-      selection.clear
-      selection.add(entities)
+      Builder.select(entities)
     end
 
     def require_subdivision
@@ -1746,7 +1750,7 @@ module SiteSurveyTools
       face = picked.grep(Sketchup::Face).first
       topo = kind.call('toposolid')
       info = { 'detail' => Detail.state, 'scales' => Scales.state, 'styled' => { 'lines' => Looks.with_lots(picked).count { |e| Looks.line?(e) }, 'contours' => picked.map { |e| Looks.contours(e) }.compact.uniq.size },
-               'numbered' => numbered_state, 'sides' => sides_state, 'join' => join_state, 'here' => Quick.here,
+               'numbered' => numbered_state, 'sides' => sides_state, 'join' => join_state, 'join_sides' => join_sides?, 'here' => Quick.here,
                'picked' => picked.size, 'guides' => picked.count { |e| e.is_a?(Sketchup::ConstructionPoint) }, 'label' => label_state, 'kind' => nil, 'edges' => Builder.boundary_edges.size, 'outline' => outline_state,
                'labels' => groups.count { |g| Labels.label?(g) }, 'clip' => !(line || face).nil?,
                'solids' => picked.count { |e| Voids.candidate?(e) }, 'pid' => picked.size == 1 && Voids.container?(picked[0]) ? picked[0].persistent_id : nil }

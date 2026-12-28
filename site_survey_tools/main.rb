@@ -7,7 +7,7 @@ module SiteSurveyTools
   if Sketchup.version.to_i < MIN_SKETCHUP
     UI.messagebox('Site Survey Tools needs SketchUp 2017 or newer.')
   else
-    %w[survey_math outline readers tin earth detail mesh_cut topo_edit subdivide slices lot_removal texts contours scales builder looks north voids attach labels sketch lock guide tools void_tools sketch_tools slice_tool remove_tool text_tool direct missing actions join quick update ui follow partners contour_keeper].each do |name|
+    %w[survey_math outline readers tin earth detail mesh_cut topo_edit subdivide slices lot_removal texts contours scales builder looks north voids attach labels sketch lock guide tools void_tools sketch_tools slice_tool remove_tool text_tool direct missing actions join sides quick update ui follow partners contour_keeper].each do |name|
       Sketchup.require(File.join(PATH, name))
     end
     ContourKeeper.start

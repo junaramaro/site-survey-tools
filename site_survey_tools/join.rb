@@ -75,7 +75,7 @@ module SiteSurveyTools
 
     # The two open lines that are selected, the older one first; or nil.
     def open_pair
-      return nil unless Sketchup.active_model.selection.size == 2
+      return nil unless Builder.selected.size == 2
       lines = numbered_lines
       return nil unless lines.size == 2 && lines.none? { |g| g.get_attribute(Builder::DICT, 'closed') }
       lines.sort_by(&:persistent_id)

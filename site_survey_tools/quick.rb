@@ -16,7 +16,9 @@ module SiteSurveyTools
     # asks often, so this has to be quick.
     def kind
       model = Sketchup.active_model
-      return nil if model.nil? || model.selection.empty? || model.selection.size > MANY
+      return nil if model.nil?
+      picked = Builder.selected
+      return nil if picked.empty? || picked.size > MANY
       kinds = Builder.chosen.map { |e| kind_of(e) }.compact
       %w[lots ground line face solid contours].find { |k| kinds.include?(k) }
     rescue StandardError

@@ -74,6 +74,8 @@ you have.
 Type the courses, load a file, draw, or use edges that are already drawn. Select a property
 line and its sides are in the table: type over one and press **Update property line**. The side
 you type gets exactly that size, and the ones next to it follow, so the lot stays closed.
+Take a side away with × and only that side goes: the others stay where they are, and the line is
+open there. With **When I take a side away, join its neighbours** ticked, the lot stays closed.
 **Edit Lines** on the toolbar drags sides and corners in the model.
 When a line is turned with Rotate, its bearings follow.
 
@@ -165,7 +167,7 @@ Under **Coordinates > Scales**, give a scene a scale of its own, or use
 
 ## Install
 
-1. Download `dist/site_survey_tools_4.9.1.rbz`. Older versions stay in the same folder.
+1. Download `dist/site_survey_tools_4.10.0.rbz`. Older versions stay in the same folder.
 2. In SketchUp, open **Extension Manager > Install Extension** and choose the file.
 3. Restart SketchUp and open **Extensions > Site Survey Tools**.
 
@@ -189,11 +191,13 @@ Your models are not affected. Later updates install normally.
 - Save your model first, or try it on a copy.
 - Check one result by hand before using areas or volumes for quantities, and have
   boundaries confirmed by a licensed surveyor.
-- Tested inside SketchUp 2020 on Windows with version 4.9.1: drawing, editing, connecting,
+- Tested inside SketchUp 2020 on Windows with version 4.10.0: drawing, editing, connecting,
   dividing, removing lots, contours, scales and a LayOut PDF. For SketchUp 2017 to 2027 the code
   was tested on Ruby 2.2, 2.5, 3.2 and 3.4, but not inside those versions.
 - Plans with very many lots are slow: 150 lots took 7 to 9 seconds to make in our tests, and 12 to
   15 seconds to redraw at one scale.
+- In versions before 4.10.0 on Windows, the Delete key in Edit Lines and Edit Texts erases the whole
+  selected line or all the lots. Use 4.10.0 or newer, or Backspace.
 - Edit a project in which a lot was removed only with 4.9.0 or newer.
 - On a slow computer, leave **Detail** on Automatic: it uses fewer ground points if needed.
 - Big ground takes a while and SketchUp does not respond meanwhile: about half a

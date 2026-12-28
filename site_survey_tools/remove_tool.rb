@@ -6,6 +6,7 @@ module SiteSurveyTools
     # Takes a lot out of a subdivision. First the lot, then who gets its land: chosen in
     # the window or by a click on that lot. Shows what comes out before it is done.
     class RemoveLot
+      prepend Held
       class << self
         include Running
       end

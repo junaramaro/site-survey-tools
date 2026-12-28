@@ -8,6 +8,7 @@ module SiteSurveyTools
     # mode 'change': drag a line to move it, drag its end to turn it, Delete removes
     #                it. Click a lot and type its area.
     class Slicer
+      prepend Held
       include Locking
 
       class << self
