@@ -237,7 +237,7 @@ module SiteSurveyTools
       end
 
       def onMouseMove(flags, x, y, view)
-        return view.model.select_tool(nil) unless ready?
+        return Tools.choose(nil) unless ready?
         lock_seen(flags, x, y)
         if @mode == 'slice'
           aim(view, x, y)
@@ -275,7 +275,7 @@ module SiteSurveyTools
       end
 
       def onLButtonDown(_flags, x, y, view)
-        return view.model.select_tool(nil) unless ready?
+        return Tools.choose(nil) unless ready?
         attempt(view) do
           if @mode == 'slice'
             aim(view, x, y)
@@ -302,7 +302,7 @@ module SiteSurveyTools
         if Slices.whole?(plan) && @work['sub']
           # Without lines it is the undivided property line again.
           line = Actions.clear_subdivision(@work['sub'], title)[0]
-          return @model.select_tool(nil) unless line # it was made from a face
+          return Tools.choose(nil) unless line # it was made from a face
           @entity = line
         else
           Actions.save_plan(@work, plan, title)
@@ -439,7 +439,7 @@ module SiteSurveyTools
         all = menu.add_item('Cut Every Lot the Line Crosses') { set(@mode, !@all) }
         menu.set_validation_proc(all) { @all ? MF_CHECKED : MF_ENABLED }
         menu.add_item('Remove This Line') { attempt(@model.active_view) { remove_line } } if @mode == 'change' && (@line || @outer)
-        menu.add_item('Done') { @model.select_tool(nil) }
+        menu.add_item('Done') { Tools.later { Tools.choose(nil) } }
       end
 
       def onUserText(text, view)
@@ -488,10 +488,10 @@ module SiteSurveyTools
         end
       end
 
-      def onCancel(reason, view)
+      def onCancel(reason, _view)
         return if reason == 2 # Undo: ready? notices
         lock_done
-        return view.model.select_tool(nil) unless @first || @drag || @line || @lot || @outer
+        return Tools.choose(nil) unless @first || @drag || @line || @lot || @outer
         if @first || @drag
           @first = @drag = @trial = nil
         else

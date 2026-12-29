@@ -175,7 +175,7 @@ module SiteSurveyTools
       # --- events --------------------------------------------------------------------
 
       def attempt(view)
-        return view.model.select_tool(nil) if @group && !@group.valid?
+        return Tools.choose(nil) if @group && !@group.valid?
         ground
         yield
       rescue ArgumentError => e
@@ -258,7 +258,7 @@ module SiteSurveyTools
       def onCancel(reason, view)
         return if reason == 2 # Undo
         lock_done
-        return view.model.select_tool(nil) if @sketch.empty? && @sketch.clicks.empty?
+        return Tools.choose(nil) if @sketch.empty? && @sketch.clicks.empty?
         @sketch.clicks.empty? ? @sketch.clear : @sketch.clicks.clear
         tell
         view.invalidate
@@ -277,7 +277,7 @@ module SiteSurveyTools
         view = Sketchup.active_model.active_view
         menu.add_item('Take Back the Last Step') { onKeyDown(8, 1, 0, view) } unless @sketch.points.empty?
         menu.add_item('Finish') { onReturn(view) } if @sketch.points.size > 1
-        menu.add_item('Cancel') { Sketchup.active_model.select_tool(nil) }
+        menu.add_item('Cancel') { Tools.later { Tools.choose(nil) } }
       end
 
       # Typed sizes.
@@ -592,7 +592,7 @@ module SiteSurveyTools
       end
 
       def onMouseMove(flags, x, y, view)
-        return view.model.select_tool(nil) unless @group.valid?
+        return Tools.choose(nil) unless @group.valid?
         lock_seen(flags, x, y)
         read if stored != @text # after Undo
         if @drag
@@ -616,7 +616,7 @@ module SiteSurveyTools
       end
 
       def onLButtonDown(_flags, x, y, view)
-        return view.model.select_tool(nil) unless @group.valid?
+        return Tools.choose(nil) unless @group.valid?
         kind, i = under(view, x, y)
         @chosen = @edge = nil
         return other(view, x, y) unless kind
@@ -721,7 +721,7 @@ module SiteSurveyTools
       def onCancel(reason, view)
         return if reason == 2 # Undo
         lock_done
-        return view.model.select_tool(nil) unless @drag || @grab
+        return Tools.choose(nil) unless @drag || @grab
         read # as it was
         view.invalidate
       end
@@ -804,7 +804,7 @@ module SiteSurveyTools
         item = menu.add_item('Join Neighbours When a Side Is Deleted') { Actions.set_join_sides('on' => !Actions.join_sides?) }
         menu.set_validation_proc(item) { Actions.join_sides? ? MF_CHECKED : MF_UNCHECKED }
         menu.add_separator
-        menu.add_item('Done') { Sketchup.active_model.select_tool(nil) }
+        menu.add_item('Done') { Tools.later { Tools.choose(nil) } }
       end
 
       def other(view, x, y)
@@ -889,7 +889,7 @@ module SiteSurveyTools
       end
 
       def onLButtonDown(flags, x, y, view)
-        return view.model.select_tool(nil) unless @group.valid?
+        return Tools.choose(nil) unless @group.valid?
         onMouseMove(flags, x, y, view)
         unless @first
           @first = @at
@@ -900,7 +900,7 @@ module SiteSurveyTools
           [Tools.metres(q.x), Tools.metres(q.y)]
         end
         @done.call(*ends)
-        view.model.select_tool(nil)
+        Tools.choose(nil)
       rescue ArgumentError => e
         @first = nil
         resume(view)
@@ -910,7 +910,7 @@ module SiteSurveyTools
       def onCancel(reason, view)
         return if reason == 2 # Undo
         lock_done
-        return view.model.select_tool(nil) unless @first
+        return Tools.choose(nil) unless @first
         @first = nil
         resume(view)
       end
@@ -985,12 +985,12 @@ module SiteSurveyTools
         end
       end
 
-      def onReturn(view)
-        view.model.select_tool(nil)
+      def onReturn(_view)
+        Tools.choose(nil)
       end
 
-      def onCancel(reason, view)
-        view.model.select_tool(nil) unless reason == 2
+      def onCancel(reason, _view)
+        Tools.choose(nil) unless reason == 2
       end
 
       def getExtents

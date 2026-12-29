@@ -15,8 +15,8 @@ module SiteSurveyTools
       end
 
       # Ends the tool once this click is over: SketchUp still works with it.
-      def finish_with(view)
-        view.model.select_tool(nil)
+      def finish_with(_view)
+        Tools.choose(nil)
         result = yield
         Dialog.told(result) if result && result['message']
       rescue ArgumentError => e
@@ -289,7 +289,7 @@ module SiteSurveyTools
     module_function
 
     def measure(_p)
-      Sketchup.active_model.select_tool(Tools::Measure.new)
+      Tools.choose(Tools::Measure.new)
       { 'quiet' => true }
     end
   end

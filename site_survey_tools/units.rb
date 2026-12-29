@@ -134,7 +134,7 @@ module SiteSurveyTools
     def set_units(p)
       raise ArgumentError, 'Choose units from the list' unless Units::CHOICES.include?(p['units'])
       Builder.step_out
-      Sketchup.active_model.select_tool(nil)
+      Tools.choose(nil)
       lines = Looks.with_lots(Sketchup.active_model.entities.to_a).select { |g| Looks.line?(g) } # rubocop:disable SketchupSuggestions/ModelEntities
       Builder.operation('Units') do
         Sketchup.active_model.set_attribute(Builder::DICT, 'units', p['units'])

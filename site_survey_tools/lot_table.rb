@@ -26,40 +26,55 @@ module SiteSurveyTools
       Plots.seen(Looks.with_lots(groups).select { |g| Looks.line?(g) }, true).map { |g| Plots.of(g) }
     end
 
+    # A table looks like its lots; the first one counts.
+    def look_of(pid)
+      line = Plots.find(pid)
+      line ? Looks.of(line) : Looks.current
+    end
+
+    # An area the way the style of the lots writes it, always with its units.
+    def area(sq_m, look)
+      Builder.area_text(sq_m, look['area_as'] == 'none' ? nil : look['area_as'])
+    end
+
     # Rows of cells; :line above a lot, :total above the sum.
-    def rows(plots, sides)
+    def rows(plots, sides, look)
       heads = sides ? ['LOT', 'CORNERS', 'BEARING', 'DISTANCE', 'AREA'] : %w[LOT AREA]
       body = plots.flat_map do |plot|
-        next [[:line, plot['name'], Units.area(plot['area'])]] unless sides
+        next [[:line, plot['name'], area(plot['area'], look)]] unless sides
         Plots.sides(plot).each_with_index.map do |s, i|
           long = s['radius'] ? "#{Units.length(s['arc'])}  R=#{Units.number(s['radius'])}" : Units.length(s['chord'])
-          [i.zero? ? :line : nil, i.zero? ? plot['name'] : '', "#{s['from']} - #{s['to']}", s['bearing'], long, i.zero? ? Units.area(plot['area']) : '']
+          [i.zero? ? :line : nil, i.zero? ? plot['name'] : '', "#{s['from']} - #{s['to']}", s['bearing'], long, i.zero? ? area(plot['area'], look) : '']
         end
       end
       sum = plots.inject(0.0) { |all, plot| all + plot['area'] }
-      last = plots.size > 1 ? [[:line, 'TOTAL', *([''] * (heads.size - 2)), Units.area(sum)]] : []
+      last = plots.size > 1 ? [[:line, 'TOTAL', *([''] * (heads.size - 2)), area(sum, look)]] : []
       raise ArgumentError, "That is a table of #{body.size} rows, too long to read. Select fewer lots, or leave out the bearings." if body.size > MOST_ROWS
       [[:line, *heads]] + body + last
     end
 
     # The table as it should be now. Written again only when this changes.
     def wanted(pids, sides)
-      look = Looks.current
-      [rows(plots(pids), sides), look.select { |k, _| %w[font bold text_color line_color text_tag line_tag].include?(k) }, size(look)]
+      list = plots(pids)
+      look = list.empty? ? Looks.current : look_of(list[0]['pid'])
+      [rows(list, sides, look), look.select { |k, _| SHOWN.include?(k) }, size(look, list[0])]
     end
 
-    # Height of the letters in metres.
-    def size(look)
+    SHOWN = %w[font bold text_color line_color text_tag].freeze
+
+    # Height of the letters in metres. Automatic is that of the texts of the lot.
+    def size(look, plot = nil)
       high = SurveyMath.field(Looks.in_metres(look)['text_height'], 'Text height', 0.0)
-      high > 0 ? high : 0.5
+      return high if high > 0
+      plot ? Builder.usual_height(SurveyMath.perimeter(plot['points'], plot['bulges'], plot['closed'])) : 0.5
     end
 
     # Belongs inside an operation. The top left corner of the table is the origin of
     # its group.
     def draw(group, pids, sides)
       now = wanted(pids, sides)
-      list, _, high = now
-      look = Looks.current.merge('text_style' => 'flat')
+      list, shown, high = now
+      look = Looks::DEFAULTS.merge(shown).merge('text_style' => 'flat')
       wide = (1...list[0].size).map { |c| (list.map { |row| row[c].to_s.size }.max * Builder::WIDE_CAPITALS + 2.2) * high }
       step = high * 2.0
       group.entities.clear!
@@ -105,7 +120,7 @@ module SiteSurveyTools
       Builder.leave_groups
       raise ArgumentError, 'There are no lots yet. Draw a lot first.' if pids.empty?
       LotTable.wanted(pids, p['sides'] == true) # refused before the click
-      Sketchup.active_model.select_tool(Tools::PlaceTable.new(pids, p['sides'] == true))
+      Tools.choose(Tools::PlaceTable.new(pids, p['sides'] == true))
       { 'quiet' => true }
     end
   end

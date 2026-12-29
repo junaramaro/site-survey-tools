@@ -269,7 +269,7 @@ module SiteSurveyTools
     def edit_line(_p)
       lines = require_numbered
       raise ArgumentError, 'Select one property line at a time to edit it' unless lines.size == 1
-      Sketchup.active_model.select_tool(Tools::EditLine.new(lines[0]))
+      Tools.choose(Tools::EditLine.new(lines[0]))
       { 'quiet' => true }
     end
 
@@ -290,7 +290,7 @@ module SiteSurveyTools
       lines = sub ? sub['lots'].sort.map(&:last) : require_numbered
       tool = Tools::EditTexts.new(lines)
       raise ArgumentError, 'There are no texts to move. Turn them on first: right-click the line, Label, or see Style.' if tool.texts.empty?
-      Sketchup.active_model.select_tool(tool)
+      Tools.choose(tool)
       { 'quiet' => true }
     end
 
@@ -356,7 +356,7 @@ module SiteSurveyTools
     def draw_missing(p)
       lines = require_numbered.reject { |g| g.get_attribute(Builder::DICT, 'closed') }
       raise ArgumentError, lines.empty? ? 'That property line is closed already' : 'Select one property line at a time to draw its missing side' unless lines.size == 1
-      Sketchup.active_model.select_tool(Tools::CompleteLot.new(lines[0], p['shape'] == 'arc' ? 'arc' : 'line'))
+      Tools.choose(Tools::CompleteLot.new(lines[0], p['shape'] == 'arc' ? 'arc' : 'line'))
       { 'quiet' => true }
     end
 
@@ -434,12 +434,12 @@ module SiteSurveyTools
     end
 
     def draw_lot(_p)
-      Sketchup.active_model.select_tool(Tools::DrawLot.new)
+      Tools.choose(Tools::DrawLot.new)
       { 'quiet' => true }
     end
 
     def divide_lot(_p)
-      Sketchup.active_model.select_tool(Tools::DivideLot.new)
+      Tools.choose(Tools::DivideLot.new)
       { 'quiet' => true }
     end
 
@@ -457,7 +457,7 @@ module SiteSurveyTools
     def pick_corner(_p)
       lines = require_numbered.select { |g| g.get_attribute(Builder::DICT, 'closed') }
       raise ArgumentError, 'An open line starts at one of its ends. Use Reverse direction.' if lines.empty?
-      Sketchup.active_model.select_tool(Tools::PickCorner.new(lines) { |line, i| start_at(line, i) })
+      Tools.choose(Tools::PickCorner.new(lines) { |line, i| start_at(line, i) })
       { 'quiet' => true }
     end
 
@@ -545,7 +545,7 @@ module SiteSurveyTools
                   'in_place' => %w[selection points draw].include?(p['source']) }
       options = Contours.options(options.merge('main_interval' => p['main_interval'])) if p.key?('main_interval')
       if p['source'] == 'draw'
-        Sketchup.active_model.select_tool(Tools::PlacePoints.new(options))
+        Tools.choose(Tools::PlacePoints.new(options))
         return { 'quiet' => true }
       end
       boundary = nil
@@ -627,7 +627,7 @@ module SiteSurveyTools
       else
         group = purpose == 'new' ? nil : require_target(p)
         tool = Tools::SketchTool.new(purpose, p['shape'], settings, group)
-        Sketchup.active_model.select_tool(tool)
+        Tools.choose(tool)
       end
       tool.height = Builder.height_of(SurveyMath.field(p['elevation'], 'Elevation', Builder.origin_z)) if purpose == 'new'
       { 'quiet' => true }
@@ -668,7 +668,7 @@ module SiteSurveyTools
         Follow.link(made, tool.linked_line) if tool.linked_line
         made
       end
-      Sketchup.active_model.select_tool(nil)
+      Tools.choose(nil)
       select_only([group])
       data = Builder.topo_data(group)
       area = data['triangles'].inject(0.0) { |s, t| s + Earth.plan_area(*t.map { |i| data['points'][i] }) }
@@ -732,7 +732,7 @@ module SiteSurveyTools
         top = high || low + SurveyMath.distance(a, b) * percent / 100.0
         change_ground(group, 'Slope Ground') { |data| TopoEdit.slope(data, a, b, level_in(group, low), level_in(group, top), p['tilt'] == true) }
       end
-      Sketchup.active_model.select_tool(tool)
+      Tools.choose(tool)
       { 'quiet' => true }
     end
 
@@ -742,7 +742,7 @@ module SiteSurveyTools
       tool = Tools::PickSupport.new(group) do |points, face|
         change_ground(group, 'Meet Support') { |data| meet_support(data, points, face, offset) }
       end
-      Sketchup.active_model.select_tool(tool)
+      Tools.choose(tool)
       { 'quiet' => true }
     end
 
@@ -768,7 +768,7 @@ module SiteSurveyTools
     end
 
     def edit_outline(p)
-      Sketchup.active_model.select_tool(Tools::EditOutline.new(require_target(p)))
+      Tools.choose(Tools::EditOutline.new(require_target(p)))
       { 'quiet' => true }
     end
 
@@ -840,7 +840,7 @@ module SiteSurveyTools
       part = style_part(p)
       name = known_style(p)
       values = style_values(p)
-      Sketchup.active_model.select_tool(nil)
+      Tools.choose(nil)
       used = Looks.users(part, name)
       picked = selected_contours
       Builder.operation('Save Survey Style') do
@@ -864,7 +864,7 @@ module SiteSurveyTools
       name = free_style(p)
       values = style_values(p)
       found = p['give'] == true ? Looks.targets(part, 'selected') : []
-      Sketchup.active_model.select_tool(nil) unless found.empty?
+      Tools.choose(nil) unless found.empty?
       picked = selected_contours
       Builder.operation('New Survey Style') do
         keep_styles(part, Looks.styles(part).merge(name => values))
@@ -945,7 +945,7 @@ module SiteSurveyTools
       found += hidden
       name = p['name'].to_s
       name = nil unless p['known'] || Looks.styles(part)[name] == values
-      Sketchup.active_model.select_tool(nil)
+      Tools.choose(nil)
       picked = selected_contours
       Builder.operation('Change Survey Style') do
         settle_scale(p, values)
@@ -1035,7 +1035,7 @@ module SiteSurveyTools
     end
 
     def match_color(_p)
-      Sketchup.active_model.select_tool(Tools::MatchColor.new)
+      Tools.choose(Tools::MatchColor.new)
       { 'quiet' => true }
     end
 
@@ -1096,7 +1096,7 @@ module SiteSurveyTools
     end
 
     def change_scales(base, own, paper = false)
-      Sketchup.active_model.select_tool(nil)
+      Tools.choose(nil)
       picked = selected_contours
       parts = nil
       Builder.operation('Drawing Scale') do
@@ -1293,7 +1293,7 @@ module SiteSurveyTools
     end
 
     def cut_pick(p)
-      Sketchup.active_model.select_tool(Tools::PickSolids.new(require_target(p)))
+      Tools.choose(Tools::PickSolids.new(require_target(p)))
       { 'quiet' => true }
     end
 
@@ -1303,7 +1303,7 @@ module SiteSurveyTools
                   'depth' => SurveyMath.field(p['depth'], 'Depth'), 'level' => SurveyMath.field(p['level'], 'Bottom level') }
       raise ArgumentError, 'Sides must be 3 to 100' unless options['sides'].between?(3, 100)
       raise ArgumentError, 'Depth must be more than 0' if options['depth'] && options['depth'] <= 0
-      Sketchup.active_model.select_tool(Tools::DrawVoid.new(group, options))
+      Tools.choose(Tools::DrawVoid.new(group, options))
       { 'quiet' => true }
     end
 
@@ -1400,7 +1400,7 @@ module SiteSurveyTools
       group = Builder.selected_toposolid || cut_target(p) || require_toposolid
       Builder.topo_data(group) # fails early if it cannot be edited
       tool = Tools::EditPoints.new(group, p['mode'].to_s, *tool_settings(p))
-      Sketchup.active_model.select_tool(tool)
+      Tools.choose(tool)
       { 'quiet' => true, 'placing' => tool.placing.merge('text' => tool.placing_text) }
     end
 
@@ -1484,7 +1484,7 @@ module SiteSurveyTools
       if tool
         tool.set(p['mode'], p['all'] == true)
       else
-        Sketchup.active_model.select_tool(Tools::Slicer.new(slicing, p['mode'], p['all'] == true))
+        Tools.choose(Tools::Slicer.new(slicing, p['mode'], p['all'] == true))
       end
       { 'quiet' => true }
     end
@@ -1580,7 +1580,7 @@ module SiteSurveyTools
     def ask_remove(p)
       sub = require_subdivision
       raise ArgumentError, 'This is the only lot. Use Remove Subdivision instead.' if Slices.numbers(sub['plan']).size < 2
-      Sketchup.active_model.select_tool(Tools::RemoveLot.new(slicing, p['id'] && p['id'].to_i))
+      Tools.choose(Tools::RemoveLot.new(slicing, p['id'] && p['id'].to_i))
       { 'quiet' => true }
     end
 
@@ -1593,7 +1593,7 @@ module SiteSurveyTools
       return unless work['sub'] && work['sub']['box'] == box
       tool = Tools::RemoveLot.new(work, gone[0], gone)
       Dialog.show('subdivide/slice')
-      Sketchup.active_model.select_tool(tool)
+      Tools.choose(tool)
     end
 
     def remove_choice(p)
@@ -1607,7 +1607,7 @@ module SiteSurveyTools
       tool = Tools::RemoveLot.active || raise(ArgumentError, 'Choose the lot to remove first')
       done = tool.answer
       plan = done['plan']
-      Sketchup.active_model.select_tool(nil)
+      Tools.choose(nil)
       if Slices.whole?(plan) && done['others'].empty?
         clear_subdivision(done['work']['sub'], 'Remove Lot')
         return { 'message' => "One lot is left, so it is the undivided property line again.\nUndo brings the lots back." }
@@ -1624,7 +1624,7 @@ module SiteSurveyTools
       else
         tool = Tools::RemoveLot.active || raise(ArgumentError, 'That lot is back already')
         done = tool.put_back
-        Sketchup.active_model.select_tool(nil)
+        Tools.choose(nil)
         save_plan(done['work'], done['plan'], 'Put Lot Back', { without: done['others'] })
       end
       { 'message' => 'The lot is back.' }
@@ -1727,13 +1727,13 @@ module SiteSurveyTools
     # Shows the lots over the model without making anything.
     def check_auto(p)
       work, plan = auto_plan(p)
-      Sketchup.active_model.select_tool(Tools::PreviewLots.new(plan, work['frame']))
+      Tools.choose(Tools::PreviewLots.new(plan, work['frame']))
       { 'message' => "Preview (nothing created yet):\n#{lot_report(plan)}" }
     end
 
     def create_auto(p)
       work, plan = auto_plan(p)
-      Sketchup.active_model.select_tool(nil)
+      Tools.choose(nil)
       names = Slices.numbers(plan).map { |id| [id, "Lot #{id}"] }.to_h
       save_plan(work, plan, 'Divide Automatically', names)
       { 'divided' => true, 'message' => "Created #{names.size} lots.\n#{lot_report(plan)}" }
@@ -1743,7 +1743,7 @@ module SiteSurveyTools
     def remove_subdivision(_p)
       sub = require_subdivision
       count = sub['lots'].size
-      Sketchup.active_model.select_tool(nil)
+      Tools.choose(nil)
       parcel, strays = clear_subdivision(sub, 'Remove Subdivision')
       stray = strays > 0 ? "\nLots that were moved or copied elsewhere were left as they are." : ''
       { 'message' => "Subdivision removed: #{count} lots.#{parcel ? ' The undivided property line is back.' : ''}\nUndo brings the lots back.#{stray}" }
@@ -1795,7 +1795,7 @@ module SiteSurveyTools
       info = { 'detail' => Detail.state, 'scales' => Scales.state, 'styled' => { 'lines' => Looks.with_lots(picked).count { |e| Looks.line?(e) }, 'contours' => picked.map { |e| Looks.contours(e) }.compact.uniq.size },
                'numbered' => numbered_state, 'sides' => sides_state, 'join' => join_state, 'join_sides' => join_sides?, 'here' => Quick.here,
                'picked' => picked.size, 'guides' => picked.count { |e| e.is_a?(Sketchup::ConstructionPoint) }, 'label' => label_state, 'style' => style_state, 'units' => Units.state, 'open' => folds, 'kind' => nil, 'edges' => Builder.boundary_edges.size, 'outline' => outline_state,
-               'labels' => groups.count { |g| Labels.label?(g) }, 'clip' => !(line || face).nil?,
+               'labels' => groups.count { |g| Labels.label?(g) }, 'label_style' => Labels.state(groups), 'clip' => !(line || face).nil?,
                'solids' => picked.count { |e| Voids.candidate?(e) }, 'pid' => picked.size == 1 && Voids.container?(picked[0]) ? picked[0].persistent_id : nil }
       box = groups.find { |g| Builder.subdivision_box(g) }
       lot = groups.map { |g| Builder.lot_data(g) }.compact.first
@@ -1860,12 +1860,12 @@ module SiteSurveyTools
     end
 
     def finish_tool(_p)
-      Sketchup.active_model.select_tool(nil)
+      Tools.choose(nil)
       { 'quiet' => true }
     end
 
     def pick_direction(p)
-      Sketchup.active_model.select_tool(Tools::PickDirection.new(p['pick'], slicing['frame']))
+      Tools.choose(Tools::PickDirection.new(p['pick'], slicing['frame']))
       { 'quiet' => true }
     end
 
@@ -1877,7 +1877,7 @@ module SiteSurveyTools
       e, n, z = Builder.to_survey(point) if point
       { 'origin' => Builder.origin, 'origin_z' => Builder.origin_z,
         'reference' => point && format('E %.3f, N %.3f, elevation %.3f m', e, n, z),
-        'label_types' => Labels.types, 'text_fonts' => Labels.fonts?, 'drawing_scale' => Looks.drawing_scale, 'scale_set' => Looks.scale_set?,
+        'label_types' => Labels.shown_types, 'text_fonts' => Labels.fonts?, 'drawing_scale' => Looks.drawing_scale, 'scale_set' => Looks.scale_set?,
         'label_type' => Labels.current, 'north' => north_info, 'model_colors' => Looks.model_colors }
     end
 
@@ -1887,7 +1887,7 @@ module SiteSurveyTools
 
     # Tools hold survey coordinates, so none may run while the origin changes.
     def change_origin(title)
-      Sketchup.active_model.select_tool(nil)
+      Tools.choose(nil)
       before = Builder.origin_z
       Builder.operation(title) do
         yield
@@ -1922,7 +1922,7 @@ module SiteSurveyTools
     def pick_north(p)
       which = which_north(p)
       tool = Tools::PickDirection.new(p['pick']) { |degrees| Dialog.north_changed(turn_north(which, degrees)) }
-      Sketchup.active_model.select_tool(tool)
+      Tools.choose(tool)
       { 'quiet' => true }
     end
 
@@ -1938,7 +1938,7 @@ module SiteSurveyTools
     end
 
     def pick_reference(_p)
-      Sketchup.active_model.select_tool(Tools::PickPoint.new)
+      Tools.choose(Tools::PickPoint.new)
       { 'quiet' => true }
     end
 
@@ -1970,7 +1970,7 @@ module SiteSurveyTools
     end
 
     def inspect_points(_p)
-      Sketchup.active_model.select_tool(Tools::InspectPoints.new)
+      Tools.choose(Tools::InspectPoints.new)
       { 'quiet' => true }
     end
 
@@ -1979,49 +1979,106 @@ module SiteSurveyTools
     # Saves the form as a type and redraws the labels that use it.
     def save_label_type(p)
       name, count = store_label_type(p)
-      coordinates_info.merge('message' => "Type \"#{name}\" saved. #{count} label(s) updated.")
+      coordinates_info.merge('message' => "Style \"#{name}\" saved. #{count} label(s) updated.", 'context' => context, 'label_shown' => name)
     end
 
-    def store_label_type(p)
+    # use: whether new labels get it from now on.
+    def store_label_type(p, use = false)
       name = p['name'].to_s
       all = Labels.types
-      raise ArgumentError, "There is no label type called \"#{name}\"" unless all.key?(name)
+      raise ArgumentError, "There is no label style called \"#{name}\"" unless all.key?(name)
       props = Labels.check(p['props'] || {})
-      return [name, 0] if all[name] == props && Labels.current == name
-      used = Labels.all.select { |g| g.get_attribute(Builder::DICT, 'type') == name }
-      Builder.operation('Edit Label Type') do
+      # The scale is that of the model, so it is no change of the style.
+      props['scale'] = all[name]['scale'] if Looks.scale_set?
+      now = use ? name : Labels.current
+      return [name, 0] if all[name] == props && Labels.current == now
+      used = Labels.all.select { |g| Labels.type_of(g, all) == name }
+      Builder.operation('Edit Label Style') do
         Looks.drawing_scale = Looks.drawing_scale('paper_scale' => all[name]['scale']) if props['style'] == 'flat' && !Looks.scale_set?
-        Labels.store(all.merge(name => props), name)
+        Labels.store(all.merge(name => props), now)
         Labels.refresh(used)
       end
       [name, used.size]
     end
 
     def new_label_type(p)
-      name = p['name'].to_s.strip
       all = Labels.types
-      raise ArgumentError, 'Type a name for the new type' if name.empty?
-      raise ArgumentError, "There is already a type called \"#{name}\"" if all.key?(name)
+      name = free_label_style(p['name'], all)
       props = Labels.check(p['props'] || {})
-      Builder.operation('New Label Type') { Labels.store(all.merge(name => props), name) }
-      coordinates_info.merge('message' => "Type \"#{name}\" created.")
+      gets = { 'selected' => Builder.selected.select { |e| Labels.label?(e) }, 'all' => Labels.all }[p['give']] || []
+      Builder.operation('New Label Style') do
+        Labels.store(all.merge(name => props), p['use'] == false ? Labels.current : name)
+        give_label(gets, name)
+      end
+      told = [("the #{gets.size} label(s)" unless gets.empty?), ('new labels' unless p['use'] == false)].compact
+      coordinates_info.merge('message' => "Style \"#{name}\" made.#{" It is used for #{told.join(' and ')}." unless told.empty?}", 'context' => context, 'label_shown' => name)
+    end
+
+    def free_label_style(name, all, old = nil)
+      name = name.to_s.strip
+      raise ArgumentError, 'Type a name for the style' if name.empty?
+      raise ArgumentError, 'That name is too long' if name.size > 60
+      raise ArgumentError, "There is already a style called \"#{name}\"" if all.keys.any? { |n| n != old && n.casecmp(name).zero? }
+      name
+    end
+
+    def pick_only(list)
+      selection = Sketchup.active_model.selection
+      selection.clear
+      selection.add(list)
+    end
+
+    # Belongs inside an operation.
+    def give_label(labels, name)
+      labels.each { |g| g.set_attribute(Builder::DICT, 'type', name) }
+      Labels.refresh(labels)
+    end
+
+    def rename_label_type(p)
+      all = Labels.types
+      old = p['name'].to_s
+      raise ArgumentError, "There is no label style called \"#{old}\"" unless all.key?(old)
+      name = free_label_style(p['to'], all, old)
+      members = Labels.all.select { |g| Labels.type_of(g, all) == old }
+      Builder.operation('Rename Label Style') do
+        Labels.store(all.map { |n, v| [n == old ? name : n, v] }.to_h, Labels.current == old ? name : Labels.current)
+        members.each { |g| g.set_attribute(Builder::DICT, 'type', name) }
+      end
+      coordinates_info.merge('message' => "Renamed to \"#{name}\".", 'context' => context, 'label_shown' => name)
+    end
+
+    # The style chosen from the list: for the selected labels, or else for new ones.
+    def give_label_type(p)
+      name = p['name'].to_s
+      raise ArgumentError, "There is no label style called \"#{name}\"" unless Labels.types.key?(name)
+      labels = Builder.selected.select { |e| Labels.label?(e) }
+      Builder.operation('Change Label Style') do
+        labels.empty? ? Labels.store(Labels.types, name) : give_label(labels, name)
+      end
+      total = Labels.all.size
+      told = "#{labels.size} label(s) now have the style \"#{name}\"."
+      told = "New labels get the style \"#{name}\".#{" The #{total} already there keep theirs: select them to change them." if total > 0}" if labels.empty?
+      coordinates_info.merge('message' => told, 'context' => context, 'label_shown' => name)
     end
 
     def delete_label_type(p)
       name = p['name'].to_s
       all = Labels.types
-      raise ArgumentError, 'The last type cannot be deleted' if all.size < 2
-      used = Labels.all.count { |g| g.get_attribute(Builder::DICT, 'type') == name }
-      raise ArgumentError, "#{used} label(s) use this type. Give them another type first." if used > 0
+      raise ArgumentError, 'The last style cannot be deleted' if all.size < 2
+      used = Labels.all.select { |g| Labels.type_of(g, all) == name }
+      unless used.empty?
+        pick_only(used)
+        raise ArgumentError, "#{used.size} label(s) use this style. They are selected now: choose another style for them in the list, then delete this one."
+      end
       all.delete(name)
-      Builder.operation('Delete Label Type') { Labels.store(all, all.keys.first) }
-      coordinates_info.merge('message' => "Type \"#{name}\" deleted.")
+      Builder.operation('Delete Label Style') { Labels.store(all, all.key?(Labels.current) ? Labels.current : all.keys.first) }
+      coordinates_info.merge('message' => "Style \"#{name}\" deleted.", 'context' => context)
     end
 
     def place_labels(p)
-      store_label_type(p) if p['name']
+      store_label_type(p, true) if p['name']
       raise ArgumentError, 'Close the open group first. Labels stay outside groups.' if Sketchup.active_model.active_path
-      Sketchup.active_model.select_tool(Tools::PlaceLabel.new)
+      Tools.choose(Tools::PlaceLabel.new)
       coordinates_info.merge('quiet' => true)
     end
 
@@ -2029,10 +2086,7 @@ module SiteSurveyTools
       labels = Sketchup.active_model.selection.select { |e| Labels.label?(e) }
       raise ArgumentError, 'Select one or more coordinate labels first' if labels.empty?
       store_label_type(p)
-      Builder.operation('Change Label Type') do
-        labels.each { |g| g.set_attribute(Builder::DICT, 'type', p['name']) }
-        Labels.refresh(labels)
-      end
+      Builder.operation('Change Label Style') { give_label(labels, p['name']) }
       coordinates_info.merge('message' => "#{labels.size} label(s) changed to \"#{p['name']}\".")
     end
 
@@ -2040,9 +2094,7 @@ module SiteSurveyTools
       loose = Builder.operation('Update Coordinate Labels') { Labels.update_all }
       message = "#{Labels.all.size} label(s) updated."
       return { 'message' => message } if loose.empty?
-      selection = Sketchup.active_model.selection
-      selection.clear
-      selection.add(loose)
+      pick_only(loose)
       { 'message' => "#{message} Check #{loose.size}: nothing is at the point, so they cannot follow anything. They are selected now. " \
                      'Delete them, or place them again on a corner, line, face or guide point.', 'warn' => true }
     end

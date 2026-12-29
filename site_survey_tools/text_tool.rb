@@ -112,11 +112,11 @@ module SiteSurveyTools
 
       # --- events
 
-      def ready?(view)
+      def ready?(_view)
         return true if signs == @seen
         read
         return true unless @texts.empty?
-        view.model.select_tool(nil)
+        Tools.choose(nil)
         false
       end
 
@@ -263,7 +263,7 @@ module SiteSurveyTools
 
       def onCancel(reason, view)
         return if reason == 2 # Undo: ready? notices
-        return view.model.select_tool(nil) unless @drag
+        return Tools.choose(nil) unless @drag
         @drag = nil
         view.invalidate
       end
@@ -285,7 +285,7 @@ module SiteSurveyTools
           read
           Sketchup.active_model.active_view.invalidate
         end
-        menu.add_item('Done') { Sketchup.active_model.select_tool(nil) }
+        menu.add_item('Done') { Tools.later { Tools.choose(nil) } }
       end
 
       # --- drawing

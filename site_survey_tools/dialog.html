@@ -75,6 +75,9 @@
   .status.todo { background: #eceeea; color: #55635b; }
   .status.old { background: #fdf0d5; color: #6b4a05; }
   .status button { margin-left: 8px; }
+  #l_sample { display: flex; align-items: center; margin: 8px 0; padding: 8px 12px; background: #fff; border: 1px solid #dfe4de; border-radius: 6px; }
+  #l_sample svg { width: 60px; height: 60px; flex: none; fill: none; stroke-width: 1.5; }
+  #l_sample pre { margin: 0 0 22px 2px; font: 13px/1.35 Arial, sans-serif; white-space: pre-wrap; background: none; border: 0; padding: 0; }
   .asking { margin: 10px 0 4px; padding: 2px 12px 8px; border: 1px solid #b9cdbf; border-radius: 6px; background: #f0f6f1; }
   .pair { display: flex; align-items: center; justify-content: space-between; }
   #out { flex: none; position: relative; max-height: 45%; overflow-y: auto; margin: 0 14px 12px; padding: 9px 30px 9px 11px; background: #fff; border: 1px solid #a9c4b3; border-left: 4px solid #4c9a6d; border-radius: 6px; white-space: pre-wrap; }
@@ -556,7 +559,8 @@
   </div>
   <h3>Settings</h3>
   <div class="links">
-    <button onclick="go('settings', 'set')"><b>Map coordinates</b>Real coordinates, labels, true north</button>
+    <button onclick="go('settings', 'set')"><b>Map coordinates</b>Real coordinates and true north</button>
+    <button onclick="go('settings', 'labels')"><b>Coordinate labels</b>Northing and easting of a point</button>
     <button onclick="go('settings', 'scales')"><b>Text size for each scene</b>So that prints come out right</button>
     <button onclick="go('style', 'lines')"><b>Styles</b>Colours, line types and texts</button>
     <button onclick="go('property', 'edges')"><b>Lot from drawn lines</b>Edges or a face of the model</button>
@@ -790,45 +794,62 @@
     <div data-if="s_fixed"><label class="check"><input type="checkbox" id="s_paper" checked><span id="s_fixed_text"></span></label></div>
   </div>
   <div data-if="c_labels">
-    <label>Label type</label>
-    <div class="file"><select id="l_type"></select><button class="act" onclick="editType(!typeOpen)" id="l_edit">Edit type</button></div>
+    <label>Style of the labels</label>
+    <div class="file"><select id="l_type"></select><button class="act" onclick="editType(true)" id="l_edit">Edit style</button><button class="act" id="l_copy" onclick="askLabel('copy')">Make a copy</button></div>
+    <div data-if="l_asking" class="asking">
+      <label id="l_ask"></label>
+      <div class="file"><input id="l_new"><button class="act" onclick="askLabel(null)">Cancel</button><button class="act primary" id="l_ok" data-need="l_name" onclick="labelNamed()"></button></div>
+      <div data-if="l_copying">
+        <label class="check" data-if="l_some"><input type="checkbox" id="l_give"><span id="l_give_text"></span></label>
+        <label class="check"><input type="checkbox" id="l_use" checked>Use it for new labels</label>
+      </div>
+    </div>
+    <p class="hint" id="l_state"></p>
+    <div id="l_sample"><svg viewBox="0 0 60 60"><path id="l_line"/><path id="l_mark"/></svg><pre id="l_words"></pre></div>
     <div data-if="c_type">
-    <div class="row">
-        <div><label>Style</label><select id="l_style"><option value="screen">SketchUp text, one size</option><option value="flat">Flat on the ground</option></select></div>
-        <div><label>Order</label><select id="l_order"><option value="NE">Northing, Easting</option><option value="EN">Easting, Northing</option></select></div>
-        <div><label>Marker</label><select id="l_marker"><option value="cross">Cross</option><option value="dot">Dot</option><option value="arrow">Arrow</option><option value="none">None</option></select></div>
-      </div>
-      <div class="row">
-        <div><label>Northing prefix</label><input id="l_north_prefix"></div>
-        <div><label>Easting prefix</label><input id="l_east_prefix"></div>
-        <div><label>Elevation prefix</label><input id="l_elev_prefix"></div>
-        <div><label>Suffix</label><input id="l_suffix"></div>
-      </div>
-      <div class="row">
-        <div><label>Units</label><select id="l_units"><option value="m">Metres</option><option value="mm">Millimetres</option><option value="ft">Feet</option><option value="usft">US survey feet</option></select></div>
-        <div><label>Decimals</label><input id="l_decimals"></div>
-        <div><label>Text height on paper (mm)</label><input id="l_size"></div>
-        <div data-flat><label>Drawing scale of the model 1:</label><input id="l_scale"></div>
-        <div data-font><label>Font</label><input id="l_font" data-list="fonts"></div>
-        <div><label>Colour</label><div class="colour" id="l_paint"></div></div>
-      </div>
+      <h4>What to show</h4>
       <div class="checks">
         <label class="check"><input type="checkbox" id="l_coordinates">Northing and easting</label>
         <label class="check"><input type="checkbox" id="l_elevation">Elevation</label>
         <label class="check"><input type="checkbox" id="l_stacked">One value per line</label>
-        <label class="check"><input type="checkbox" id="l_grouping">Digit grouping (1,234,567)</label>
         <label class="check"><input type="checkbox" id="l_leader">Leader line</label>
-        <label class="check" data-font><input type="checkbox" id="l_bold">Bold</label>
       </div>
+      <div class="row">
+        <div><label>Order</label><select id="l_order"><option value="NE">Northing, Easting</option><option value="EN">Easting, Northing</option></select></div>
+        <div><label>Marker on the point</label><select id="l_marker"><option value="cross">Cross</option><option value="dot">Dot</option><option value="arrow">Arrow</option><option value="none">None</option></select></div>
+      </div>
+      <h4>Numbers</h4>
+      <div class="row">
+        <div><label>Units</label><select id="l_units"><option value="m">Metres</option><option value="mm">Millimetres</option><option value="ft">Feet</option><option value="usft">US survey feet</option></select></div>
+        <div><label>Decimals</label><input id="l_decimals"></div>
+        <div style="align-self: flex-end"><label class="check"><input type="checkbox" id="l_grouping">1,234,567</label></div>
+      </div>
+      <div class="row">
+        <div><label>Before northing</label><input id="l_north_prefix"></div>
+        <div><label>Before easting</label><input id="l_east_prefix"></div>
+        <div><label>Before elevation</label><input id="l_elev_prefix"></div>
+        <div><label>After each</label><input id="l_suffix" placeholder="such as m"></div>
+      </div>
+      <h4>Text</h4>
+      <div class="row">
+        <div style="flex: 1.6"><label>Direction</label><select id="l_style"><option value="screen">Always faces you (SketchUp text)</option><option value="flat">Flat on the ground</option></select></div>
+        <div><label>Colour</label><div class="colour" id="l_paint"></div></div>
+      </div>
+      <div class="row">
+        <div><label>Height on paper (mm)</label><input id="l_size"></div>
+        <div data-flat><label>Drawing scale of the model 1:</label><input id="l_scale"></div>
+        <div data-font><label>Font</label><input id="l_font" data-list="fonts"></div>
+      </div>
+      <label class="check" data-font><input type="checkbox" id="l_bold">Bold</label>
       <p class="hint" id="l_note"></p>
       <div class="bar" id="l_model"><button class="act" onclick="run('text_settings', {})">Open SketchUp text settings</button></div>
-      <label>Save these settings as a new type</label>
-      <div class="file"><input id="l_new" placeholder="new type name"><button class="act" data-need="l_name" onclick="labelRun('new_label_type', val('l_new'))">Duplicate</button></div>
+      <div class="bar"><button class="act" onclick="askLabel('rename')">Rename this style</button>
+        <button class="act" data-need="l_two" onclick="labelRun('delete_label_type')">Delete this style</button></div>
     </div>
     <p class="hint" data-if="c_plain">A label is always on a corner, line, face or guide point, and follows it. Move the label itself to place its text: the arrow stays.</p>
     <div class="bar"><button class="act" data-need="labels" onclick="run('labels_near', {})">Bring texts near their points</button></div>
     <div data-if="c_flat">
-      <p class="hint">Some label types lie flat on the ground, so their size changes with the zoom and the drawing scale.</p>
+      <p class="hint">Some label styles lie flat on the ground, so their size changes with the zoom and the drawing scale.</p>
       <div class="bar"><button class="act" onclick="run('labels_one_size', {})">Keep one size</button></div>
     </div>
   </div>
@@ -848,7 +869,7 @@
     home: [], more: [], tools: [], property: [], subdivide: [],
     topo: [['draw', 'Draw'], ['create', 'Import'], ['edit', 'Shape'], ['cut', 'Cut']],
     settings: [['set', 'Set point'], ['inspect', 'Read points'], ['labels', 'Labels'], ['north', 'North']],
-    style: [['lines', 'Lots'], ['contours', 'Contours']]
+    style: [['lines', 'Lots'], ['contours', 'Contours'], ['labels', 'Coordinates']]
   };
   var tab = 'property';
   var answers = [], joining = null; // see Find missing and Join Lines
@@ -868,7 +889,8 @@
   var slicer = {};      // chosen with the slicing tool: line, lot, all
   var refPoint = null;
   var north = { 'true': {}, project: {} };
-  var typeOpen = false;
+  var typeOpen = false, asksLabel = null; // the style of labels: its settings, and the question for a name
+  var labelPage = false; // whether a selected label opened its page
   var fileTarget = 'p';
   var cut = null;       // the toposolid being cut and its voids
   var openVoid = 0;     // the void whose settings are shown
@@ -955,8 +977,8 @@
       y_screen: nameStyle() === 'screen', y_model: !textFonts, y_by_tag: val('y_scope') === 'tag', y_asking: !!asking, y_copying: asking === 'duplicate', y_picked: !!pickedLook(), y_saved: !!val('y_name') && !asking,
       c_inspect: k && c === 'inspect', c_set: k && c === 'set', c_picked: !!refPoint,
       c_north: k && c === 'north', c_scales: k && c === 'scales', s_scenes: !!ctx.scales && ctx.scales.scenes.length > 0, s_none: !ctx.scales || !ctx.scales.scenes.length, s_fixed: fixedTexts > 0, n_scenes: north.true.scene && north.project.scene,
-      c_labels: k && c === 'labels', c_type: typeOpen, c_plain: !typeOpen,
-      c_flat: !typeOpen && Object.keys(labelTypes || {}).some(function (n) { return labelTypes[n].style === 'flat'; })
+      c_labels: k && c === 'labels', c_type: typeOpen, c_plain: !typeOpen && !asksLabel, l_asking: !!asksLabel, l_copying: asksLabel === 'copy', l_some: labelsThere() > 0,
+      c_flat: !typeOpen && !asksLabel && Object.keys(labelTypes || {}).some(function (n) { return labelTypes[n].style === 'flat'; })
     };
   }
 
@@ -1068,12 +1090,12 @@
       case 'settings/north': return [[north.true.scene ? 'Update scenes' : 'Save as scenes', function () { run('north_scenes', {}); }, true]];
       case 'settings/set': return refPoint ? [['Set coordinates', setPoint, true, val('ref_e').trim() && val('ref_n').trim() ? '' : 'Type the easting and northing']] : [];
       default:
+        if (asksLabel) return [];
         if (typeOpen) {
-          return [['Delete type', function () { labelRun('delete_label_type'); }, false, Object.keys(labelTypes || {}).length < 2 ? 'The last type stays' : ''], ['Close', function () { editType(false); }],
-                  ['Save type', function () { labelRun('save_label_type'); }, true]];
+          return changedLabel() ? [['Undo changes', function () { fillLabelType(); refresh(); }], ['Save style', function () { labelRun('save_label_type'); }, true]] :
+                                  [['Done', function () { editType(false); }, true]];
         }
-        return [ctx.labels ? ['Apply type to selected', function () { labelRun('assign_label_type'); }] :
-                             ['Update all', function () { run('update_labels', {}); }, false, needs().labels],
+        return [['Update all', function () { run('update_labels', {}); }, false, needs().labels],
                 ['Place labels', function () { labelRun('place_labels'); }, true]];
     }
   }
@@ -1152,7 +1174,7 @@
       labels: !here || here.label ? '' : 'There are no labels yet',
       y_named: !val('y_name') ? 'These settings are not a style yet. Make a copy to keep them as one' : val('y_name') === 'Standard' ? 'The Standard style always stays. Make a copy to get your own' : '',
       y_new: val('y_new').trim() ? '' : 'Type a name first',
-      l_name: val('l_new').trim() ? '' : 'Type a new name first',
+      l_name: val('l_new').trim() ? '' : 'Type a name first', l_two: Object.keys(labelTypes).length < 2 ? 'The last style stays' : '',
       origin: val('o_e').trim() && val('o_n').trim() ? '' : 'Type both the easting and the northing', has_origin: hasOrigin ? '' : 'No coordinates are set',
       reshaped: ctx.reshaped === false ? 'The ground still has its original shape' : '',
       v_size: number('v_depth') > 0 || val('v_level').trim() ? '' : 'Type a depth or a bottom level first'
@@ -1210,6 +1232,7 @@
     $('s_count_label').textContent = mode === 'area' ? 'How many (blank for as many as fit)' : 'Number of lots';
     $('ref_pick').textContent = refPoint ? 'Pick another point' : 'Pick a point';
     $('l_edit').classList.toggle('hide', typeOpen);
+    if (on.c_labels) showLabels();
     if (ctx.numbered) $('p_corners').textContent = ctx.numbered.count > 1 ? 'Corners of the ' + ctx.numbered.count + ' selected property lines' : 'Corners of the selected property line';
     showLots();
     showStyles();
@@ -1229,11 +1252,13 @@
   // The page of what is selected in the model: [page, command].
   function pageOfSelection() {
     if (hasLots()) return ['subdivide', 'slice'];
+    if (onlyLabels()) return ['settings', 'labels'];
     if (ctx.numbered || ctx.join) return ['property', 'table'];
     if (ctx.kind === 'toposolid') return ['topo', 'edit'];
     if (ctx.kind === 'parcel') return ['subdivide', 'ways'];
     return ['home', null];
   }
+  function onlyLabels() { return ctx.labels > 0 && ctx.labels === ctx.picked; }
   function isNew() { return tab === 'property' && !ctx.numbered && !ctx.join && !joining; }
   // Ground has its own two pairs of pages: to make it, and to change it.
   function commandList() {
@@ -1241,7 +1266,7 @@
     if (tab === 'settings' && cmds.settings === 'scales') return [];
     return COMMANDS[tab];
   }
-  var TITLES = { home: 'Site Survey Tools', more: 'More', style: 'Edit style', settings: 'Map coordinates', 'settings/scales': 'Text size for each scene',
+  var TITLES = { home: 'Site Survey Tools', more: 'More', style: 'Edit style', settings: 'Map coordinates', 'settings/labels': 'Coordinate labels', 'settings/scales': 'Text size for each scene',
                  'property/file': 'Open a file', 'property/edges': 'Lot from drawn lines', 'subdivide/slice': 'Lots', 'subdivide/ways': 'Divide', 'subdivide/auto': 'Divide by numbers', topo: 'Ground',
                  'tools/describe': 'Technical description', 'tools/table': 'Lot table', 'tools/export': 'Save for Excel or CAD', 'tools/setback': 'Setback lines', 'tools/road': 'Road or easement', 'tools/check': 'Check my plan' };
   function showHead() {
@@ -1291,7 +1316,7 @@
     if (tab === 'subdivide' && cmds.subdivide === 'auto') return go('subdivide', 'ways', true);
     if (tab === 'subdivide' && cmds.subdivide !== 'slice' && page[0] !== 'home' && !(page[1] === 'ways')) return go(page[0], page[1], true);
     if (from && from[0] !== tab) return go(from[0], from[1], true);
-    if (['style', 'settings', 'tools', 'more'].indexOf(tab) >= 0 || (tab === 'topo' && ctx.kind !== 'toposolid')) return go(page[0], page[1], true);
+    if ((['style', 'settings', 'tools', 'more'].indexOf(tab) >= 0 && page[0] !== tab) || (tab === 'topo' && ctx.kind !== 'toposolid')) return go(page[0], page[1], true);
     letGo();
     go('home', null, true);
   }
@@ -1305,6 +1330,7 @@
     if (pageOfSelection()[0] === 'home') return;
     run('deselect', {});
     ctx.kind = ctx.numbered = ctx.join = ctx.label = ctx.sides = null;
+    ctx.labels = 0;
     setSides(null);
   }
 
@@ -1330,7 +1356,7 @@
       else if (name !== 'property' || cmds.property !== 'edges') cameFrom = null;
     }
     tab = name;
-    if (tab === 'settings') run('get_coordinates', {});
+    if (tab === 'settings') { labelPage = false; typeOpen = false; asksLabel = null; run('get_coordinates', {}); }
     if (tab === 'settings' && cmds.settings === 'scales') run('scales_page', {});
     if (tab === 'style') { asking = null; byHand = {}; run('looks_get', {}); }
     if (tab === 'tools') openTool();
@@ -1342,6 +1368,7 @@
   // Lines and their texts are one style, on two pages.
   function stylePart() { return cmds.style === 'text' ? 'lines' : cmds.style; }
   function choose(name) {
+    if (tab === 'style' && name === 'labels') { go('settings', 'labels'); return editType(true); }
     var before = tool;
     cmds[tab] = name;
     closePicker();
@@ -1352,7 +1379,7 @@
     else if (tab === 'settings' && name === 'inspect') run('inspect_points', {});
     else if (tab === 'settings' && name === 'scales') run('scales_page', {});
     else if (before) finish();
-    typeOpen = false;
+    typeOpen = false; asksLabel = null;
     refresh();
   }
 
@@ -1362,7 +1389,9 @@
     if (tool || (tab === 'topo' && (dirty[tab] || Date.now() < holdUntil))) return;
     if (tab === 'topo' && cmds.topo === 'cut') return cutRun('cut_info', {});
     if (tab === 'topo' && ctx.kind === 'toposolid') cmds.topo = 'edit';
-    if (['home', 'more', 'property', 'subdivide'].indexOf(tab) < 0 && !(tab === 'topo' && cmds.topo === 'edit' && ctx.kind !== 'toposolid')) return;
+    var labels = labelPage && tab === 'settings' && cmds.settings === 'labels' && !typeOpen && !asksLabel;
+    if (labels && !ctx.picked) return; // stays for the next label
+    if (['home', 'more', 'property', 'subdivide'].indexOf(tab) < 0 && !labels && !(tab === 'topo' && cmds.topo === 'edit' && ctx.kind !== 'toposolid')) return;
     var page = pageOfSelection();
     if (page[0] === 'home' && (tab === 'more' || (tab === 'property' && (cmds.property !== 'table' || !wasLine || hasDraft())))) return;
     if (tab === 'property' && cmds.property === 'edges' && !ctx.numbered) return; // faces and edges are chosen there
@@ -1371,6 +1400,8 @@
       if (tab !== page[0]) clearMessageSoon();
       tab = page[0];
       if (page[1]) cmds[tab] = page[1];
+      labelPage = tab === 'settings';
+      if (labelPage) { typeOpen = false; asksLabel = null; run('get_coordinates', {}); }
       closePicker();
     }
   }
@@ -1444,6 +1475,7 @@
     if (cut && c.pid && cut.voids.some(function (v) { return v.pid === c.pid; })) openVoid = c.pid;
     if (!c.clip) $('clip').checked = false;
     if (c.detail) showDetail(c.detail);
+    if (tab === 'settings' && !changedLabel()) showLabelStyle();
     if (tab === 'style' && !tool) run('looks_get', {}); // the style of what is selected now
     if (tab === 'tools' && !tool && cmds.tools !== 'check') openTool();
     // More stays until something else is selected.
@@ -2065,7 +2097,12 @@
   function freeName(name) {
     var taken = Object.keys(styles[stylePart()]).map(function (n) { return n.toLowerCase(); });
     if (taken.indexOf(name.toLowerCase()) < 0) return name;
-    var stem = name.replace(/ \d+$/, ''), n = 2;
+    return unused(name, Object.keys(styles[stylePart()]));
+  }
+  // A name that is not taken yet: with a number behind it.
+  function unused(name, names) {
+    var taken = names.map(function (n) { return n.toLowerCase(); }), n = 2;
+    var stem = name.replace(/ \d+$/, '');
     while (taken.indexOf((stem + ' ' + n).toLowerCase()) >= 0) n += 1;
     return stem + ' ' + n;
   }
@@ -2815,7 +2852,91 @@
     $('inspected').textContent = text;
     $('inspected').classList.remove('hide');
   }
-  function editType(open) { typeOpen = open; if (!open) fillLabelType(); refresh(); }
+  // --- styles of coordinate labels
+  function editType(open) { typeOpen = open; asksLabel = null; if (!open) fillLabelType(); refresh(); }
+  function labelState() { return ctx.label_style || { count: {}, picked: [], used: null }; }
+  // How many labels a new style can be given to: the selected ones, or else all.
+  function labelsThere() {
+    var c = labelState().count;
+    return ctx.labels || Object.keys(c).reduce(function (sum, n) { return sum + c[n]; }, 0);
+  }
+  function askLabel(what) {
+    asksLabel = what;
+    if (what) {
+      var name = val('l_type') || 'My labels', there = labelsThere(), used = labelState().count[name] || 0;
+      $('l_ask').textContent = what === 'copy' ? 'Name of the new style' : 'New name';
+      $('l_ok').textContent = what === 'copy' ? 'Make it' : 'Rename';
+      $('l_new').value = what === 'copy' ? unused(name, Object.keys(labelTypes)) : name;
+      $('l_give_text').textContent = ctx.labels ? 'Give it to the ' + count(there, 'selected label', 'selected labels') : 'Give it to ' + (there === 1 ? 'the label' : 'all ' + there + ' labels') + ' in the model';
+      $('l_give').checked = ctx.labels > 0 || used === there;
+      $('l_use').checked = true;
+      clearMessage();
+    }
+    refresh();
+    if (what) { $('l_new').focus(); $('l_new').select(); }
+  }
+  function labelNamed() {
+    var name = val('l_new').trim(), what = asksLabel;
+    if (!name) return;
+    $('l_new').blur();
+    asksLabel = null;
+    if (what === 'rename') { name === val('l_type') ? refresh() : run('rename_label_type', { name: val('l_type'), to: name }); return; }
+    var give = labelsThere() > 0 && $('l_give').checked ? (ctx.labels ? 'selected' : 'all') : '';
+    run('new_label_type', { name: name, props: labelProps(), give: give, use: $('l_use').checked });
+  }
+  $('l_new').addEventListener('keydown', function (ev) {
+    if (ev.keyCode === 13) { ev.preventDefault(); labelNamed(); }
+    if (ev.keyCode === 27) { ev.preventDefault(); askLabel(null); }
+  });
+  // The style of the selected labels, or the one for new labels.
+  function showLabelStyle(name) {
+    var s = labelState();
+    name = name || (s.picked.length === 1 ? s.picked[0] : s.picked.length ? '' : s.used);
+    if (name && !labelTypes[name]) return;
+    var first = $('l_type').options[0];
+    if (first && !first.value) $('l_type').removeChild(first);
+    if (!name) {
+      first = document.createElement('option');
+      first.value = '';
+      first.textContent = 'Different styles';
+      $('l_type').insertBefore(first, $('l_type').firstChild);
+    }
+    $('l_type').value = name || '';
+    fillLabelType();
+  }
+  function changedLabel() {
+    var t = labelTypes[val('l_type')], now = t && labelProps();
+    return !!t && Object.keys(now).some(function (k) { return k !== 'scale' && String(now[k]) !== String(t[k]); });
+  }
+  function showLabels() {
+    var s = labelState(), name = val('l_type'), n = s.count[name] || 0;
+    $('l_state').textContent = (ctx.labels ? count(ctx.labels, 'label', 'labels') + ' selected. Choose a style here to change ' + (ctx.labels === 1 ? 'it' : 'them') + '. ' :
+      name === s.used ? 'New labels get this style. ' + (labelsThere() ? 'To change labels that are there, select them first. ' : '') : '') + (name && labelsThere() ? 'Used by ' + count(n, 'label', 'labels') + '.' : '');
+    able($('l_edit'), name ? '' : 'Choose one style first');
+    able($('l_copy'), name ? '' : 'Choose one style first');
+    sampleLabel();
+  }
+  // What a label will say, and how.
+  function sampleLabel() {
+    var p = labelProps(), factor = { m: 1, mm: 0.001, ft: 0.3048, usft: 1200 / 3937 }[p.units];
+    var places = Math.max(0, Math.min(6, parseInt(p.decimals, 10) || 0));
+    var write = function (before, metres) {
+      var parts = (metres / factor).toFixed(places).split('.');
+      if (p.grouping) parts[0] = parts[0].replace(/\B(?=(\d{3})+$)/g, ',');
+      return before + parts.join('.') + p.suffix;
+    };
+    var words = p.coordinates ? [write(p.north_prefix, 4200987.6543), write(p.east_prefix, 500123.4567)] : [];
+    if (p.order === 'EN') words.reverse();
+    if (p.elevation) words.push(write(p.elev_prefix, 12.5));
+    var color = cleanColor(p.color) || '#1e1e1e';
+    $('l_words').textContent = words.join(p.stacked ? '\n' : '  ') || 'Nothing to show: tick a value below';
+    $('l_words').style.color = color;
+    $('l_words').style.fontWeight = p.bold && (p.style === 'flat' || textFonts) ? 'bold' : 'normal';
+    $('l_line').setAttribute('d', p.leader ? 'M8 52L40 20H58' : '');
+    $('l_mark').setAttribute('d', { cross: 'M3 52H13M8 47V57', dot: 'M10.500 52A2.500 2.500 0 1 1 5.500 52A2.500 2.500 0 1 1 10.500 52', arrow: 'M8 52L17 48L12 43Z', none: '' }[p.marker]);
+    ['l_line', 'l_mark'].forEach(function (id) { $(id).setAttribute('stroke', color); });
+    $('l_mark').setAttribute('fill', p.marker === 'cross' ? 'none' : color);
+  }
 
   var labelTypes = {}, textFonts = false;
   var LABEL_TEXT = ['style', 'order', 'marker', 'north_prefix', 'east_prefix', 'elev_prefix', 'suffix', 'units', 'decimals', 'size', 'font', 'color'];
@@ -2850,7 +2971,8 @@
     paintBox($('l_paint'), t.color);
     flatOnly();
   }
-  $('l_type').onchange = fillLabelType;
+  $('l_type').onchange = function () { if (val('l_type')) run('give_label_type', { name: val('l_type') }); };
+  $('forms').addEventListener('input', function (ev) { if (tab === 'settings' && cmds.settings === 'labels' && ev.target.id.indexOf('l_') === 0 && ev.target.id !== 'l_type') sampleLabel(); });
   $('l_style').onchange = $('l_size').onchange = flatOnly;
   $('l_scale').onchange = $('c_scale').onchange = $('y_scale').onchange = function () { setScale(this); };
   function setLabelTypes(types, current) {
@@ -2861,16 +2983,16 @@
       option.value = option.textContent = name;
       $('l_type').appendChild(option);
     });
-    $('l_type').value = current;
-    fillLabelType();
+    showLabelStyle(current);
   }
-  function labelRun(action, name) {
+  function labelProps() {
     var props = {};
     LABEL_TEXT.forEach(function (k) { props[k] = val('l_' + k); });
     LABEL_CHECK.forEach(function (k) { props[k] = $('l_' + k).checked; });
     props.color = cleanColor(props.color) || props.color;
-    run(action, { name: name === undefined ? val('l_type') : name, props: props });
+    return props;
   }
+  function labelRun(action) { run(action, { name: val('l_type') || labelState().used, props: val('l_type') ? labelProps() : labelTypes[labelState().used] }); }
 
   // ---- talking to SketchUp ----------------------------------------------------------------
   function show(message, ok, warn) {
@@ -2935,7 +3057,7 @@
     if (r.drawing_scale) { $('y_scale').value = $('l_scale').value = $('c_scale').value = $('s_base').value = String(r.drawing_scale); if (r.scale_set && !r.label_types) flatOnly(); }
     if (r.label_types) {
       textFonts = !!r.text_fonts;
-      setLabelTypes(r.label_types, r.label_type);
+      setLabelTypes(r.label_types, r.label_shown || (ctx.labels ? null : r.label_type));
       refresh();
       $('ref_now').textContent = r.reference ? 'Current point: ' + r.reference + '.' : '';
     }

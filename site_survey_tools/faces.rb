@@ -60,7 +60,7 @@ module SiteSurveyTools
         lot = p['id'] ? sub['lots'][p['id'].to_i] : (sub['lots'].values.first if sub['lots'].size == 1)
         unless lot
           raise ArgumentError, 'That lot is no longer there' if p['id']
-          Sketchup.active_model.select_tool(Tools::ReadArea.new(slicing))
+          Tools.choose(Tools::ReadArea.new(slicing))
           return { 'quiet' => true }
         end
       else
@@ -76,7 +76,7 @@ module SiteSurveyTools
       Builder.operation('Face Inside') { own_face(group, true) } unless face_in(group)
       face = face_in(group)
       raise ArgumentError, no_face([group]) unless face
-      Sketchup.active_model.select_tool(nil)
+      Tools.choose(nil)
       told = "#{group.name}: #{Units.area(group.get_attribute(Builder::DICT, 'area_m2').to_f)}. "
       return { 'message' => "#{told}\nTo see it in Entity Info, double-click #{group.name} until it opens, then click its face." } unless enter(group)
       Builder.select([face])

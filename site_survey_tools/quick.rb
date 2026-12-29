@@ -103,7 +103,7 @@ module SiteSurveyTools
       end
       return UI.messagebox(NEEDS[need] == %w[ground] ? 'There is no ground to see yet. Draw it, or import survey points.' : 'There is no lot to see here. Draw one first with Draw Lot.') unless anything?(NEEDS[need])
       @asked = need
-      Sketchup.active_model.select_tool(Tools::Choose.new(NEEDS[need], what, &command))
+      Tools.choose(Tools::Choose.new(NEEDS[need], what, &command))
     end
 
     # The only ground in the model, or nil.
@@ -173,6 +173,8 @@ module SiteSurveyTools
     # --- right-click ---------------------------------------------------------------
 
     def fill(menu)
+      chosen = Sketchup.active_model.selection.size <= MANY ? Sketchup.active_model.selection.to_a : []
+      return labels_menu(menu.add_submenu('Site Survey Tools')) if !chosen.empty? && chosen.all? { |e| Labels.label?(e) }
       found = kind
       return if found.nil? || (found == 'solid' && !one_ground?) || found == 'face'
       sub = menu.add_submenu('Site Survey Tools')
@@ -191,6 +193,18 @@ module SiteSurveyTools
       made = menu.add_item(title, &block)
       menu.set_validation_proc(made) { on ? MF_CHECKED : MF_ENABLED } unless on.nil?
       made
+    end
+
+    # Of coordinate labels.
+    def labels_menu(menu)
+      state = Labels.state(Sketchup.active_model.selection.to_a)
+      sub = menu.add_submenu('Style')
+      state['names'].each do |name|
+        item(sub, name, state['picked'] == [name]) { run('give_label_type', 'name' => name) }
+      end
+      item(menu, 'Bring Text Near') { run('labels_near') }
+      item(menu, 'Place Labels') { run('place_labels') }
+      item(menu, 'Open Panel') { Dialog.show('settings/labels') }
     end
 
     def one_ground?

@@ -4,6 +4,71 @@
 # Interactive viewport tools. Heights shown and typed are in metres.
 module SiteSurveyTools
   module Tools
+    # SketchUp still uses a tool after its own click or key press was answered. When the
+    # tool has made place for another one by then, SketchUp can crash. So a tool that is
+    # chosen while one of ours answers waits until SketchUp is done with it.
+    EVENTS = %i[onLButtonDown onLButtonUp onLButtonDoubleClick onMouseMove onKeyDown onKeyUp onReturn onUserText
+                onCancel activate deactivate].freeze
+    @depth = 0
+
+    class << self
+      # Starts a tool, or with nil goes back to Select. Always through here.
+      def choose(tool)
+        @wanted = [Sketchup.active_model, tool]
+        settle if @depth.zero?
+      end
+
+      def answering
+        @depth += 1
+        yield
+      ensure
+        @depth -= 1
+        later { settle } if @wanted && @depth.zero?
+      end
+
+      # A window that asks something lets timers through while SketchUp still waits for
+      # the tool: then it is tried again.
+      def settle
+        return unless @wanted
+        return later { settle } if @depth > 0
+        model, tool = @wanted
+        @wanted = nil
+        model.select_tool(tool) if model && model == Sketchup.active_model
+        told = @told
+        @told = nil
+        told.each(&:call) if told
+      end
+
+      # What is to be said about a click that also ends its tool: after the tool is gone,
+      # or the panel would wipe it out with the text of the tool.
+      def afterwards(&block)
+        return yield unless @wanted && @depth > 0
+        (@told ||= []) << block
+      end
+
+      def later(&block)
+        UI.start_timer(0, false, &block)
+      end
+
+      # With as many parameters as the tool has: SketchUp may look at that.
+      def answer_for(event, count)
+        names = count < 0 ? '*all' : (1..count).map { |i| "a#{i}" }.join(', ')
+        "def #{event}(#{names}); Tools.answering { super(#{names}) }; end"
+      end
+
+      # Every tool of this module gets the care above, for the events that it has.
+      def guard_all
+        constants.map { |name| const_get(name) }.grep(Class).each do |tool|
+          mine = EVENTS.select { |event| tool.method_defined?(event) }
+          next if mine.empty? || tool.const_defined?(:Guarded, false)
+          care = Module.new
+          mine.each { |event| care.module_eval(answer_for(event, tool.instance_method(event).arity)) }
+          tool.const_set(:Guarded, care)
+          tool.send(:prepend, care)
+        end
+      end
+    end
+
     # For the class of a tool: the one in use, so that the window can talk to it.
     module Running
       # One that was left in another model does not count.
@@ -165,14 +230,14 @@ module SiteSurveyTools
         model = view.model
         model.selection.clear
         model.selection.add(info['group'])
-        model.select_tool(nil)
+        Tools.choose(nil)
       rescue ArgumentError => e
         UI.messagebox(e.message)
       end
 
       def onCancel(_reason, view)
         if @points.empty?
-          view.model.select_tool(nil)
+          Tools.choose(nil)
         else
           @points.pop
           update_status
@@ -595,7 +660,7 @@ module SiteSurveyTools
       # --- events --------------------------------------------------------------
 
       def onMouseMove(flags, x, y, view)
-        return view.model.select_tool(nil) unless @group.valid?
+        return Tools.choose(nil) unless @group.valid?
         @cursor = [x, y]
         # The button may have been released outside the window.
         @drag = @preview = nil if @drag && flags & MK_LBUTTON == 0
@@ -723,7 +788,7 @@ module SiteSurveyTools
         elsif !@selected.empty?
           clear_selection
         else
-          view.model.select_tool(nil)
+          Tools.choose(nil)
         end
         view.invalidate
       end
@@ -749,7 +814,7 @@ module SiteSurveyTools
           changed
         end
         menu.add_item('Reset shape') { attempt(Sketchup.active_model.active_view) { reset_shape } }
-        menu.add_item('Finish') { Sketchup.active_model.select_tool(nil) }
+        menu.add_item('Finish') { Tools.later { Tools.choose(nil) } }
       end
 
       def getExtents
@@ -960,10 +1025,10 @@ module SiteSurveyTools
         end
       end
 
-      def finish(ends, view)
+      def finish(ends, _view)
         a, b = ends.map { |p| p.transform(@frame) }.map { |p| [p.x.to_f, p.y.to_f] }
         # Hundredths of a second: exact to a millimetre over kilometres.
-        view.model.select_tool(nil)
+        Tools.choose(nil)
         return @done.call(SurveyMath.azimuth(a, b)) if @done
         Dialog.direction_picked(SurveyMath.format_bearing(SurveyMath.azimuth(a, b), 2))
       end
@@ -976,7 +1041,7 @@ module SiteSurveyTools
           update_status
           view.invalidate
         else
-          view.model.select_tool(nil)
+          Tools.choose(nil)
         end
       end
 
@@ -1046,8 +1111,8 @@ module SiteSurveyTools
         view.invalidate
       end
 
-      def onCancel(reason, view)
-        view.model.select_tool(nil) unless reason == 2 # Undo
+      def onCancel(reason, _view)
+        Tools.choose(nil) unless reason == 2 # Undo
       end
 
       def getExtents
@@ -1304,12 +1369,12 @@ module SiteSurveyTools
         view.invalidate
       end
 
-      def onLButtonDown(_flags, _x, _y, view)
-        view.model.select_tool(nil)
+      def onLButtonDown(_flags, _x, _y, _view)
+        Tools.choose(nil)
       end
 
-      def onCancel(_reason, view)
-        view.model.select_tool(nil)
+      def onCancel(_reason, _view)
+        Tools.choose(nil)
       end
 
       def getExtents
@@ -1378,23 +1443,23 @@ module SiteSurveyTools
       end
 
       def onMouseMove(_flags, x, y, view)
-        return view.model.select_tool(nil) unless @lines.any?(&:valid?)
+        return Tools.choose(nil) unless @lines.any?(&:valid?)
         @hover = near(view, x, y)
         view.invalidate
       end
 
       def onLButtonDown(_flags, x, y, view)
-        return view.model.select_tool(nil) unless @lines.any?(&:valid?)
+        return Tools.choose(nil) unless @lines.any?(&:valid?)
         i = near(view, x, y)
         return UI.beep unless i
         _, line, number = spots[i]
-        view.model.select_tool(nil)
+        Tools.choose(nil)
         @done.call(line, number)
         Dialog.context_changed
       end
 
-      def onCancel(reason, view)
-        view.model.select_tool(nil) unless reason == 2
+      def onCancel(reason, _view)
+        Tools.choose(nil) unless reason == 2
       end
 
       def getExtents
@@ -1446,12 +1511,12 @@ module SiteSurveyTools
       def onLButtonDown(_flags, x, y, view)
         found = color_under(view, x, y)
         return Dialog.tell('That has no colour of its own. Click something that is painted.') unless found
-        view.model.select_tool(nil)
+        Tools.choose(nil)
         Dialog.color_matched(found)
       end
 
-      def onCancel(reason, view)
-        view.model.select_tool(nil) unless reason == 2
+      def onCancel(reason, _view)
+        Tools.choose(nil) unless reason == 2
       end
     end
   end

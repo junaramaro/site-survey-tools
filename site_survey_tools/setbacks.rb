@@ -151,13 +151,13 @@ module SiteSurveyTools
     def shape(facts, plot)
       if facts['kind'] == 'easement'
         found = Setbacks.strip(plot, facts['from'], facts['to'], facts['wide'])
-        return found.merge(words: [facts['name'], Units.area(found[:area])])
+        return found.merge(words: [facts['name'], LotTable.area(found[:area], LotTable.look_of(plot['pid']))])
       end
       pieces = Plots.pieces(plot)
       kinds = Setbacks.kinds(pieces, front_of(facts, plot))
       ring = Setbacks.inset(pieces, kinds.map { |i, k| [i, facts['far'][%w[front side rear].index(k)]] }.to_h)
       area = SurveyMath.signed_area(ring, [0.0] * ring.size)
-      { lines: ring.each_index.map { |i| [ring[i], ring[(i + 1) % ring.size]] }, ring: ring, area: area, words: ['BUILDABLE AREA', Units.area(area)] }
+      { lines: ring.each_index.map { |i| [ring[i], ring[(i + 1) % ring.size]] }, ring: ring, area: area, words: ['BUILDABLE AREA', LotTable.area(area, LotTable.look_of(plot['pid']))] }
     end
 
     # The road side keeps its number, unless corners came or went: then it is the side
@@ -183,7 +183,7 @@ module SiteSurveyTools
         edge.material = paint
         edge.layer = layer
       end
-      label(group.entities, found, facts, z)
+      label(group.entities, found, facts, z, plot)
       group.layer = layer
       group.name = facts['kind'] == 'setback' ? "Setback of #{plot['name']}" : "#{facts['name']} on #{plot['name']}"
       { 'kind' => facts['kind'], 'facts' => JSON.generate(facts), 'made' => key(plot) }.each { |k, v| group.set_attribute(Builder::DICT, k, v) }
@@ -202,11 +202,12 @@ module SiteSurveyTools
       Geom::Point3d.new(*corner).transform(Builder.world_of(line)).z.to_f + 0.01 * Builder::M
     end
 
-    def label(ents, found, facts, z)
+    def label(ents, found, facts, z, plot)
       ring = found[:ring]
       return if ring.size < 3
-      look = Looks.current
-      high = LotTable.size(look)
+      look = LotTable.look_of(plot['pid'])
+      size = LotTable.size(look, plot)
+      high = size
       longest = found[:words].map(&:size).max * Builder::WIDE_CAPITALS
       middle, room = Builder.roomiest(ring, [0.0] * ring.size, longest / 3.2)
       high = [high, room / longest * 0.9].min
@@ -219,10 +220,10 @@ module SiteSurveyTools
         turn += 180.0 while turn <= -90.0
         a, b = found[:lines].max_by { |p, q| SurveyMath.distance(p, q) }
         middle = Builder.centroid(ring)
-        high = [LotTable.size(look), facts['wide'] / 3.6, SurveyMath.distance(a, b) / longest * 0.9].min
+        high = [size, facts['wide'] / 3.6, SurveyMath.distance(a, b) / longest * 0.9].min
       else
         # Along the road side, clear of the name of the lot, which stands in the middle.
-        spot = beside_road(ring, facts, longest, LotTable.size(look))
+        spot = beside_road(ring, facts, longest, size)
         middle, high, turn = spot if spot
       end
       r = turn * Math::PI / 180.0
@@ -263,9 +264,10 @@ module SiteSurveyTools
       [at.call(0.0, off), high, turn]
     end
 
-    # Changes with the lot, its place, the units and the size of the letters.
+    # Changes with the lot, its place, the units and the style of its letters.
     def key(plot)
-      JSON.generate([plot['points'].map { |p| p.map { |v| v.round(5) } }, plot['bulges'].map { |v| v.round(8) }, plot['name'], height(plot['pid']).round(3), Units.unit, LotTable.size(Looks.current).round(4)])
+      look = LotTable.look_of(plot['pid'])
+      JSON.generate([plot['points'].map { |p| p.map { |v| v.round(5) } }, plot['bulges'].map { |v| v.round(8) }, plot['name'], height(plot['pid']).round(3), Units.unit, LotTable.size(look, plot).round(4), look.values_at('font', 'bold', 'area_as')])
     end
 
     # What has to be done for a zone after a change, or nil. It goes with its lot.
@@ -316,7 +318,7 @@ module SiteSurveyTools
     def start_setbacks(p)
       sizes = setback_sizes(p)
       Builder.step_out
-      Sketchup.active_model.select_tool(Tools::PickRoadSide.new(Plots.picked, sizes))
+      Tools.choose(Tools::PickRoadSide.new(Plots.picked, sizes))
       { 'quiet' => true }
     end
 
@@ -368,10 +370,10 @@ module SiteSurveyTools
       Builder.step_out
       if road
         work = slicing
-        Sketchup.active_model.select_tool(Tools::DrawStrip.new(wide, work))
+        Tools.choose(Tools::DrawStrip.new(wide, work))
       else
         name = p['name'].to_s.strip
-        Sketchup.active_model.select_tool(Tools::DrawStrip.new(wide, nil, Plots.picked, name.empty? ? 'EASEMENT' : name.upcase))
+        Tools.choose(Tools::DrawStrip.new(wide, nil, Plots.picked, name.empty? ? 'EASEMENT' : name.upcase))
       end
       { 'quiet' => true }
     end

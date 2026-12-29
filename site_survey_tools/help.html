@@ -55,7 +55,7 @@
 <tr><td><a href="#papers">Write the technical description</a></td><td>Panel, <b>More</b></td></tr>
 <tr><td>Work in feet</td><td>Panel, <b>More</b>, <b>Units</b></td></tr>
 <tr><td>Make ground, and work out digging</td><td><b>Toposolid</b>, or panel, <b>More</b>, <b>Ground</b></td></tr>
-<tr><td>Show northing and easting</td><td>Panel, <b>More</b>, <b>Map coordinates</b>, <b>Labels</b></td></tr></table>
+<tr><td>Show northing and easting</td><td>Panel, <b>More</b>, <b>Coordinate labels</b></td></tr></table>
 <p class="tip">Most things are also on the <b>right-click menu</b>: select a line, a lot or ground, right-click, and choose <b>Site Survey Tools</b>.</p>
 <h3 id="toolbar">The toolbar</h3>
 <div class="tools"><img src="icons/draw.svg" alt="" width="26" height="26"><img src="icons/divide.svg" alt="" width="26" height="26"><img src="icons/lines.svg" alt="" width="26" height="26"><img src="icons/text.svg" alt="" width="26" height="26"><img src="icons/ground.svg" alt="" width="26" height="26"><i></i><img src="icons/panel.svg" alt="" width="26" height="26"></div>
@@ -212,6 +212,7 @@ Curve,S 36 30 00 E,14.142,10,R,Chord</pre>
 <h3>Lot table</h3>
 <ol><li>Choose <b>Lot table</b>. Take the tick away at <b>Bearings and distances of each side</b> for only names and areas.</li>
 <li>Press <b>Place it in the drawing</b> and click where its top left corner goes.</li></ol>
+<p>The table takes the font, colours, text size and area units of its lots. Change the style of the lots, and it changes along.</p>
 <p>The table changes along with the lots, wherever you move it. Its letters have the size and colour of the style for new lines. Text typed into it by hand is lost when a lot changes.</p>
 <h3>Save for Excel or CAD</h3>
 <ul><li><b>For Excel</b>: a CSV file with one row for each side: bearing, distance, curve, and the coordinates of the corner.</li>
@@ -288,7 +289,14 @@ Curve,S 36 30 00 E,14.142,10,R,Chord</pre>
 <tr><td>Click empty space</td><td>Nothing is placed. Put a guide point there first</td></tr></table>
 <ul><li><b>Bring texts near their points</b> pulls in texts that are far away, for the present view.</li>
 <li><b>Update all</b> refreshes every label, and selects those that are no longer on anything.</li>
-<li><b>Edit type</b> changes prefixes, units, decimals and size, for all labels of that type.</li></ul></section><section id="text"><h2>Text size and LayOut</h2><p>Under <b>Edit style</b>, texts have a size and colour. Open <b>More</b> there for the font and direction. The name and area use the same, unless you take away the tick at <b>Same font, size and colour as the bearings</b>.</p>
+</ul>
+<h3>Change how labels look</h3>
+<p>Open <b>More &gt; Coordinate labels</b>, or click a label: the panel shows its style.</p>
+<table><tr><th>To</th><th>Do this</th></tr>
+<tr><td>Change all labels of a style</td><td><b>Edit style</b>, change what you like, then <b>Save style</b>. The sample shows it before you save</td></tr>
+<tr><td>Make a second style</td><td><b>Make a copy</b> and type a name. Tick <b>Give it to</b> to change labels that are there too</td></tr>
+<tr><td>Change only some labels</td><td>Select them and choose a style from the list. Or right-click them: <b>Site Survey Tools &gt; Style</b></td></tr></table>
+<p>With nothing selected, the style you choose is for new labels. The others stay as they are.</p></section><section id="text"><h2>Text size and LayOut</h2><p>Under <b>Edit style</b>, texts have a size and colour. Open <b>More</b> there for the font and direction. The name and area use the same, unless you take away the tick at <b>Same font, size and colour as the bearings</b>.</p>
 <table><tr><th>Size</th><th>Use it for</th></tr>
 <tr><td><b>Automatic</b></td><td>Quick work. Text fits its side or lot</td></tr>
 <tr><td><b>mm on paper</b></td><td>Printed drawings. Needs the drawing scale</td></tr>
@@ -354,7 +362,7 @@ Curve,S 36 30 00 E,14.142,10,R,Chord</pre>
 <dt>Text is too big or too small</dt><dd>Check the drawing scale under Style, or choose Automatic.</dd>
 <dt>To install a newer version</dt><dd>Choose <b>Extensions &gt; Site Survey Tools &gt; Update from File...</b> and pick the <code>.rbz</code> file you downloaded. Then restart SketchUp: the new version works from then on. Your drawings, styles and settings stay.</dd>
 <dt>I installed a new version but nothing changed</dt><dd>Restart SketchUp. Close all its windows, not only one. Until then the panel shows <i>restart</i> at the top right.</dd>
-<dt>A label shows old coordinates</dt><dd>Press <b>Update all</b> under Coordinates, Labels.</dd>
+<dt>A label shows old coordinates</dt><dd>Press <b>Update all</b> under <b>More &gt; Coordinate labels</b>.</dd>
 <dt>Volumes look old</dt><dd>Press <b>Update cuts</b>.</dd>
 <dt>SketchUp does not respond</dt><dd>Large ground takes a while: wait. Next time choose a lighter Detail.</dd>
 <dt>JNR Align will not move a lot or label</dt><dd>Lots share their lines, and arrows stay on their point. Close the group and move the whole subdivision instead.</dd>

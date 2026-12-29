@@ -7,7 +7,7 @@ require 'extensions.rb'
 module SiteSurveyTools
   # SketchUp loads this file at once when a newer version is installed, but the rest
   # only after a restart. So the number stays that of the code that runs.
-  VERSION = '5.0.2' unless const_defined?(:VERSION, false)
+  VERSION = '5.1.1' unless const_defined?(:VERSION, false)
 
   # On Windows Ruby can mislabel the encoding of __FILE__, which breaks loading
   # when the user name has accents or non-Latin letters.

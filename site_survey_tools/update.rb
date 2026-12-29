@@ -43,7 +43,7 @@ module SiteSurveyTools
       return unless agreed?(version)
       Sketchup.write_default('SiteSurveyTools', 'update_folder', File.dirname(path))
       model = Sketchup.active_model
-      model.select_tool(nil) if model
+      Tools.choose(nil) if model
       hand_over(path)
       Dialog.version_changed
       UI.messagebox("Version #{version} is installed.\n\nRestart SketchUp to use it: save your model, close every SketchUp window and open it again. Until then you go on with #{VERSION}.")

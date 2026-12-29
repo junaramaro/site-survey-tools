@@ -177,7 +177,7 @@ module SiteSurveyTools
       Looks.drawing_scale = Looks.drawing_scale(look) if Looks.on_paper?(look) && !Looks.scale_set?
       sized = Looks.in_metres(look)
       SurveyMath.field(sized['text_height'], 'Text height', 0.0) # refused before anything is changed
-      usual = [[perimeter / 180.0, 0.15].max, 5.0].min
+      usual = usual_height(perimeter)
 
       # Only the places of the texts are asked: nothing is drawn.
       write = lambda do |target, line|
@@ -294,6 +294,11 @@ module SiteSurveyTools
       count = closed ? points.size : points.size - 1
       turned = Array.new(count) { |i| -(bulges[count - 1 - i] || 0.0) }
       closed ? [[points[0]] + points.drop(1).reverse, turned] : [points.reverse, turned]
+    end
+
+    # How high automatic text is, before it is fitted to its side.
+    def usual_height(perimeter)
+      [[perimeter / 180.0, 0.15].max, 5.0].min
     end
 
     # A face between the lines, to read the area in Entity Info.

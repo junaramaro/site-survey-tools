@@ -12,7 +12,7 @@ module SiteSurveyTools
                  tool_options apply_point add_point set_placing
                  get_coordinates pick_reference set_north pick_north north_scenes show_north set_reference save_origin reset_origin
                  inspect_points place_labels save_label_type new_label_type
-                 delete_label_type assign_label_type update_labels labels_one_size labels_near text_settings
+                 delete_label_type rename_label_type give_label_type assign_label_type update_labels labels_one_size labels_near text_settings
                  sketch_shape sketch_edit sketch_finish slope_ground support_ground edit_outline unlink_topo about help start draw_lot divide_lot looks_get looks_save looks_duplicate looks_rename looks_delete looks_use looks_apply looks_colors scale_from_view set_scale match_color
                  cut_info cut_add cut_copies cut_unlisted cut_pick cut_draw cut_set cut_remove cut_update
                  cut_mark cut_show cut_swell cut_select open_doctor].freeze
@@ -176,8 +176,7 @@ module SiteSurveyTools
     end
 
     def tell(message)
-      return UI.messagebox(message) unless open?
-      reply({ 'ok' => false, 'message' => message })
+      Tools.afterwards { open? ? reply({ 'ok' => false, 'message' => message }) : UI.messagebox(message) }
     end
 
     def color_matched(hex)
@@ -198,7 +197,7 @@ module SiteSurveyTools
     # What a tool did, in the window if it is open.
     def told(result)
       return reply(result.merge('ok' => true)) if open?
-      Guide.say(result['message'].to_s.tr("\n", ' '))
+      Tools.afterwards { Guide.say(result['message'].to_s.tr("\n", ' ')) }
     end
 
     # What is chosen with the slicing tool.
@@ -247,7 +246,7 @@ module SiteSurveyTools
     end
 
     def reply(result)
-      @dialog.execute_script("onResult(#{JSON.generate(result)})")
+      Tools.afterwards { @dialog.execute_script("onResult(#{JSON.generate(result)})") }
     end
 
     def command(title, tab, icon, tip, &block)

@@ -47,7 +47,7 @@ module SiteSurveyTools
       end
 
       def onLButtonDown(_flags, x, y, view)
-        return view.model.select_tool(nil) unless @group.valid?
+        return Tools.choose(nil) unless @group.valid?
         entity = under(view, x, y)
         return UI.beep unless entity
         result = if linked.include?(entity.persistent_id)
@@ -62,8 +62,8 @@ module SiteSurveyTools
         view.invalidate
       end
 
-      def onCancel(reason, view)
-        view.model.select_tool(nil) unless reason == 2 # Undo
+      def onCancel(reason, _view)
+        Tools.choose(nil) unless reason == 2 # Undo
       end
 
       def getExtents
@@ -249,7 +249,7 @@ module SiteSurveyTools
       # --- events ------------------------------------------------------------------
 
       def attempt(view)
-        return view.model.select_tool(nil) unless @group.valid?
+        return Tools.choose(nil) unless @group.valid?
         yield
       rescue ArgumentError => e
         UI.messagebox(e.message)
@@ -335,7 +335,7 @@ module SiteSurveyTools
 
       def onCancel(reason, view)
         return if reason == 2 # Undo
-        return view.model.select_tool(nil) if @stage == :first
+        return Tools.choose(nil) if @stage == :first
         restart
         update_status
         view.invalidate

@@ -34,9 +34,32 @@ module SiteSurveyTools
 
     # { name => properties }. Properties added in later versions get defaults.
     def types
-      text = Builder.model.get_attribute(Builder::DICT, 'label_types')
-      stored = text ? JSON.parse(text) : { STANDARD => {} }
+      stored = begin
+        JSON.parse(Builder.model.get_attribute(Builder::DICT, 'label_types') || '{}')
+      rescue JSON::ParserError # damaged: go on with the standard one
+        {}
+      end
+      stored = { STANDARD => {} } unless stored.is_a?(Hash) && !stored.empty?
       stored.each_with_object({}) { |(name, props), all| all[name] = DEFAULTS.merge(modern(props)) }
+    end
+
+    # As the panel shows them: once the model has a drawing scale, that one counts.
+    def shown_types
+      return types unless Looks.scale_set?
+      types.map { |name, props| [name, props.merge('scale' => Looks.drawing_scale)] }.to_h
+    end
+
+    # The style of a label; one that is not in the list any more is drawn like the first.
+    def type_of(group, known = types)
+      name = group.get_attribute(Builder::DICT, 'type')
+      known.key?(name) ? name : known.keys.first
+    end
+
+    # For the panel: how many labels use each style, and the styles of the selected ones.
+    def state(picked)
+      known = types
+      count = all.each_with_object(Hash.new(0)) { |g, n| n[type_of(g, known)] += 1 }
+      { 'names' => known.keys, 'count' => count, 'picked' => picked.select { |g| label?(g) }.map { |g| type_of(g, known) }.uniq, 'used' => current }
     end
 
     # Up to version 3.7.2 the height was in metres of the model.
@@ -300,7 +323,7 @@ module SiteSurveyTools
       now = Tools.facing(view, point, a.x.to_f + x * share, a.y.to_f + y * share)
       return false if now.nil? || now.distance(text_at).to_f < 0.1
       was = place_of(group)
-      now = Geom::Point3d.new(now.x, now.y, point.z) if types[group.get_attribute(Builder::DICT, 'type')]['style'] == 'flat'
+      now = Geom::Point3d.new(now.x, now.y, point.z) if types[type_of(group)]['style'] == 'flat'
       catch_up(group, point, now, was && { 'to' => was['to'], 'on' => was['on'] })
       true
     end

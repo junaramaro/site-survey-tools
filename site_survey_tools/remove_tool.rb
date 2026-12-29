@@ -115,7 +115,7 @@ module SiteSurveyTools
       end
 
       def attempt(view)
-        return view.model.select_tool(nil) unless ready?
+        return Tools.choose(nil) unless ready?
         yield
       rescue ArgumentError => e
         Dialog.tell(e.message)
@@ -164,8 +164,8 @@ module SiteSurveyTools
         end
       end
 
-      def onCancel(reason, view)
-        view.model.select_tool(nil) unless reason == 2 && ready?
+      def onCancel(reason, _view)
+        Tools.choose(nil) unless reason == 2 && ready?
       end
 
       # --- drawing

@@ -134,7 +134,7 @@ is made if there is none. **Face inside**, under **Label**, puts faces in or tak
 | Under More | What you get |
 | --- | --- |
 | Technical description | The lot in words, to copy or save as text |
-| Lot table | A table in the drawing, with or without bearings. It changes along with the lots |
+| Lot table | A table in the drawing, with or without bearings. It changes along with the lots and has their style |
 | Save for Excel or CAD | A CSV file with every side, corner and area, or a DXF file with true curves |
 
 Sizes in the files are in metres. To open the DXF in SketchUp, choose metres in the import options.
@@ -192,7 +192,18 @@ If all lines look black, press **Show line colours**.
 
 Under **More > Map coordinates**.
 
-<img src="docs/window-labels.png" width="420" alt="Label type settings"> <img src="docs/window-north.png" width="420" alt="True north and project north">
+<img src="docs/window-north.png" width="420" alt="True north and project north">
+
+### Coordinate labels
+
+Under **More > Coordinate labels**, or click a label. The panel shows its style, with a sample.
+
+- **Change some labels**: select them and choose a style from the list. Or right-click them:
+  **Site Survey Tools > Style**.
+- **Change all labels of a style**: press **Edit style**, change what you like, then **Save style**.
+- **Make a second style**: press **Make a copy**. Tick **Give it to** to change labels that are there too.
+
+<img src="docs/window-label-style.png" width="420" alt="A selected label with its style and a sample"> <img src="docs/window-labels.png" width="420" alt="Settings of a label style: what to show, numbers and text">
 
 A label is always on a corner, line, face or guide point. Move that, and the label shows the
 new coordinates. Move the label, and only its text moves.
@@ -216,7 +227,7 @@ anywhere, such as `40m` or `100ft`.
 
 ## Install
 
-1. Download `dist/site_survey_tools_5.0.2.rbz`. Older versions stay in the same folder.
+1. Download `dist/site_survey_tools_5.1.1.rbz`. Older versions stay in the same folder.
 2. In SketchUp, open **Extension Manager > Install Extension** and choose the file.
 3. Restart SketchUp and open **Extensions > Site Survey Tools**.
 
@@ -240,7 +251,7 @@ Your models are not affected. Later updates install normally.
 - Save your model first, or try it on a copy.
 - Check one result by hand before using areas or volumes for quantities, and have
   boundaries and technical descriptions confirmed by a licensed surveyor.
-- Tested inside SketchUp 2020 on Windows with version 5.0.2: drawing, editing, connecting,
+- Tested inside SketchUp 2020 on Windows with version 5.1.1: drawing, editing, connecting,
   dividing, removing lots, styles, faces, contours, scales, a LayOut PDF, units, tables, files,
   setback lines, roads, easements, measuring, the plan check and the panel. For SketchUp 2017 to 2027 the code
   was tested on Ruby 2.2, 2.5, 3.2 and 3.4, but not inside those versions.

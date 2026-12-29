@@ -79,12 +79,12 @@ module SiteSurveyTools
           return view.invalidate
         end
         Actions.select_only([found[0]])
-        view.model.select_tool(nil)
+        Tools.choose(nil)
         @done.call
       end
 
-      def onCancel(reason, view)
-        view.model.select_tool(nil) unless reason == 2
+      def onCancel(reason, _view)
+        Tools.choose(nil) unless reason == 2
       end
 
       def getExtents
@@ -448,7 +448,7 @@ module SiteSurveyTools
           menu.add_item('Stop Here, Leave It Open (Enter)') { onReturn(view) }
         end
         menu.add_item('Close with a Straight Side') { close_now(view) } if @sketch.points.size > 2
-        menu.add_item('Done') { Sketchup.active_model.select_tool(nil) }
+        menu.add_item('Done') { Tools.later { Tools.choose(nil) } }
       end
 
       def getExtents
@@ -501,7 +501,7 @@ module SiteSurveyTools
       # One line is all it is for.
       def forget
         @line = nil
-        Sketchup.active_model.select_tool(nil)
+        Tools.choose(nil)
       end
 
       def attempt(view)
@@ -536,7 +536,7 @@ module SiteSurveyTools
       def finish(closed = true, other = nil)
         made = super
         return made if other && !closed # its last side is still missing
-        Sketchup.active_model.select_tool(nil)
+        Tools.choose(nil)
         made
       end
     end
@@ -664,7 +664,7 @@ module SiteSurveyTools
       end
 
       def onLButtonDown(_flags, _x, _y, view)
-        return view.model.select_tool(nil) if @made
+        return Tools.choose(nil) if @made
         attempt(view) { make }
       end
 
@@ -736,8 +736,8 @@ module SiteSurveyTools
         @count = [[@count + by, 2].max, 500].min
       end
 
-      def onCancel(reason, view)
-        view.model.select_tool(nil) unless reason == 2
+      def onCancel(reason, _view)
+        Tools.choose(nil) unless reason == 2
       end
 
       def getMenu(menu)
@@ -745,7 +745,7 @@ module SiteSurveyTools
         menu.add_separator
         menu.add_item('Slice by Hand Instead') { slice_instead } unless @made
         menu.add_item('Turn the Lines') { onKeyDown(VK_RIGHT, 1, 0, Sketchup.active_model.active_view) } unless @made
-        menu.add_item('Done') { Sketchup.active_model.select_tool(nil) }
+        menu.add_item('Done') { Tools.later { Tools.choose(nil) } }
       end
 
       def getExtents
